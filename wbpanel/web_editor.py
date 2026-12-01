@@ -243,6 +243,12 @@ def editor_model(draft_id):
     return _service().model(draft_id)
 
 
+@app.route("/api/editor/drafts/<draft_id>/switch-channels")
+@_route
+def editor_switch_channels(draft_id):
+    return _service().switch_channels(draft_id)
+
+
 @app.route("/api/editor/drafts/<draft_id>/operation", methods=["POST"])
 @_route
 def editor_operation(draft_id):

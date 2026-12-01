@@ -433,6 +433,32 @@
             input.placeholder = field.protected ? 'Защищённое значение — оставьте пустым, чтобы сохранить' : '';
             label.appendChild(input); fields.appendChild(label);
         });
+        if (item.type !== 'switch' || !binding.suggest_source || binding.readonly ||
+                binding.fields.some(function (field) { return field.protected; })) { return; }
+        var pick = node('button', 'Подобрать канал');
+        pick.type = 'button'; fields.appendChild(pick);
+        pick.onclick = function () {
+            run('GET', draftPath('/switch-channels'), null, function (result) {
+                var menu = node('select', '');
+                menu.setAttribute('aria-label', 'Рекомендуемые каналы выключателя');
+                var rows = result.channels.filter(function (row) {
+                    return binding.suggest_source === 'auto' || row.source === binding.suggest_source ||
+                        (binding.suggest_source === 'raw' && row.source === 'spruthub');
+                });
+                option(menu, '', rows.length ? 'Выберите канал' : 'Подходящих каналов пока нет');
+                rows.forEach(function (row, index) {
+                    option(menu, String(index), row.channel + (row.source === 'wb' ?
+                        ' · WB switch, доступна запись' : ' · Sprut.hub On, доступна запись /set'));
+                });
+                menu.onchange = function () {
+                    if (menu.value === '') { return; }
+                    var row = rows[Number(menu.value)];
+                    fields.querySelector('[data-binding="channel"]').value = row.channel;
+                    fields.querySelector('[data-binding="command_topic"]').value = row.command_topic;
+                };
+                if (pick.parentNode) { fields.replaceChild(menu, pick); }
+            });
+        };
     }
 
     function dirtyBinding() {
@@ -775,6 +801,7 @@
         fields.op = op;
         fields.panel = panel;
         fields.section = op === 'update_panel' ? null : section;
+        var existingIds = op === 'add_instance' ? current.tiles.map(function (t) { return t.id; }) : [];
         invalidatePreview();
         run('POST', draftPath('/operation?result=panel'), {draft_version: model.draft_version, operation: fields}, function (result) {
             var updated = result.panels[0];
@@ -787,6 +814,13 @@
                 var part = selectedSection();
                 if (part) { byId('sections').options[byId('sections').selectedIndex].textContent = part.title + (part.readonly ? ' · только чтение' : ''); }
                 if (op === 'add_instance') { byId('new-id').value = ''; search(); }
+                if (op === 'add_instance' && part) {
+                    var added = part.tiles.find(function (tile) { return existingIds.indexOf(tile.id) < 0; });
+                    if (added && (libraryItem(added.element) || added).type === 'switch') {
+                        selected = added.id; inspectorMode = 'tile'; padOpen = false;
+                        remember(); showInstance(); openInspector(byId('add'));
+                    }
+                }
                 syncInstances();
                 if (op === 'remove_instance') { search(); }
                 if (op === 'remove_instance' && selected === fields.id) { selected = null; closeInspector(true); showInstance(); }
@@ -926,7 +960,7 @@
         if (model.inline_tiles && source.indexOf('copy:') === 0) { fields = {element: source.slice(5)}; }
         var id = byId('new-id').value.trim();
         if (model.inline_tiles && id) { fields.id = id; }
-        operate('add_instance', fields);
+        if (leaveEdits()) { operate('add_instance', fields); }
     };
     byId('remove').onclick = function () {
         if (window.confirm('Убрать с панели ' + (currentTile().element || selected) + '?')) { operate('remove_instance', {id: selected}); }

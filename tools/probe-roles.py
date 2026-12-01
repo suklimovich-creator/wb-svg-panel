@@ -4,6 +4,7 @@
 Что панель поняла про ваши устройства.
 
     python3 tools/probe-roles.py                    все плитки из config.yaml
+    python3 tools/probe-roles.py --all-services     все обнаруженные службы Sprut.hub
     python3 tools/probe-roles.py bedroom            одна панель
     python3 tools/probe-roles.py --service 'Sprut.hub-XXXX_1/accessories/288/13'
 
@@ -27,12 +28,13 @@ try:
 except ImportError:
     sys.exit("Нет paho-mqtt:  apt install python3-paho-mqtt")
 
+from wbpanel.assemble import resolve_sections
 from wbpanel.config import Config           # noqa: E402
 from wbpanel.const import CONFIG_PATH       # noqa: E402
-from wbpanel.registry import REGISTRY       # noqa: E402
+from wbpanel.registry import REGISTRY, resolve_type       # noqa: E402
 from wbpanel.roles import ROLES             # noqa: E402
 from wbpanel.sources import bind, pick_source   # noqa: E402
-from wbpanel.state import WbState           # noqa: E402
+from wbpanel.state import SPRUT_CHARACTERISTIC, WbState           # noqa: E402
 import wbpanel.tiles                       # noqa: E402,F401
 # Импорт нужен ради побочного действия: типы плиток регистрируются
 # при загрузке модуля. Без него реестр пуст и разбирать нечего.
@@ -56,14 +58,14 @@ def listen(host, port, seconds):
     print("Слушаю MQTT %d с…" % seconds)
     time.sleep(seconds)
     cli.loop_stop()
-    if not state.values:
+    if not state.values and not state.meta:
         sys.exit("Ни одного сообщения. Брокер точно работает?")
     print("каналов: %d, с метаданными: %d\n" % (len(state.values), len(state.meta)))
     return state
 
 
 def show_tile(conf, state, where=""):
-    kind = conf.get("type", "value")
+    kind = resolve_type(conf, state)
     cls = REGISTRY.get(kind)
     title = conf.get("title") or "(без названия)"
     head = "%s  [%s]" % (title, kind)
@@ -72,12 +74,15 @@ def show_tile(conf, state, where=""):
     print(head)
 
     if cls is None:
-        print("    тип ещё не переведён на роли — пропускаю\n")
+        print("    Тип не определён. Характеристики:", ", ".join(sorted(
+            str(m.get("type")) for t, m in state.meta.items()
+            if conf.get("service") and t.startswith(conf["service"] + "/") and m.get("type"))))
         return
 
     obj = cls()
+    conf = cls.expand(conf)
     roles = obj.schema()
-    bound = bind(conf, roles, state)
+    bound = bind(conf, roles, state, obj)
     print("    источник: %s" % pick_source(conf).name)
 
     for role in roles:
@@ -111,8 +116,10 @@ def show_tile(conf, state, where=""):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("panel", nargs="?", help="только одна панель")
-    ap.add_argument("--service", help="разобрать одну службу Sprut.hub")
-    ap.add_argument("--type", default="thermostat",
+    scope = ap.add_mutually_exclusive_group()
+    scope.add_argument("--all-services", action="store_true", help="разобрать все службы за одно прослушивание")
+    scope.add_argument("--service", help="разобрать одну службу Sprut.hub")
+    ap.add_argument("--type",
                     help="каким типом плитки её пробовать (с --service)")
     ap.add_argument("--config", default=CONFIG_PATH)
     ap.add_argument("--host", default="localhost")
@@ -121,6 +128,18 @@ def main():
     args = ap.parse_args()
 
     state = listen(args.host, args.port, args.wait)
+
+    if args.all_services:
+        services = {}
+        for topic, meta in state.meta.items():
+            if SPRUT_CHARACTERISTIC(topic):
+                prefix = topic.rsplit("/", 1)[0]
+                services.setdefault(prefix, {})[topic] = meta
+        for prefix, characteristics in sorted(services.items()):
+            snapshot = WbState()
+            snapshot.meta = characteristics
+            show_tile({"type": args.type, "service": prefix, "title": prefix}, snapshot)
+        return
 
     if args.service:
         show_tile({"type": args.type, "service": args.service,
@@ -132,9 +151,10 @@ def main():
         if args.panel and name != args.panel:
             continue
         panel = config.panels[name] or {}
-        for conf in (panel.get("tiles") or []):
-            if isinstance(conf, dict):
-                show_tile(conf, state, where="панель %s" % name)
+        for section, tiles, _, _ in resolve_sections(panel, config.panels):
+            for conf in tiles:
+                if isinstance(conf, dict):
+                    show_tile(conf, state, where=" · ".join(filter(None, [name, section])))
 
 
 if __name__ == "__main__":

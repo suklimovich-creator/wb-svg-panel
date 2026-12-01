@@ -16,6 +16,12 @@ import itertools
 #  Состояние из MQTT
 # ==========================================================================
 
+# Retained characteristic metadata published by the Sprut.hub MQTT bridge.
+SPRUT_FIELDS = frozenset(("type", "read", "write", "format", "unit", "units",
+                          "minValue", "maxValue", "minStep", "validValues"))
+SPRUT_CHARACTERISTIC = re.compile(r"[^/]+/accessories/\d+/\d+/\d+").fullmatch
+
+
 class WbState:
     """Текущие значения и метаданные всех каналов контроллера."""
 
@@ -116,6 +122,19 @@ class WbState:
             # не соглашение WB - значит сырой топик стороннего шлюза,
             # кладём под самим топиком как под ключом
             with self.lock:
+                channel, _, field = topic.rpartition("/")
+                if field in SPRUT_FIELDS and SPRUT_CHARACTERISTIC(channel):
+                    meta = self.meta.setdefault(channel, {})
+                    previous = meta.get(field)
+                    if payload:
+                        meta[field] = payload
+                    else:
+                        meta.pop(field, None)
+                    if previous != meta.get(field) and self._is_watched(channel):
+                        self._touch(channel)
+                    # Preserve explicit raw bindings to metadata topics.
+                    if not self._is_watched(topic):
+                        return
                 changed = self.values.get(topic) != payload
                 self.values[topic] = payload
                 self.stamps[topic] = time.time()

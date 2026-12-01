@@ -204,8 +204,8 @@ class SprutSource(Source):
         prefix = (conf.get("service") or "").rstrip("/")
         if not prefix or not state:
             return set()
-        return set(state.meta[t].get("type") for t in state.meta
-                   if t.startswith(prefix + "/") and state.meta[t].get("type"))
+        return {meta["type"] for topic, meta in state.meta.copy().items()
+                if topic.startswith(prefix + "/") and isinstance(meta.get("type"), str)}
 
     def resolve(self, conf, roles, state, tile=None):
         wanted = set(r.name for r in roles)
@@ -216,14 +216,15 @@ class SprutSource(Source):
                 if not topic.startswith(prefix + "/"):
                     continue
                 meta = state.meta[topic]
-                names = self.BY_TYPE.get(meta.get("type"))
+                kind = meta.get("type")
+                names = self.BY_TYPE.get(kind) if isinstance(kind, str) else None
                 if isinstance(names, str):
                     names = (names,)
                 name = next((n for n in (names or ())
                              if n in wanted and n not in out), None)
                 if not name:
                     continue
-                writable = str(meta.get("write", "")).lower() == "true"
+                writable = str(meta.get("write", "")).strip().lower() in ("true", "1")
                 out[name] = Bound(ROLES[name], topic,
                                   (topic + "/set") if writable else None,
                                   meta, auto=True)

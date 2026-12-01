@@ -204,7 +204,9 @@ def binding_model(definition, policy):
         return None
     if definition.get('service') or definition.get('roles'):
         return {'readonly': True, 'reason': 'Привязка через service/roles пока доступна только в YAML.'}
-    result = {'fields': []}
+    result = {'fields': [], 'suggest_source': definition.get('source') or 'auto'}
+    if result['suggest_source'] not in ('wb', 'raw', 'spruthub', 'auto'):
+        result['suggest_source'] = None
     for name, label in fields.items():
         value = definition.get(name, '')
         protected = not isinstance(value, str) or policy.contains(value)

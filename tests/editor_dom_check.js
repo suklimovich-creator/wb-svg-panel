@@ -19,9 +19,22 @@ elements:
 panels:
   a: {title: A, tiles: [{element: lamp}]}
   b: {title: B, sections: [{title: Lights, tiles: [{element: lamp}]}]}
+  empty: {tiles: []}
   summary: {sections: [{from: [a, b]}]}
 ''')
 cfg.reload()
+from wbpanel.state import state
+from wbpanel.registry import resolve_type, writable_of
+bridge = 'Sprut.hub-test/accessories/1/2'
+topic = bridge + '/3'
+state.on_message(topic + '/write', '1')
+state.on_message(topic + '/type', 'On')
+state.on_message(topic, 'true')
+assert resolve_type({'service': bridge}, state) == 'switch'
+assert writable_of({'service': bridge}, state) == {topic + '/set'}
+state.on_message('/devices/dev/controls/new/meta/type', 'switch')
+state.on_message('/devices/dev/controls/input/meta', '{"type":"switch","readonly":true}')
+state.on_message(bridge + '/4/type', 'ProgrammableSwitchEvent')
 client = web.app.test_client()
 for line in sys.stdin:
     req=json.loads(line)
@@ -82,7 +95,19 @@ async function until(fn) {
     choose('panels', 'b'); selectedTile();
     assert.strictEqual(el('width').value, '');
     let channel = d.querySelector('[data-binding="channel"]');
-    channel.value = 'dev/new'; submit('binding-form');
+    d.querySelector('#binding-fields button').click();
+    await until(() => d.querySelector('#binding-fields select'));
+    const picker = d.querySelector('#binding-fields select');
+    const choices = Array.from(picker.options);
+    assert(!choices.some(o => o.textContent.includes('dev/input') || o.textContent.includes('/2/4')));
+    picker.value = choices.find(o => o.textContent.includes('Sprut.hub-test')).value;
+    picker.onchange();
+    assert.strictEqual(d.querySelector('[data-binding="command_topic"]').value, 'Sprut.hub-test/accessories/1/2/3/set');
+    picker.value = choices.find(o => o.textContent.includes('dev/new')).value;
+    picker.onchange();
+    assert.strictEqual(channel.value, 'dev/new');
+    assert.strictEqual(d.querySelector('[data-binding="command_topic"]').value, '');
+    submit('binding-form');
     await until(() => !el('save-binding').disabled && d.querySelector('[data-binding="channel"]').value === 'dev/new');
     choose('panels', 'a'); selectedTile();
     assert.strictEqual(d.querySelector('[data-binding="channel"]').value, 'dev/new');
@@ -116,6 +141,10 @@ async function until(fn) {
     assert(confirmations.some(text => text.includes('Затронутые панели: a, a-copy, b, summary')));
     const saved = JSON.parse(await (await rpc('GET', '/api/editor/state')).body);
     assert(saved.managed);
+    choose('panels', 'empty'); el('elements').value = 'lamp'; el('add').click();
+    await until(() => d.querySelector('#binding-fields button') && !el('placement').hidden);
+    assert(el('identity').textContent.includes('lamp'));
+    assert(d.querySelector('#binding-fields button').textContent.includes('Подобрать канал'));
     console.log('editor DOM + Flask: local/shared edits, copies, affected panels, publication OK');
   } finally { if (dom) dom.window.close(); python.kill(); }
 })().catch(err => { console.error(err); process.exitCode = 1; });

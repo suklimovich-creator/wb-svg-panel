@@ -386,7 +386,9 @@ def main():
         cli.subscribe([("/devices/+/controls/+", 0),
                        ("/devices/+/controls/+/meta", 0),
                        ("/devices/+/controls/+/meta/+", 0),
-                       (rpc.reply_topic_filter(), 0)])
+                       (rpc.reply_topic_filter(), 0)] +
+                      [("+/accessories/+/+/+/" + field, 0)
+                       for field in ("type", "read", "write")])
         subscribed_raw.clear()
         sync_raw_topics(cli)
         for extra in (mqtt_conf.get("extra_topics") or []):

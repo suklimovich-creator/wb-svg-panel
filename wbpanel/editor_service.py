@@ -186,6 +186,31 @@ class EditorService:
         self.store().verify_preview_base(session.draft, session.candidate.documents)
         return session.candidate, session.summary
 
+    def switch_channels(self, key):
+        from .state import SPRUT_CHARACTERISTIC, state
+        session = self.get(key)
+        with session.mutex:
+            self._candidate(session)
+            policy = session.policy
+        with state.lock:
+            metadata = [(key, meta.get("type"), meta.get("readonly"), meta.get("read"), meta.get("write"))
+                        for key, meta in state.meta.items()]
+        channels = []
+        for channel, kind, readonly, read, write in metadata:
+            if kind == "switch" and channel.count("/") == 1 and readonly in (None, False, 0, "0", "false", ""):
+                source, command = "wb", ""
+            elif (kind == "On" and SPRUT_CHARACTERISTIC(channel)
+                  and str(write).strip().lower() in ("true", "1")
+                  and (read is None or str(read).strip().lower() in ("true", "1"))):
+                source, command = "spruthub", channel + "/set"
+            else:
+                continue
+            if (max(len(channel), len(command)) <= 512 and channel == channel.strip()
+                    and not any(c in channel for c in "#+\r\n\x00")
+                    and not policy.contains(channel) and not policy.contains(command)):
+                channels.append(dict(channel=channel, command_topic=command, source=source))
+        return {"channels": sorted(channels, key=lambda row: row["channel"])}
+
     def _model(self, key, session, candidate, panel_id=None):
         from .state import state
 

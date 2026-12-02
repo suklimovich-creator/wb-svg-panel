@@ -182,6 +182,16 @@ function brightness(w) {
     dom = await makePage('/editor/library', 'library', beforePublish);
     w = dom.window; d = w.document;
     assert.strictEqual(brightness(w), 'dev/new-level');
+    const remove = d.getElementById('remove-element');
+    assert(remove.disabled);
+    d.querySelector('#library-list [data-element="graph"]').click();
+    assert(!remove.disabled);
+    w.confirm = () => false;
+    remove.click();
+    assert.strictEqual(d.getElementById('property-id').textContent, 'graph');
+    w.confirm = () => true;
+    remove.click();
+    await until(() => !d.querySelector('#library-list [data-element="graph"]'));
     d.getElementById('publish').click();
     await until(() => d.getElementById('status').textContent.includes('Опубликовано. Можно продолжать'));
     assert.notStrictEqual(stored(w).id, first.id);

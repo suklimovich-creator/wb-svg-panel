@@ -43,6 +43,13 @@ def run(root, schema):
         model = service.operation(key, model['draft_version'], dict(op=op, panel=panel, section=section, **fields))
         return service.get(key).candidate
 
+    remove = dict(op='remove_element', element='lamp')
+    if schema == 2:
+        reject(lambda: service.operation(key, model['draft_version'], remove))
+    else:
+        model = service.operation(key, model['draft_version'], remove)
+        assert not model['library']
+        assert service.diff(key)['affected_panels'] == []
     c = edit('update_instance', id=first_id, fields={'w': 2})
     assert c.panels['a']['tiles'][0]['w'] == 2
     assert c.panels['b']['sections'][0]['tiles'][0].get('w', 1) == 1
@@ -89,6 +96,7 @@ def run(root, schema):
     layout = screen_layout('a-copy', c)
     revision = service.publish(key, model['draft_version'])
     published = Config(path, strict=True)
+    assert ('lamp' in published.documents.data['elements']) == (schema == 2)
     assert screen_layout('a-copy', published) == layout
     assert published.panels['a-copy']['tiles'][0]['w'] == 3
     service.rollback(base, revision['id'])

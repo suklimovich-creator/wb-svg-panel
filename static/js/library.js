@@ -6,7 +6,7 @@
     var affectedPanels = [], previewToken = 0;
     var resumeKey = 'wb-editor:shared';
     var operationNames = {
-        update_element: 'Изменены свойства элемента', update_binding: 'Изменена привязка', copy_panel: 'Скопирована панель', copy_section: 'Скопирована секция',
+        remove_element: 'Удалён элемент библиотеки', update_element: 'Изменены свойства элемента', update_binding: 'Изменена привязка', copy_panel: 'Скопирована панель', copy_section: 'Скопирована секция',
         add_instance: 'Добавлен', remove_instance: 'Удалён', move_instance: 'Перемещён', update_instance: 'Изменён',
         update_panel: 'Настройки панели', update_section: 'Настройки раздела', add_panel: 'Добавлена панель', remove_panel: 'Удалена панель',
         add_section: 'Добавлен раздел', remove_section: 'Удалён раздел', assign_screen: 'Назначен экран'
@@ -113,8 +113,7 @@
         } catch (err) { /* Storage may be disabled by the browser. */ }
     }
     function rememberAddress() {
-        if (!selected) { return; }
-        try { history.replaceState(null, '', location.pathname + '?element=' + encodeURIComponent(selected)); } catch (err) {}
+        try { history.replaceState(null, '', location.pathname + (selected ? '?element=' + encodeURIComponent(selected) : '')); } catch (err) {}
     }
     function initialElement() {
         var match = location.search.match(/[?&]element=([^&]+)/);
@@ -218,7 +217,7 @@
         var host = empty('element-usage');
         var panels = item.affected_panels || [];
         host.appendChild(node('p', panels.length ?
-            'После публикации общие свойства изменятся на панелях:' :
+            'Для удаления сначала уберите размещения элемента. Связанные панели:' :
             'Элемент пока не размещён ни на одной панели.'));
         if (panels.length) {
             var list = node('ul', '');
@@ -299,6 +298,9 @@
         var expanded = previous && item && previous.dataset.element === item.id && previous.open;
         var fields = empty('property-fields');
         var help = byId('property-guide');
+        var used = item && (item.affected_panels || []).length;
+        byId('remove-element').disabled = !item || !!used;
+        byId('edit-status').textContent = '';
         help.hidden = !item;
         previewToken++;
         if (!item) {
@@ -399,6 +401,14 @@
         drawList(); showProperties(); progress(); remember(); rememberAddress();
     }
 
+    byId('remove-element').onclick = function () {
+        var item = selectedItem();
+        if (busy || !item || !window.confirm('Удалить «' + item.title + '» (' + item.id + ') из библиотеки в черновике?')) { return; }
+        run('POST', draftPath('/operation'), {draft_version: model.draft_version,
+            operation: {op: 'remove_element', element: item.id}}, function (result) {
+            model = result; empty('details').hidden = true; showModel();
+        });
+    };
     byId('library-search').oninput = drawList;
     function revealField(input) {
         for (var parent = input.parentNode; parent && parent !== byId('property-form'); parent = parent.parentNode) {

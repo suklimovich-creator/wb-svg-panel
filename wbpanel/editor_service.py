@@ -418,7 +418,7 @@ class EditorService:
             affected = set()
             for event in operations:
                 for data in (session.baseline.documents.data, candidate.documents.data):
-                    if event["op"] in ("update_element", "update_binding") and "element" in event:
+                    if event["op"] in ("update_element", "remove_element", "update_binding") and "element" in event:
                         names = element_panels(data, event["element"])
                     else:
                         names = affected_panels(data, [event["panel"], event.get("new_panel")])

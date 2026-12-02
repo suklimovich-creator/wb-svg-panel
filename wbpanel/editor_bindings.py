@@ -8,7 +8,7 @@ from . import yamlx
 from .assemble import _from_names
 from .editor_drafts import Changeset
 from .editor_model import tile_lists
-from .editor_operations import MAP, NODE_LOADER, OperationError, _node_at, _placement, _serialize, list_at, set_fields
+from .editor_operations import MAP, STR, NODE_LOADER, OperationError, _node_at, _placement, _serialize, list_at, set_fields
 from .editor_tile_fields import COMMON, FIELDS
 from .registry import REGISTRY, resolve_type
 
@@ -196,6 +196,33 @@ def element_panels(data, element):
     direct = {path[1] for path, _, tiles in tile_lists(data['panels'])
               if any(tile.get('element') == element for tile in tiles)}
     return affected_panels(data, direct)
+
+
+def remove_element(doc, changeset, op, originals):
+    element = op['element']
+    if element not in doc.data.get('elements', {}):
+        raise OperationError('Элемент не найден', 'element')
+    if element_panels(doc.data, element):
+        raise OperationError('Сначала уберите размещения элемента с панелей.', 'element')
+
+    # Edit the mapping that owns the key, even when its value is an !include.
+    origin = doc.origins[('elements',)]
+    if origin.file.name == yamlx.SECRETS_NAME:
+        raise OperationError('Файл секретов доступен только для чтения')
+    root = yaml.compose(doc.files[origin.file], Loader=NODE_LOADER)
+    node = _node_at(root, origin.physical_path)
+    if not isinstance(node, MappingNode) or node.tag != MAP:
+        raise OperationError('Библиотека должна быть YAML-словарём')
+    _node_at(node, (element,))  # Require an explicit, unambiguous key.
+    node.value = [(k, v) for k, v in node.value if not (k.tag == STR and k.value == element)]
+    expected = dict(doc.data, elements=dict(doc.data['elements']))
+    del expected['elements'][element]
+    relative = origin.file.relative_to(doc.root.parent)
+    original = originals.get(relative, doc.files[origin.file])
+    files = dict(changeset._files)
+    files[relative] = _serialize(root)
+    event = {'op': op['op'], 'element': element, 'file': relative.name}
+    return Changeset(files), expected, event, relative, original
 
 
 def binding_model(definition, policy):

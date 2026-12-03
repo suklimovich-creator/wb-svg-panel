@@ -258,11 +258,46 @@ def all_properties(root):
     assert source.read_text() == original
 
 
+def creation(root, schema, missing=False):
+    root.mkdir()
+    path = root / 'config.yaml'
+    path.write_text('schema: %s\nelements: !include elements.yaml\npanels: {a: {tiles: []}}\n' % schema)
+    source = root / 'elements.yaml'
+    source.write_text('{}\n')
+    if missing:
+        path.write_text('schema: 3\npanels: {a: {tiles: []}}\n')
+    service = EditorService(path)
+    model = service.create()
+    key, base = model['draft_id'], model['base_revision']
+    def op(**data):
+        nonlocal model
+        model = service.operation(key, model['draft_version'], data)
+    op(op='create_element', element='lamp', type='switch')
+    assert model['library'][0]['type'] == 'switch'
+    for element, kind in [('lamp', 'switch'), ('../bad', 'switch'), ('bad', 'unknown')]:
+        reject(lambda: service.operation(key, model['draft_version'],
+            dict(op='create_element', element=element, type=kind)))
+    op(op='update_element', element='lamp', fields={'source': 'raw', 'channel': 'home/lamp', 'command_topic': 'home/lamp/set'})
+    op(op='add_instance', panel='a', section=None, element='lamp')
+    tile = model['panels'][0]['sections'][0]['tiles'][0]
+    op(op='update_binding', panel='a', section=None, id=tile['id'],
+       fields={'source': 'spruthub', 'service': 'bridge/accessories/1/2', 'channel': 'home/override'})
+    assert 'home/lamp/set' in writable_of(service.get(key).candidate.panels['a']['tiles'][0], mqtt_state)
+    assert source.read_text() == '{}\n'
+    service.diff(key)
+    revision = service.publish(key, model['draft_version'])
+    assert 'lamp' in Config(path).documents.data['elements']
+    service.rollback(base, revision['id'])
+    assert source.read_text() == '{}\n'
+
+
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     for schema in (2, 3):
+        creation(root / ('creation-%s' % schema), schema)
         run(root / str(schema), schema)
         affected_element_properties(root / ('affected-%s' % schema), schema)
+    creation(root / 'missing-library', 3, missing=True)
     protected(root / 'protected')
     library_properties(root / 'properties')
     all_properties(root / 'all')

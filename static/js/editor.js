@@ -429,7 +429,7 @@
             input.type = 'text'; input.maxLength = 512;
             input.setAttribute('data-binding', field.name);
             input.setAttribute('data-initial', field.value);
-            input.value = field.value;
+            input.value = field.value; input.disabled = !!field.protected;
             input.placeholder = field.protected ? 'Защищённое значение — оставьте пустым, чтобы сохранить' : '';
             label.appendChild(input); fields.appendChild(label);
         });

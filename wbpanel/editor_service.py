@@ -21,7 +21,7 @@ from .editor_operations import OperationError, apply, list_at, validate
 from .editor_revisions import Conflict, LegacyConfiguration, RevisionNotFound, RevisionStore, ValidationError
 from .editor_bindings import property_model, binding_model, element_panels, affected_panels
 from .editor_settings import settings_model, SECTION_FIELDS
-from .registry import has_pad, resolve_type
+from .registry import REGISTRY, has_pad, resolve_type
 
 
 class EditorError(Exception):
@@ -293,7 +293,7 @@ class EditorService:
                     part["settings"] = redact(part["settings"])
         body = {"draft_id": key, "base_revision": session.draft.base_revision,
                 "draft_version": session.version, "checked": session.checked == session.version,
-                "panels": panels, "library": list(library.values()), "themes": palette.names() if panel_id is None else []}
+                "element_types": sorted(REGISTRY), "panels": panels, "library": list(library.values()), "themes": palette.names() if panel_id is None else []}
         if panel_id is None:
             body["screens"] = []
             screens = docs.data.get("screens") or {}
@@ -418,7 +418,7 @@ class EditorService:
             affected = set()
             for event in operations:
                 for data in (session.baseline.documents.data, candidate.documents.data):
-                    if event["op"] in ("update_element", "remove_element", "update_binding") and "element" in event:
+                    if event["op"] in ("create_element", "update_element", "remove_element", "update_binding") and "element" in event:
                         names = element_panels(data, event["element"])
                     else:
                         names = affected_panels(data, [event["panel"], event.get("new_panel")])

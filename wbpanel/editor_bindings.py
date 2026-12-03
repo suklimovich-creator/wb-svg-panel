@@ -124,7 +124,13 @@ def apply_element(config, changeset, op, originals):
     path = ('elements', op['element'])
     if path not in doc.origins:
         raise OperationError('Элемент не найден')
+    validate_properties(doc, path, op['fields'])
+    return write_definition(doc, changeset, op, originals, path, op['element'])
+
+
+def validate_properties(doc, path, fields):
     definition = doc.data_at(path)
+    op = {'fields': fields}
     specs = properties(definition)
     for key, value in op['fields'].items():
         if key not in specs or locked(doc, path + (key,)):
@@ -165,11 +171,11 @@ def apply_element(config, changeset, op, originals):
             hi = op['fields'].get(high, definition.get(high))
             if number(lo) and number(hi) and lo >= hi:
                 raise OperationError('Верхняя граница должна быть больше нижней', high)
-    return write_definition(doc, changeset, op, originals, path, op['element'])
 
 
 def binding_fields(definition):
-    return getattr(REGISTRY.get(resolve_type(definition, None)), 'editor_bindings', {})
+    return {key: spec[0] for key, spec in properties(definition).items()
+            if spec[1] in ('channel', 'topic') or key == 'source'}
 
 
 def affected_panels(data, names):
@@ -196,6 +202,35 @@ def element_panels(data, element):
     direct = {path[1] for path, _, tiles in tile_lists(data['panels'])
               if any(tile.get('element') == element for tile in tiles)}
     return affected_panels(data, direct)
+
+
+def create_element(doc, changeset, op, originals):
+    element = op['element']
+    if op['type'] not in REGISTRY:
+        raise OperationError('Неизвестный тип', 'type')
+    if element in doc.data.get('elements', {}):
+        raise OperationError('Такой ID уже есть в библиотеке', 'element')
+    missing = 'elements' not in doc.data
+    origin = doc.origins[()] if missing else doc.origins[('elements',)]
+    if origin.file.name == yamlx.SECRETS_NAME:
+        raise OperationError('Файл секретов доступен только для чтения')
+    root = yaml.compose(doc.files[origin.file], Loader=NODE_LOADER)
+    node = _node_at(root, origin.physical_path)
+    if not isinstance(node, MappingNode) or node.tag != MAP:
+        raise OperationError('Библиотека должна быть YAML-словарём')
+    if missing:
+        library = MappingNode(MAP, [])
+        node.value.append((yaml.ScalarNode(STR, 'elements'), library))
+        node = library
+    definition = {'type': op['type']}
+    node.value.append((yaml.ScalarNode(STR, element), yaml.SafeDumper('').represent_data(definition)))
+    expected = deepcopy(doc.data)
+    expected.setdefault('elements', {})[element] = definition
+    relative = origin.file.relative_to(doc.root.parent)
+    original = originals.get(relative, doc.files[origin.file])
+    files = dict(changeset._files)
+    files[relative] = _serialize(root)
+    return Changeset(files), expected, {'op': op['op'], 'element': element, 'file': relative.name}, relative, original
 
 
 def remove_element(doc, changeset, op, originals):
@@ -229,8 +264,6 @@ def binding_model(definition, policy):
     fields = binding_fields(definition)
     if not fields:
         return None
-    if definition.get('service') or definition.get('roles'):
-        return {'readonly': True, 'reason': 'Привязка через service/roles пока доступна только в YAML.'}
     result = {'fields': [], 'suggest_source': definition.get('source') or 'auto'}
     if result['suggest_source'] not in ('wb', 'raw', 'spruthub', 'auto'):
         result['suggest_source'] = None
@@ -258,14 +291,12 @@ def apply_binding(config, changeset, op, originals):
     fields = op['fields']
     if not binding_fields(definition) or fields.keys() - binding_fields(definition).keys():
         raise OperationError('Эти поля привязки пока не поддерживаются', 'fields')
-    if definition.get('service') or definition.get('roles'):
-        raise OperationError('Привязка через service/roles пока доступна только в YAML')
-    for name, value in fields.items():
-        _placement({'title': value})
-        if name == 'channel' and (not value.strip() or '/' not in value):
-            raise OperationError('Введите канал в формате устройство/канал', name)
-        if value != value.strip() or any(c in value for c in ('\n', '\r', '\x00', '#', '+')):
-            raise OperationError('Введите конкретный канал без MQTT-масок и перевода строки', name)
+    fields = {key: value if value != '' else None for key, value in fields.items()}
+    # Empty channel remains invalid; optional overrides can be cleared.
+    if 'channel' in fields and fields['channel'] is None:
+        raise OperationError('Введите канал', 'channel')
+    validate_properties(doc, path, fields)
+    op = dict(op, fields=fields)
     return write_definition(doc, changeset, op, originals, path, element)
 
 

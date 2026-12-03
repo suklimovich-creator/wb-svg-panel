@@ -6,7 +6,7 @@
     var affectedPanels = [], previewToken = 0;
     var resumeKey = 'wb-editor:shared';
     var operationNames = {
-        remove_element: 'Удалён элемент библиотеки', update_element: 'Изменены свойства элемента', update_binding: 'Изменена привязка', copy_panel: 'Скопирована панель', copy_section: 'Скопирована секция',
+        create_element: 'Создан элемент библиотеки', remove_element: 'Удалён элемент библиотеки', update_element: 'Изменены свойства элемента', update_binding: 'Изменена привязка', copy_panel: 'Скопирована панель', copy_section: 'Скопирована секция',
         add_instance: 'Добавлен', remove_instance: 'Удалён', move_instance: 'Перемещён', update_instance: 'Изменён',
         update_panel: 'Настройки панели', update_section: 'Настройки раздела', add_panel: 'Добавлена панель', remove_panel: 'Удалена панель',
         add_section: 'Добавлен раздел', remove_section: 'Удалён раздел', assign_screen: 'Назначен экран'
@@ -397,9 +397,24 @@
         if (!model.library.some(function (item) { return item.id === selected; })) {
             selected = model.library.length ? model.library[0].id : '';
         }
+        var types = byId("new-element-type"), currentType = types.value;
+        types.textContent = "";
+        (model.element_types || []).forEach(function (kind) { option(types, kind, kind); });
+        if (currentType) { types.value = currentType; }
         byId('workspace').hidden = false;
         drawList(); showProperties(); progress(); remember(); rememberAddress();
     }
+
+    byId('create-element-form').onsubmit = function (event) {
+        event.preventDefault();
+        if (!leaveEdits() || busy) { return; }
+        var id = byId('new-element-id').value;
+        run('POST', draftPath('/operation'), {draft_version: model.draft_version,
+            operation: {op: 'create_element', element: id, type: byId('new-element-type').value}}, function (result) {
+            model = result; selected = id; byId('library-search').value = '';
+            byId('new-element-id').value = ''; showModel();
+        });
+    };
 
     byId('remove-element').onclick = function () {
         var item = selectedItem();

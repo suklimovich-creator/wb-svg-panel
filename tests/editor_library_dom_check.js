@@ -200,6 +200,14 @@ function brightness(w) {
     d.getElementById('history').click();
     await until(() => d.getElementById('details').textContent.includes('История ревизий'));
     assert(d.getElementById('details').textContent.includes('publish'));
+    d.getElementById('new-element-id').value = 'new-switch';
+    d.getElementById('new-element-type').value = 'switch';
+    submit(w, 'create-element-form');
+    await until(() => d.getElementById('property-id').textContent === 'new-switch');
+    d.querySelector('[name=channel]').value = 'dev/new-switch';
+    submit(w, 'property-form');
+    await until(() => d.getElementById('edit-status').textContent === 'Сохранено в черновике.');
+    assert(d.querySelector('#library-list [data-element="new-switch"]'));
     console.log('library DOM + Flask: search, preview, shared draft, affected panels, publish OK');
   } finally {
     doms.forEach(dom => { try { dom.window.close(); } catch (ignore) {} });

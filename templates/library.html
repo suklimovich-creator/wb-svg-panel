@@ -37,6 +37,12 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
   <main id="workspace" class="library-workspace" hidden>
     <section class="card library-browser" aria-labelledby="library-heading">
       <div class="section-heading"><h2 id="library-heading">Элементы</h2><span id="library-count" class="tag"></span></div>
+      <form id="create-element-form">
+        <label>Тип нового элемента<select id="new-element-type"></select></label>
+        <label>ID<input id="new-element-id" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,63}" placeholder="Например, kitchen-light"></label>
+        <button type="submit">Создать элемент</button>
+        <p class="muted">После создания заполните свойства и привязки справа, затем опубликуйте черновик.</p>
+      </form>
       <label for="library-search">Поиск по названию, ID или типу</label>
       <input id="library-search" type="search" autocomplete="off" placeholder="Например, свет или dimmer">
       <ul id="library-list" class="library-list" aria-label="Элементы библиотеки"></ul>

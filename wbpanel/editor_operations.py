@@ -107,6 +107,12 @@ def validate(operation):
     if not isinstance(operation, dict) or not isinstance(operation.get("op"), str):
         raise OperationError("Требуется структурная операция")
     kind = operation["op"]
+    if kind == "create_element":
+        if (set(operation) != {"op", "element", "type"} or
+                not isinstance(operation["element"], str) or not CUSTOM_TILE_ID.fullmatch(operation["element"]) or
+                not isinstance(operation["type"], str)):
+            raise OperationError("Укажите тип и ID: до 64 латинских букв, цифр, дефисов и подчёркиваний")
+        return
     if kind == "remove_element":
         if set(operation) != {"op", "element"} or not isinstance(operation["element"], str) or not operation["element"]:
             raise OperationError("Укажите элемент библиотеки", "element")
@@ -152,6 +158,9 @@ def apply(config, changeset, operation, originals):
     """Return staged bytes, expected resolved tree and a value-free event."""
     validate(operation)
     from .editor_structure import FIELDS, apply_structure
+    if operation["op"] == "create_element":
+        from .editor_bindings import create_element
+        return create_element(config.documents, changeset, operation, originals)
     if operation["op"] == "remove_element":
         from .editor_bindings import remove_element
         return remove_element(config.documents, changeset, operation, originals)

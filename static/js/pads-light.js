@@ -69,10 +69,15 @@ function expand(node){
   // Шапка - как у пультов (с 1.35): «назад» слева, у графика справа «i»
   // с зонами и пояснениями. Подсказка «нажмите вне карточки» больше не нужна.
   h = Math.min(Math.round(window.innerHeight * 0.62) - 20, 900);
-  var chart = node.getAttribute('data-kind') === 'chart';
+  var kind = node.getAttribute('data-kind');
+  var chart = kind === 'chart';
+  var forecast = kind === 'forecast' || kind === 'clock';
+  var period = '24h';
   function url(){
     return 'tile/' + encodeURIComponent(NAME) + '/' + i + '.svg?w=' + w + '&h=' + h + themeQ() +
-           (chart && INFO_OPEN ? '&info=1' : '');
+           (chart && INFO_OPEN ? '&info=1' : '') +
+           (forecast && period ? '&period=' + period : '') +
+           '&t=' + Date.now();
   }
   var card = el('div','card wide');
   card.textContent = '…';
@@ -82,6 +87,24 @@ function expand(node){
   // раскрытый фанкойл - красивая картинка, которой нельзя управлять.
   var parts = [head, card];
   if(node.getAttribute('data-pad') === 'ac') parts = parts.concat(acControls(node));
+  // Переключатель периода прогноза (12ч/24ч/3д/7д) - как у графика.
+  if(forecast){
+    var row = el('div','crow');
+    var btns = {};
+    ['12h','24h','3d','7d'].forEach(function(r){
+      var b = el('span','cbtn', r);
+      b.onclick = function(){
+        period = r;
+        for(var k in btns) btns[k].className = 'cbtn';
+        b.className = 'cbtn on';
+        load();
+      };
+      if(r === period) b.className = 'cbtn on';
+      btns[r] = b;
+      row.appendChild(b);
+    });
+    parts.push(row);
+  }
   openOv(parts);
   // если оверлей по какой-то причине не показался, откроем картинку отдельно
   if(!ov.offsetHeight){ closeOv(); window.open(url(), '_blank'); return; }

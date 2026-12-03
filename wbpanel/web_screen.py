@@ -555,7 +555,13 @@ def screen_tile(conf, cols, config=None):
                           "code": _dev(dev, "code_series"),
                           "prob": _dev(dev, "precip_prob_series"),
                           "cloud": _dev(dev, "cloud_series"),
-                          "start": _dev(dev, "forecast_start")}}
+                          "start": _dev(dev, "forecast_start")},
+               "daily": {"start": _dev(dev, "daily_start"),
+                         "tmax": _dev(dev, "daily_tmax_series"),
+                         "tmin": _dev(dev, "daily_tmin_series"),
+                         "code": _dev(dev, "daily_code_series"),
+                         "precip": _dev(dev, "daily_precip_series"),
+                         "prob": _dev(dev, "daily_prob_series")}}
         if kind == "clock":
             view = conf.get("view")
             out["view"] = view if view in ("clock", "clock_weather", "weather") else "clock_weather"

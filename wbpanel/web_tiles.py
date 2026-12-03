@@ -68,6 +68,9 @@ def render_tile(panel_conf, conf, index, st, hist, *, candidate=None):
     pad = preview or request.args.get("view") == "pad"
     if pad:
         conf = dict(conf, view="pad")
+    # Переключатель периода прогноза в полноэкранном виде (12ч/24ч/3д/7д).
+    if request.args.get("period") in ("12h", "24h", "3d", "7d"):
+        conf = dict(conf, period=request.args.get("period"))
     # Пояснение к зонам графика на весь экран - по кнопке «i» (с 1.35).
     if request.args.get("info") == "1":
         conf = dict(conf, info=True)

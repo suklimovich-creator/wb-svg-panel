@@ -127,6 +127,10 @@ def forecast_channels(tile):
     out = ["%s/%s" % (dev, n) for n in
            ("temperature", "description", "humidity", "pressure",
             "windspeed", "temp_min_12h", "temp_max_12h", "forecast_ok")]
+    # Суточный прогноз (3д/7д): ряды CSV по дням.
+    out += ["%s/%s" % (dev, n) for n in
+            ("daily_start", "daily_tmax_series", "daily_tmin_series",
+             "daily_code_series", "daily_precip_series", "daily_prob_series")]
     out += ["%s/temp_%02d" % (dev, i) for i in range(hours)]
     return out
 

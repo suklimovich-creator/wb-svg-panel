@@ -15,6 +15,7 @@
 
 import math
 import re
+import datetime
 import time
 
 from . import air
@@ -413,7 +414,14 @@ def build_forecast(tile, state):
     не обновлено.
     """
     dev = tile.get("device", "weather")
-    hours = int(tile.get("hours", 12))
+    period = (tile.get("period") or "").strip().lower()
+    if period == "12h":
+        hours = 12
+    elif period == "24h":
+        hours = 24
+    else:
+        hours = int(tile.get("hours", 12))
+    daily_n = 3 if period == "3d" else (7 if period == "7d" else 0)
     snaps = []
 
     def val(name):
@@ -450,6 +458,17 @@ def build_forecast(tile, state):
     inner_w = tile.get("inner_w") or 354
     chart_h = tile.get("chart_h") or 170
     pad_x = 3.0
+
+    # Суточный прогноз (3д/7д): колонки дней вместо почасовой кривой.
+    days = []
+    if daily_n:
+        days = _build_days((val("daily_start")["raw"] or "").strip(),
+                           parse_series(val("daily_tmin_series")["raw"], daily_n),
+                           parse_series(val("daily_tmax_series")["raw"], daily_n),
+                           parse_series(val("daily_code_series")["raw"], daily_n),
+                           parse_series(val("daily_precip_series")["raw"], daily_n),
+                           inner_w, chart_h)
+        points = []   # в суточном режиме почасовая кривая не рисуется
 
     geom, hlines, times, marks, ticks = None, [], [], [], []
     bars, sky, icons = [], [], []
@@ -626,10 +645,59 @@ def build_forecast(tile, state):
         "grid_labels": bool(tile.get("grid_labels", True)),
         "time_labels": bool(tile.get("time_labels", True)),
         "hours": len(points),
+        "days": days,
         "stale_forecast": ok_raw in ("0", "false", "False"),
         "status": " · ".join(bits),
         "snaps": snaps,
     }
+
+
+DAY_ABBR = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
+
+
+def _build_days(start_iso, tmin, tmax, codes, precips, inner_w, chart_h):
+    """Колонки суточного прогноза: мин/макс, значок, осадки, день недели."""
+    n = max(len(tmax or []), len(tmin or []), len(codes or []))
+    if not n:
+        return []
+    base = None
+    m = re.match(r"(\d{4})-(\d{2})-(\d{2})", (start_iso or "").strip())
+    if m:
+        try:
+            base = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            base = None
+    tmin = (tmin or [])[:n]
+    tmax = (tmax or [])[:n]
+    codes = (codes or [])[:n]
+    precips = (precips or [])[:n]
+    if not any(v is not None for v in tmax + tmin):
+        return []
+    lo = min((v for v in tmin if v is not None), default=0)
+    hi = max((v for v in tmax if v is not None), default=1)
+    span = max(hi - lo, 1e-6)
+    y_top = chart_h * 0.28
+    y_bot = chart_h * 0.76
+    step = (inner_w - 8.0) / n
+    days = []
+    for i in range(n):
+        hi_t = tmax[i]
+        lo_t = tmin[i]
+        code = codes[i]
+        prec = precips[i]
+        d = {"x": round(4.0 + step * i + step / 2.0, 1)}
+        if base:
+            d["label"] = DAY_ABBR[base.weekday()]
+            base += datetime.timedelta(days=1)
+        if hi_t is not None and lo_t is not None:
+            d["ymax"] = round(y_top + (hi - hi_t) / span * (y_bot - y_top), 1)
+            d["ymin"] = round(y_top + (hi - lo_t) / span * (y_bot - y_top), 1)
+        d["tmax"] = ("%s°" % _fmt(hi_t, 0)) if hi_t is not None else "--"
+        d["tmin"] = ("%s°" % _fmt(lo_t, 0)) if lo_t is not None else "--"
+        d["icon"] = wmo_icon(code, True)
+        d["precip"] = ("%s мм" % _fmt(prec, 1)) if (prec is not None and prec > 0) else None
+        days.append(d)
+    return days
 
 
 def build_ac(tile, state):

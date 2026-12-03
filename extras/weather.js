@@ -7,6 +7,7 @@
 var LAT = 55.7558;        // широта, при необходимости измените
 var LON = 37.6173;        // долгота
 var HOURS = 24;           // глубина прогноза, часов
+var DAYS = 7;             // суточный прогноз, дней
 var STAT_HOURS = 12;      // окно для min/max и сумм
 var RAIN_MM = 0.1;        // порог "есть осадки", мм/ч
 var RAIN_PROB = 50;       // порог вероятности для rain_expected, %
@@ -34,6 +35,14 @@ var cells = {
     precip_prob_series: { title: "Ряд: вероятность осадков", type: "text", value: "", readonly: true },
     cloud_series:       { title: "Ряд: облачность",         type: "text", value: "", readonly: true },
     code_series:        { title: "Ряд: код погоды",         type: "text", value: "", readonly: true },
+
+    // суточный прогноз для 3д/7д: CSV по дням, шаг 1 день
+    daily_start:         { title: "Начало суток",              type: "text",  value: "", readonly: true },
+    daily_tmax_series:   { title: "Ряд: макс. температура",    type: "text",  value: "", readonly: true },
+    daily_tmin_series:   { title: "Ряд: мин. температура",     type: "text",  value: "", readonly: true },
+    daily_code_series:   { title: "Ряд: код погоды",           type: "text",  value: "", readonly: true },
+    daily_precip_series: { title: "Ряд: осадки",               type: "text",  value: "", readonly: true },
+    daily_prob_series:   { title: "Ряд: вероятность осадков",  type: "text",  value: "", readonly: true },
 
     // агрегаты
     temp_max_12h:        { title: "Максимум за 12ч",          type: "value",  value: 0, readonly: true, units: "°C" },
@@ -151,8 +160,9 @@ function updateWeather() {
               "&current_weather=true" +
               "&hourly=temperature_2m,relativehumidity_2m,surface_pressure,windspeed_10m," +
               "weathercode,precipitation,precipitation_probability,cloudcover" +
-              "&daily=sunrise,sunset" +
-              "&forecast_days=2&timezone=auto";
+              "&daily=temperature_2m_max,temperature_2m_min,weathercode," +
+              "precipitation_sum,precipitation_probability_max,sunrise,sunset" +
+              "&forecast_days=7&timezone=auto";
 
     runShellCommand("curl -s --max-time 20 '" + url + "'", {
         captureOutput: true,
@@ -261,6 +271,23 @@ function updateWeather() {
                 if (data.daily && data.daily.sunrise && data.daily.sunset) {
                     dev["weather/sunrise"] = data.daily.sunrise[0] || "";
                     dev["weather/sunset"]  = data.daily.sunset[0] || "";
+                }
+
+                // --- суточный прогноз (3д/7д) ---
+                if (data.daily && data.daily.time) {
+                    var dtime = data.daily.time || [];
+                    var dmax = data.daily.temperature_2m_max || [];
+                    var dmin = data.daily.temperature_2m_min || [];
+                    var dcode = data.daily.weathercode || [];
+                    var dprec = data.daily.precipitation_sum || [];
+                    var dprob = data.daily.precipitation_probability_max || [];
+
+                    dev["weather/daily_start"] = dtime[0] || "";
+                    dev["weather/daily_tmax_series"] = toCsv(slice(dmax, 0, DAYS), 1);
+                    dev["weather/daily_tmin_series"] = toCsv(slice(dmin, 0, DAYS), 1);
+                    dev["weather/daily_code_series"] = toCsv(slice(dcode, 0, DAYS), 0);
+                    dev["weather/daily_precip_series"] = toCsv(slice(dprec, 0, DAYS), 1);
+                    dev["weather/daily_prob_series"] = toCsv(slice(dprob, 0, DAYS), 0);
                 }
 
                 var filled = countFilled(temps);

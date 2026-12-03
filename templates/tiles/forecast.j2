@@ -15,6 +15,20 @@
 {% macro tile_forecast(t) %}
   {{ base.plate(t) }}
   <g clip-path="url(#{{ uid }}clip{{ t.i }})">
+    {% if t.days %}
+    {% for d in t.days %}
+    <g transform="translate({{ d.x }},0)">
+      {% if d.ymax is defined %}
+      <line x1="0" y1="{{ d.ymax }}" x2="0" y2="{{ d.ymin }}" stroke="#3B8FD4" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
+      {% endif %}
+      <use href="#{{ uid }}ic-{{ d.icon }}" xlink:href="#{{ uid }}ic-{{ d.icon }}" x="-9" y="{{ t.h * 0.16 }}" width="18" height="18" class="icon"/>
+      <text x="0" y="{{ d.ymax - 6 if d.ymax is defined else t.h * 0.30 }}" class="axis" text-anchor="middle" style="font-weight:600">{{ d.tmax }}</text>
+      <text x="0" y="{{ d.ymin + 13 if d.ymin is defined else t.h * 0.42 }}" class="axis" text-anchor="middle" opacity=".75">{{ d.tmin }}</text>
+      {% if d.precip %}<text x="0" y="{{ t.h * 0.86 }}" class="status" text-anchor="middle" data-forecast-extra="true" style="font-size:10.5px">{{ d.precip }}</text>{% endif %}
+      <text x="0" y="{{ t.h * 0.95 }}" class="axis" text-anchor="middle" style="font-weight:600">{{ d.label }}</text>
+    </g>
+    {% endfor %}
+    {% endif %}
     {#- сетка: часы по вертикали, шкала по горизонтали -#}
     {% for tk in t.ticks %}
     <line x1="{{ tk.x }}" y1="0" x2="{{ tk.x }}" y2="{{ t.h }}"

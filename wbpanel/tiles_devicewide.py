@@ -656,7 +656,7 @@ DAY_ABBR = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
 
 
 def _build_days(start_iso, tmin, tmax, codes, precips, inner_w, chart_h):
-    """Колонки суточного прогноза: мин/макс, значок, осадки, день недели."""
+    """Колонки суточного прогноза: столбик от минимума до максимума дня."""
     n = max(len(tmax or []), len(tmin or []), len(codes or []))
     if not n:
         return []
@@ -677,17 +677,21 @@ def _build_days(start_iso, tmin, tmax, codes, precips, inner_w, chart_h):
     hi = max((v for v in tmax if v is not None), default=1)
     span = max(hi - lo, 1e-6)
     y_top = chart_h * 0.28
-    y_bot = chart_h * 0.76
+    y_bot = chart_h * 0.70
     step = (inner_w - 8.0) / n
+    bar_w = round(min(step * 0.5, 30.0), 1)
     days = []
     for i in range(n):
         hi_t = tmax[i]
         lo_t = tmin[i]
         code = codes[i]
         prec = precips[i]
-        d = {"x": round(4.0 + step * i + step / 2.0, 1)}
+        d = {"x": round(4.0 + step * i + step / 2.0, 1), "bar_w": bar_w}
+        if i < n - 1:
+            d["sep_x"] = round(4.0 + step * (i + 1), 1)
         if base:
             d["label"] = DAY_ABBR[base.weekday()]
+            d["date"] = base.day
             base += datetime.timedelta(days=1)
         if hi_t is not None and lo_t is not None:
             d["ymax"] = round(y_top + (hi - hi_t) / span * (y_bot - y_top), 1)

@@ -14,21 +14,43 @@
     что у обычных графиков, чтобы плитки читались одинаково. -#}
 {% macro tile_forecast(t) %}
   {{ base.plate(t) }}
-  <g clip-path="url(#{{ uid }}clip{{ t.i }})">
-    {% if t.days %}
-    {% for d in t.days %}
-    <g transform="translate({{ d.x }},0)">
-      {% if d.ymax is defined %}
-      <line x1="0" y1="{{ d.ymax }}" x2="0" y2="{{ d.ymin }}" stroke="#3B8FD4" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>
-      {% endif %}
-      <use href="#{{ uid }}ic-{{ d.icon }}" xlink:href="#{{ uid }}ic-{{ d.icon }}" x="-9" y="{{ t.h * 0.16 }}" width="18" height="18" class="icon"/>
-      <text x="0" y="{{ d.ymax - 6 if d.ymax is defined else t.h * 0.30 }}" class="axis" text-anchor="middle" style="font-weight:600">{{ d.tmax }}</text>
-      <text x="0" y="{{ d.ymin + 13 if d.ymin is defined else t.h * 0.42 }}" class="axis" text-anchor="middle" opacity=".75">{{ d.tmin }}</text>
-      {% if d.precip %}<text x="0" y="{{ t.h * 0.86 }}" class="status" text-anchor="middle" data-forecast-extra="true" style="font-size:10.5px">{{ d.precip }}</text>{% endif %}
-      <text x="0" y="{{ t.h * 0.95 }}" class="axis" text-anchor="middle" style="font-weight:600">{{ d.label }}</text>
+  {% if t.days %}
+    {#- Суточный прогноз: столбики макс/мин по дням (верх = максимум). -#}
+    <g clip-path="url(#{{ uid }}clip{{ t.i }})">
+      <linearGradient id="{{ uid }}dsep{{ t.i }}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#8A9AAE" stop-opacity="0"/>
+        <stop offset=".5" stop-color="#8A9AAE" stop-opacity=".60"/>
+        <stop offset="1" stop-color="#8A9AAE" stop-opacity="0"/>
+      </linearGradient>
+      {% for d in t.days %}
+      <g transform="translate({{ d.x }},0)">
+        {% if d.sep_x is defined %}
+        <rect x="{{ d.sep_x - d.x - 2 }}" y="{{ t.h * 0.12 }}" width="4" height="{{ t.h * 0.76 }}" fill="url(#{{ uid }}dsep{{ t.i }})"/>
+        {% endif %}
+        <text x="0" y="{{ t.h * 0.08 }}" class="axis" text-anchor="middle" style="font-weight:600;font-size:{{ 11 * (fs | default(1)) }}px">{{ d.label }} {{ d.date }}</text>
+        <use href="#{{ uid }}ic-{{ d.icon }}" xlink:href="#{{ uid }}ic-{{ d.icon }}" x="{{ -7 * (fs | default(1)) }}" y="{{ t.h * 0.12 }}" width="{{ 14 * (fs | default(1)) }}" height="{{ 14 * (fs | default(1)) }}" class="icon"/>
+        {% if d.ymax is defined %}
+        <rect x="{{ -d.bar_w / 2 }}" y="{{ d.ymax }}" width="{{ d.bar_w }}" height="{{ d.ymin - d.ymax }}" rx="{{ d.bar_w / 2 }}" fill="#3B8FD4" opacity=".85"/>
+        <text x="0" y="{{ d.ymax - 9 * (fs | default(1)) }}" class="axis" text-anchor="middle" style="font-weight:600;font-size:{{ 13 * (fs | default(1)) }}px">{{ d.tmax }}</text>
+        <text x="0" y="{{ d.ymin + 16 * (fs | default(1)) }}" class="axis" text-anchor="middle" opacity=".8" style="font-size:{{ 11 * (fs | default(1)) }}px">{{ d.tmin }}</text>
+        {% else %}
+        <text x="0" y="{{ t.h * 0.42 }}" class="axis" text-anchor="middle" style="font-weight:600;font-size:{{ 13 * (fs | default(1)) }}px">{{ d.tmax }}</text>
+        <text x="0" y="{{ t.h * 0.55 }}" class="axis" text-anchor="middle" opacity=".8" style="font-size:{{ 11 * (fs | default(1)) }}px">{{ d.tmin }}</text>
+        {% endif %}
+        {% if d.precip %}
+        <text x="0" y="{{ t.h * 0.82 }}" class="status" text-anchor="middle" data-forecast-extra="true" style="font-size:{{ 9.5 * (fs | default(1)) }}px">{{ d.precip }}</text>
+        {% endif %}
+      </g>
+      {% endfor %}
     </g>
-    {% endfor %}
+    <rect x="1" y="1" width="{{ t.w - 2 }}" height="{{ t.h - 2 }}" rx="{{ (t.rx|default(rx)) }}" class="rim"/>
+    <text x="20" y="{{ t.h - 20 }}" class="name">{{ t.title }}</text>
+    <text x="{{ t.w - 20 }}" y="{{ t.h - 20 }}" class="status" text-anchor="end" style="font-size:{{ 11 * (fs | default(1)) }}px">{{ t.now_temp }}{% if t.desc %} · {{ t.desc }}{% endif %}</text>
+    {% if t.stale_forecast %}
+    <circle cx="{{ t.w - 12 }}" cy="12" r="3.5" class="dot-warn"/>
     {% endif %}
+  {% else %}
+    <g clip-path="url(#{{ uid }}clip{{ t.i }})">
     {#- сетка: часы по вертикали, шкала по горизонтали -#}
     {% for tk in t.ticks %}
     <line x1="{{ tk.x }}" y1="0" x2="{{ tk.x }}" y2="{{ t.h }}"
@@ -91,27 +113,29 @@
             text-anchor="{{ tm.anchor }}">{{ tm.text }}</text>
       {% endfor %}
     {% endif %}
-  </g>
-  <rect x="1" y="1" width="{{ t.w - 2 }}" height="{{ t.h - 2 }}" rx="{{ (t.rx|default(rx)) }}" class="rim"/>
+    </g>
+    <rect x="1" y="1" width="{{ t.w - 2 }}" height="{{ t.h - 2 }}" rx="{{ (t.rx|default(rx)) }}" class="rim"/>
 
-  {{ base.icon_c(t, t.icon or t.icon_now or 'sun', 26) }}
-  <text x="{{ t.w - 20 }}" y="42" class="wnow" text-anchor="end">{{ t.now_temp }}</text>
-  {% if t.weather_desc %}
-  <text x="{{ t.w - 20 }}" y="{{ 42 + 18 * (fs | default(1)) }}" class="status" text-anchor="end" data-forecast-desc="true"
-        style="font-size:{{ t.forecast_desc_fit.size }}px"
-        {% if t.forecast_desc_fit.length %}textLength="{{ t.forecast_desc_fit.length }}" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ t.weather_desc }}</text>
-  {% endif %}
+    {{ base.icon_c(t, t.icon or t.icon_now or 'sun', 26) }}
+    <text x="{{ t.w - 20 }}" y="42" class="wnow" text-anchor="end">{{ t.now_temp }}</text>
+    {% if t.weather_desc %}
+    <text x="{{ t.w - 20 }}" y="{{ 42 + 18 * (fs | default(1)) }}" class="status" text-anchor="end" data-forecast-desc="true"
+          style="font-size:{{ t.forecast_desc_fit.size }}px"
+          {% if t.forecast_desc_fit.length %}textLength="{{ t.forecast_desc_fit.length }}" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ t.weather_desc }}</text>
+    {% endif %}
 
-  <text x="20" y="{{ t.h - 20 }}" class="name">{{ t.title }}</text>
-  {% if t.extra %}
-  <text x="{{ t.w - 20 }}" y="{{ t.h - 20 }}" class="status" text-anchor="end" data-forecast-extra="true"
-        style="font-size:{{ t.forecast_extra_fit.size }}px"
-        {% if t.forecast_extra_fit.length %}textLength="{{ t.forecast_extra_fit.length }}" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ t.extra }}</text>
-  {% endif %}
-  {% if t.stale_forecast %}
-  <circle cx="{{ t.w - 12 }}" cy="12" r="3.5" class="dot-warn"/>
+    <text x="20" y="{{ t.h - 20 }}" class="name">{{ t.title }}</text>
+    {% if t.extra %}
+    <text x="{{ t.w - 20 }}" y="{{ t.h - 20 }}" class="status" text-anchor="end" data-forecast-extra="true"
+          style="font-size:{{ t.forecast_extra_fit.size }}px"
+          {% if t.forecast_extra_fit.length %}textLength="{{ t.forecast_extra_fit.length }}" lengthAdjust="spacingAndGlyphs"{% endif %}>{{ t.extra }}</text>
+    {% endif %}
+    {% if t.stale_forecast %}
+    <circle cx="{{ t.w - 12 }}" cy="12" r="3.5" class="dot-warn"/>
+    {% endif %}
   {% endif %}
 {% endmacro %}
+
 
 
 {#- ---- часы и текущая погода: композиция базовых блоков (1.77.4) ----

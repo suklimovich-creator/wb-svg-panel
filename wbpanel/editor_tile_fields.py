@@ -51,7 +51,7 @@ FIELDS = {
     'chart': {**AXES, 'series': ('Ряды графика', 'json', '[{"channel":"dev/temperature","unit":"°C"}]'),
               'points': ('Количество точек', 'integer', 2, 10000), 'range': ('Период графика', 'duration'),
               'info': ('Легенда', 'boolean'), 'show_span': ('Показывать период', 'boolean')},
-    'forecast': {**AXES, 'grid': GRID}, 'clock': {**AXES, 'grid': GRID},
+    'forecast': {**AXES, 'grid': GRID, 'period': ('Период прогноза', 'choice', '12h', '12h', '24h', '3d', '7d')}, 'clock': {**AXES, 'grid': GRID},
     'leak': {'sensors': ('Датчики протечки', 'json', '["bath"]'), 'channel': ('Канал датчика', 'channel')},
     'valve': {**POWER, 'valve': ('Имя крана', 'text'), 'module': ('Модуль', 'text'),
               'water': ('Вода', 'choice', 'cold', 'hot'), 'look': LOOK, 'invert': ('Инверсия', 'boolean')},

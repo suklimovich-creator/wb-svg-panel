@@ -384,6 +384,7 @@
         });
         summary.textContent = 'Дополнительные настройки (' + optionalCount + ')' + (configured ? ' · задано: ' + configured : '');
         if (optionalCount) { fields.appendChild(advanced); }
+        switchChannelPicker(item);
         var preview = byId('property-preview'), feedback = byId('property-preview-status'), token = ++previewToken;
         feedback.hidden = false; feedback.textContent = 'Загрузка предпросмотра…'; preview.hidden = true;
         preview.onload = function () { if (token === previewToken) { feedback.hidden = true; preview.hidden = false; } };
@@ -393,6 +394,59 @@
         };
         preview.src = api + draftPath('/element.svg?element=' + encodeURIComponent(selected) + '&draft_version=' + model.draft_version);
     }
+    function switchChannelPicker(item) {
+        if (item.type !== 'switch') { return; }
+        var form = byId('property-form');
+        var channel = form.elements.namedItem('channel');
+        var command = form.elements.namedItem('command_topic');
+        var source = form.elements.namedItem('source');
+        if (!channel || !command || !source || channel.disabled || command.disabled || source.disabled) { return; }
+        var box = node('div', ''), message = node('small', 'Введите часть пути, например sprut, или нажмите «Подобрать канал».');
+        var list = node('div', '');
+        box.className = 'channel-picker'; list.className = 'channel-options';
+        var open = node('button', 'Подобрать канал'); open.type = 'button';
+        box.appendChild(open); box.appendChild(message); box.appendChild(list);
+        channel.parentNode.appendChild(box);
+        var rows = null, loading = false, dismissed = false;
+        function draw() {
+            if (!document.contains(channel) || dismissed) { return; }
+            list.textContent = '';
+            var query = channel.value.toLowerCase();
+            var matches = rows.filter(function (row) { return row.channel.toLowerCase().indexOf(query) >= 0; });
+            message.textContent = matches.length ? 'Найдено: ' + matches.length + (matches.length > 30 ? '. Уточните поиск; показаны первые 30.' : '') :
+                'Подходящих каналов нет. Можно ввести путь вручную.';
+            matches.slice(0, 30).forEach(function (row) {
+                var button = node('button', row.channel + ' · ' + (row.source === 'wb' ? 'WB' : 'Sprut.hub'));
+                button.type = 'button';
+                button.onclick = function () {
+                    channel.value = row.channel; command.value = row.command_topic;
+                    source.value = row.source; list.textContent = ''; dismissed = true;
+                    message.textContent = 'Привязка выбрана. Сохраните изменения в черновик.';
+                    byId('edit-status').textContent = 'Есть несохранённые изменения свойств.';
+                };
+                list.appendChild(button);
+            });
+        }
+        function search() {
+            dismissed = false;
+            if (rows !== null) { draw(); return; }
+            if (loading) { return; }
+            loading = true; message.textContent = 'Загрузка каналов…';
+            request('GET', draftPath('/switch-channels'), null, function (error, result) {
+                loading = false;
+                if (!document.contains(channel)) { return; }
+                if (error) { message.textContent = 'Не удалось загрузить каналы. Нажмите «Подобрать канал», чтобы повторить. Ручной ввод доступен.'; return; }
+                rows = result.channels; draw();
+            });
+        }
+        channel.addEventListener('focus', search);
+        channel.addEventListener('input', search);
+        channel.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') { dismissed = true; list.textContent = ''; }
+        });
+        open.onclick = search;
+    }
+
     function showModel() {
         if (!model.library.some(function (item) { return item.id === selected; })) {
             selected = model.library.length ? model.library[0].id : '';

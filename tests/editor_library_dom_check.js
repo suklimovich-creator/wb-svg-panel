@@ -22,6 +22,8 @@ panels:
   summary: {sections: [{from: [a, b]}]}
 ''')
 cfg.reload()
+from wbpanel.state import state
+state.meta.update({'dev/relay': {'type': 'switch'}, 'Sprut.demo/accessories/1/2/3': {'type': 'On', 'read': True, 'write': True}})
 client = web.app.test_client()
 for line in sys.stdin:
     req=json.loads(line)
@@ -204,6 +206,21 @@ function brightness(w) {
     d.getElementById('new-element-type').value = 'switch';
     submit(w, 'create-element-form');
     await until(() => d.getElementById('property-id').textContent === 'new-switch');
+    const channel = d.querySelector('[name=channel]');
+    channel.value = 'sPrUt'; channel.dispatchEvent(new w.Event('input'));
+    await until(() => d.querySelectorAll('.channel-options button').length === 1);
+    assert(d.querySelector('.channel-options button').textContent.includes('Sprut.demo'));
+    channel.value = 'missing'; channel.dispatchEvent(new w.Event('input'));
+    assert.strictEqual(d.querySelectorAll('.channel-options button').length, 0);
+    channel.value = 'sprut'; channel.dispatchEvent(new w.Event('input'));
+    d.querySelector('.channel-options button').click();
+    assert.strictEqual(channel.value, 'Sprut.demo/accessories/1/2/3');
+    assert.strictEqual(d.querySelector('[name=command_topic]').value, 'Sprut.demo/accessories/1/2/3/set');
+    assert.strictEqual(d.querySelector('[name=source]').value, 'spruthub');
+    assert.strictEqual(requests.filter(r => r.path.endsWith('/switch-channels')).length, 1);
+    submit(w, 'property-form');
+    await until(() => d.getElementById('edit-status').textContent === 'Сохранено в черновике.');
+    assert.strictEqual(d.querySelector('[name=channel]').value, 'Sprut.demo/accessories/1/2/3');
     d.querySelector('[name=channel]').value = 'dev/new-switch';
     submit(w, 'property-form');
     await until(() => d.getElementById('edit-status').textContent === 'Сохранено в черновике.');

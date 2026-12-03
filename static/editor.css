@@ -158,3 +158,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(288px, 400px)
 #property-guide h3, #property-guide p { margin: 0 0 6px; }
 #property-guide pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #property-guide summary, #advanced-properties > summary { cursor: pointer; padding: 6px 0; }
+
+.channel-picker { margin-top: 6px; }
+.channel-picker small { display: block; margin: 6px 0; }
+.channel-options { max-height: 240px; overflow-y: auto; }
+.channel-options button { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; margin: 4px 0; }

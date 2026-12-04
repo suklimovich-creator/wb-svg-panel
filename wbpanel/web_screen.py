@@ -547,6 +547,7 @@ def screen_tile(conf, cols, config=None):
         dev = conf.get("device") or "weather"
         out = {"type": "clock" if kind == "clock" else "weather",
                "title": title or ("Часы" if kind == "clock" else "Погода"), "w": w,
+               "period": (conf.get("period") or "24h").strip().lower(),
                "temp": _dev(dev, "temperature"), "desc": _dev(dev, "description"),
                "hum": _dev(dev, "humidity"), "press": _dev(dev, "pressure"),
                "wind": _dev(dev, "windspeed"),

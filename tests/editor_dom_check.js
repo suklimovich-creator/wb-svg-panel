@@ -81,6 +81,7 @@ async function until(fn) {
         }).catch(err => { throw err; });
       }
     };
+    w.eval(fs.readFileSync(root + '/static/js/topic-picker.js', 'utf8'));
     w.eval(fs.readFileSync(root + '/static/js/editor.js', 'utf8'));
     await until(() => !el('workspace').hidden && !el('panels').disabled);
     function choose(id, value) { el(id).value = value; el(id).dispatchEvent(new w.Event('change')); }
@@ -95,18 +96,15 @@ async function until(fn) {
     choose('panels', 'b'); selectedTile();
     assert.strictEqual(el('width').value, '');
     let channel = d.querySelector('[data-binding="channel"]');
-    d.querySelector('#binding-fields button').click();
-    await until(() => d.querySelector('#binding-fields select'));
-    const picker = d.querySelector('#binding-fields select');
-    const choices = Array.from(picker.options);
-    assert(!choices.some(o => o.textContent.includes('dev/input') || o.textContent.includes('/2/4')));
-    picker.value = choices.find(o => o.textContent.includes('Sprut.hub-test')).value;
-    picker.onchange();
-    assert.strictEqual(d.querySelector('[data-binding="command_topic"]').value, 'Sprut.hub-test/accessories/1/2/3/set');
-    picker.value = choices.find(o => o.textContent.includes('dev/new')).value;
-    picker.onchange();
+    channel.value = 'sprut'; channel.dispatchEvent(new w.Event('input'));
+    await until(() => channel.parentNode.querySelector('.channel-options button'));
+    const picker = channel.parentNode.querySelector('.channel-options');
+    assert(picker.textContent.includes('Sprut.hub-test'));
+    picker.querySelector('button').click();
+    assert(channel.value.includes('Sprut.hub-test'));
+    channel.value = 'dev/new'; channel.dispatchEvent(new w.Event('input'));
+    channel.parentNode.querySelector('.channel-options button').click();
     assert.strictEqual(channel.value, 'dev/new');
-    assert.strictEqual(d.querySelector('[data-binding="command_topic"]').value, '');
     submit('binding-form');
     await until(() => !el('save-binding').disabled && d.querySelector('[data-binding="channel"]').value === 'dev/new');
     choose('panels', 'a'); selectedTile();

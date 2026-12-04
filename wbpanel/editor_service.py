@@ -186,6 +186,13 @@ class EditorService:
         self.store().verify_preview_base(session.draft, session.candidate.documents)
         return session.candidate, session.summary
 
+    def topics(self, key):
+        from .editor_topics import catalog
+        session = self.get(key)
+        with session.mutex:
+            candidate, _ = self._candidate(session)
+            return catalog(candidate, session.policy)
+
     def switch_channels(self, key):
         from .state import SPRUT_CHARACTERISTIC, state
         session = self.get(key)
@@ -225,7 +232,7 @@ class EditorService:
                              "title": policy.label(value.get("title") or name)}
             library[name]["properties"] = property_model(docs, name, value, policy)
             library[name]["affected_panels"] = element_panels(docs.data, name)
-            binding = binding_model(value, policy)
+            binding = binding_model(value, policy, docs, ('elements', name))
             if binding:
                 library[name]["binding"] = binding
             for field in ("w", "h"):
@@ -253,7 +260,7 @@ class EditorService:
                     else:
                         kind = resolve_type(tile, state)
                         item.update(type=kind, pad=has_pad(kind))
-                        binding = binding_model(tile, policy)
+                        binding = binding_model(tile, policy, docs, candidate.tile_origin(item['id']).logical_path)
                         if binding:
                             item["binding"] = binding
                             item["affected_panels"] = affected_panels(docs.data, [name])

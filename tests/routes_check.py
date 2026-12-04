@@ -131,6 +131,7 @@ COVERED = {"/", "/healthz", "/manifest.webmanifest", "/icon.svg", "/docs",
 COVERED.update({
     "/editor", "/editor/library", "/editor/<name>", "/api/editor/state", "/api/editor/drafts",
     "/api/editor/drafts/<draft_id>/switch-channels",
+    "/api/editor/drafts/<draft_id>/topics",
     "/api/editor/drafts/<draft_id>", "/api/editor/drafts/<draft_id>/operation",
     "/api/editor/drafts/<draft_id>/diff", "/api/editor/drafts/<draft_id>/preview/<name>.svg",
     "/api/editor/drafts/<draft_id>/tile/<name>/<stable_id>.svg", "/api/editor/drafts/<draft_id>/element.svg",
@@ -224,6 +225,7 @@ def main():
     assert "editor_cli migrate" in client.get("/editor").get_data(as_text=True)
     assert not client.get("/api/editor/state").get_json()["managed"]
     assert client.get("/api/editor/drafts/unknown/switch-channels").status_code == 404
+    assert client.get("/api/editor/drafts/unknown/topics").status_code == 404
     assert client.post("/api/editor/drafts", json={}, headers={"X-WB-Editor": "1"}).status_code == 409
     check_editor()
     from editor_settings_check import run as check_settings

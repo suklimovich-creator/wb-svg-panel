@@ -5,6 +5,7 @@ import re
 import yaml
 from yaml.nodes import MappingNode
 from . import yamlx
+from .editor_topics import aliases, display, expand, expand_tree, symbolic, topic_key
 from .assemble import _from_names
 from .editor_drafts import Changeset
 from .editor_model import tile_lists
@@ -114,7 +115,11 @@ def property_model(doc, name, definition, policy):
     result = []
     for key, spec in properties(definition).items():
         value = definition.get(key)
-        protected = locked(doc, ('elements', name, key)) or policy.contains(str(value))
+        path = ('elements', name, key)
+        reference = symbolic(doc, path) if spec[1] in ('topic', 'channel') else None
+        if reference:
+            value = reference
+        protected = (locked(doc, path) and not reference) or policy.contains(str(value))
         result.append(dict(key=key, spec=spec, protected=protected, value=None if protected else value))
     return result
 
@@ -133,7 +138,7 @@ def validate_properties(doc, path, fields):
     op = {'fields': fields}
     specs = properties(definition)
     for key, value in op['fields'].items():
-        if key not in specs or locked(doc, path + (key,)):
+        if key not in specs or (locked(doc, path + (key,)) and not (specs[key][1] in ('topic', 'channel') and symbolic(doc, path + (key,)))):
             raise OperationError('Поле недоступно для редактирования')
         kind = specs[key][1]
         if value is None:
@@ -150,11 +155,17 @@ def validate_properties(doc, path, fields):
             if not number(value) or (kind == 'positive' and value <= 0) or (kind == 'nonnegative' and value < 0):
                 raise OperationError('Недопустимое числовое значение', key)
         elif kind == 'json':
-            validate_structure(key, value)
+            # Validate topic references without exposing their resolved secrets.
+            mapping = aliases(doc)
+            expand_tree(value, mapping)
+            validate_structure(key, expand_tree(value, dict.fromkeys(mapping, 'reference')))
         elif kind == 'choice':
             if value not in specs[key][2:]:
                 raise OperationError('Неизвестный режим', key)
         else:
+            if kind in ('channel', 'topic') and isinstance(value, str) and '${' in value:
+                expand(value, aliases(doc))
+                value = re.sub(r'^\$\{[^}]+\}', 'reference', value)
             _placement({'title': value})
             if kind == 'url' and (re.match(r'^\s*[^/?#]*:', value) and
                                   not re.match(r'^https?://', value, re.I) or any(c in value for c in '\r\n\t')):
@@ -260,7 +271,7 @@ def remove_element(doc, changeset, op, originals):
     return Changeset(files), expected, event, relative, original
 
 
-def binding_model(definition, policy):
+def binding_model(definition, policy, doc=None, path=()):
     fields = binding_fields(definition)
     if not fields:
         return None
@@ -269,7 +280,9 @@ def binding_model(definition, policy):
         result['suggest_source'] = None
     for name, label in fields.items():
         value = definition.get(name, '')
-        protected = not isinstance(value, str) or policy.contains(value)
+        if doc is not None and topic_key(name):
+            value = symbolic(doc, path + (name,)) or value
+        protected = not isinstance(value, str) or policy.contains(value) or (doc is not None and locked(doc, path + (name,)) and not symbolic(doc, path + (name,)))
         result['fields'].append({'name': name, 'label': label,
                                  'value': '' if protected else value, 'protected': protected})
     return result
@@ -317,6 +330,10 @@ def write_definition(doc, changeset, op, originals, path, element):
         parent = parent[key]
     parent[path[-1]] = deepcopy(definition)
     set_fields(node, parent[path[-1]], fields)
+    for key, value in fields.items():
+        if topic_key(key) and isinstance(value, str) and value:
+            parent[path[-1]][key] = expand(value, aliases(doc))
+    parent[path[-1]] = expand_tree(parent[path[-1]], aliases(doc))
     relative = origin.file.relative_to(doc.root.parent)
     original = originals.get(relative, doc.files[origin.file])
     files = dict(changeset._files)

@@ -291,8 +291,38 @@ def creation(root, schema, missing=False):
     assert source.read_text() == '{}\n'
 
 
+def topic_catalog(root):
+    root.mkdir()
+    path = root / 'config.yaml'
+    path.write_text('schema: 2\nelements:\n  lamp: {type: switch, channel: "${sprut_id}/accessories/1/2/3", command_on: "true", command_off: "false"}\npanels: {a: {tiles: [{element: lamp}]}}\n')
+    (root / 'secrets.yaml').write_text('sprut_id: PRIVATE-BRIDGE\nother_key: PRIVATE-PASSWORD\n')
+    service = EditorService(path)
+    model = service.create()
+    key, base = model['draft_id'], model['base_revision']
+    mqtt_state.values['PRIVATE-BRIDGE/accessories/9/2/3'] = 'true'
+    mqtt_state.values['new/untyped'] = '42'
+    mqtt_state.meta['new/untyped'] = {'title': 'Unused sensor', 'units': 'C'}
+    mqtt_state.values['password/topic'] = 'PRIVATE-PASSWORD'
+    catalog = service.topics(key)
+    assert 'PRIVATE-BRIDGE' not in str(catalog) and 'PRIVATE-PASSWORD' not in str(catalog)
+    assert any(r['channel'] == '${sprut_id}/accessories/9/2/3' for r in catalog['channels'])
+    assert any(r['channel'] == 'new/untyped' for r in catalog['channels'])
+    field = next(f for f in model['library'][0]['properties'] if f['key'] == 'channel')
+    assert not field['protected'] and field['value'].startswith('${sprut_id}')
+    model = service.operation(key, model['draft_version'], dict(op='update_element', element='lamp', fields={'channel': '${sprut_id}/accessories/9/2/3'}))
+    assert 'PRIVATE-BRIDGE' not in str(model)
+    reject(lambda: service.operation(key, model['draft_version'], dict(op='update_element', element='lamp', fields={'channel': '${other_key}/anything'})))
+    service.diff(key)
+    revision = service.publish(key, model['draft_version'])
+    assert '${sprut_id}/accessories/9/2/3' in path.read_text()
+    assert 'PRIVATE-BRIDGE/accessories/9/2/3' == Config(path).panels['a']['tiles'][0]['channel']
+    service.rollback(base, revision['id'])
+    assert '${sprut_id}/accessories/1/2/3' in path.read_text()
+
+
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
+    topic_catalog(root / 'catalog')
     for schema in (2, 3):
         creation(root / ('creation-%s' % schema), schema)
         run(root / str(schema), schema)

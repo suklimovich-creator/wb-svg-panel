@@ -78,6 +78,7 @@ async function makePage(path, script, saved) {
       }).catch(err => { throw err; });
     }
   };
+  w.eval(fs.readFileSync(root + '/static/js/topic-picker.js', 'utf8'));
   w.eval(fs.readFileSync(root + '/static/js/' + script + '.js', 'utf8'));
   await until(() => !w.document.getElementById('workspace').hidden);
   return dom;
@@ -217,7 +218,7 @@ function brightness(w) {
     assert.strictEqual(channel.value, 'Sprut.demo/accessories/1/2/3');
     assert.strictEqual(d.querySelector('[name=command_topic]').value, 'Sprut.demo/accessories/1/2/3/set');
     assert.strictEqual(d.querySelector('[name=source]').value, 'spruthub');
-    assert.strictEqual(requests.filter(r => r.path.endsWith('/switch-channels')).length, 1);
+    assert.strictEqual(requests.filter(r => r.path.endsWith('/topics')).length, 1);
     submit(w, 'property-form');
     await until(() => d.getElementById('edit-status').textContent === 'Сохранено в черновике.');
     assert.strictEqual(d.querySelector('[name=channel]').value, 'Sprut.demo/accessories/1/2/3');

@@ -181,6 +181,10 @@
                         input.value = JSON.stringify(rows, null, 2);
                     };
                     label.appendChild(control); block.appendChild(label);
+                    if (key.indexOf('channel') >= 0 || key.indexOf('command_topic') === 0 || key === 'air') {
+                        window.WBTopicPicker(control, key, function (done) { window.WBTopicLoad(draftPath('/topics') + ':' + model.draft_version, function (next) { request('GET', draftPath('/topics'), null, next); }, done); },
+                            function () { byId('edit-status').textContent = 'Есть несохранённые изменения свойств.'; });
+                    }
                 });
                 var remove = node('button', 'Удалить строку');
                 remove.type = 'button';
@@ -271,15 +275,15 @@
         target_min: 'Наименьшая разрешённая уставка, например 16 °C.',
         target_max: 'Наибольшая разрешённая уставка, например 28 °C.',
         command_stop: 'Значение команды остановки из документации привода.',
-        invert: 'Меняет местами включённое и выключенное состояния.',
         inverted: 'Меняет направление шкалы положения привода.',
         plain: 'Отображает заголовок без фоновой плашки.',
         grid: 'Расстояние между линиями сетки по вертикали.',
         icon: 'Имя иконки панели, например bulb или thermo.',
         facing: 'Азимут окна в градусах или сторона света, например ЮЗ.',
         stale_after: 'Через сколько секунд без данных считать значение устаревшим.',
-        command_on: 'Значение, отправляемое устройству при включении, например 1 или true.',
-        command_off: 'Значение, отправляемое устройству при выключении, например 0 или false.'
+        command_on: 'Полезная нагрузка включения: по умолчанию 1. Для Sprut.hub обычно true. Выбор топика не меняет это поле.',
+        command_off: 'Полезная нагрузка выключения: по умолчанию 0. Для Sprut.hub обычно false. Это значения команды, а не таблица преобразования входящего состояния.',
+        invert: 'Переворачивает входящее состояние и меняет местами команды включения/выключения.'
     };
     function fieldHint(field) {
         if (field.protected) { return 'Значение задаётся в YAML и защищено от изменения здесь.'; }
@@ -318,6 +322,7 @@
         showUsage(item);
         var guide = Object.prototype.hasOwnProperty.call(guides, item.type) ? guides[item.type] : ['', 'Укажите источник данных для этого типа плитки.', ''];
         var primary = guide[0].split(' ');
+        if (item.type === 'switch') { primary = primary.concat(['command_on', 'command_off', 'invert']); }
         var service = item.properties.find(function (f) { return f.key === 'service'; });
         var automatic = service && (service.value || service.protected);
         if (automatic) { primary = ['service'].concat(primary); }
@@ -395,56 +400,19 @@
         preview.src = api + draftPath('/element.svg?element=' + encodeURIComponent(selected) + '&draft_version=' + model.draft_version);
     }
     function switchChannelPicker(item) {
-        if (item.type !== 'switch') { return; }
         var form = byId('property-form');
-        var channel = form.elements.namedItem('channel');
-        var command = form.elements.namedItem('command_topic');
-        var source = form.elements.namedItem('source');
-        if (!channel || !command || !source || channel.disabled || command.disabled || source.disabled) { return; }
-        var box = node('div', ''), message = node('small', 'Введите часть пути, например sprut, или нажмите «Подобрать канал».');
-        var list = node('div', '');
-        box.className = 'channel-picker'; list.className = 'channel-options';
-        var open = node('button', 'Подобрать канал'); open.type = 'button';
-        box.appendChild(open); box.appendChild(message); box.appendChild(list);
-        channel.parentNode.appendChild(box);
-        var rows = null, loading = false, dismissed = false;
-        function draw() {
-            if (!document.contains(channel) || dismissed) { return; }
-            list.textContent = '';
-            var query = channel.value.toLowerCase();
-            var matches = rows.filter(function (row) { return row.channel.toLowerCase().indexOf(query) >= 0; });
-            message.textContent = matches.length ? 'Найдено: ' + matches.length + (matches.length > 30 ? '. Уточните поиск; показаны первые 30.' : '') :
-                'Подходящих каналов нет. Можно ввести путь вручную.';
-            matches.slice(0, 30).forEach(function (row) {
-                var button = node('button', row.channel + ' · ' + (row.source === 'wb' ? 'WB' : 'Sprut.hub'));
-                button.type = 'button';
-                button.onclick = function () {
-                    channel.value = row.channel; command.value = row.command_topic;
-                    source.value = row.source; list.textContent = ''; dismissed = true;
-                    message.textContent = 'Привязка выбрана. Сохраните изменения в черновик.';
-                    byId('edit-status').textContent = 'Есть несохранённые изменения свойств.';
-                };
-                list.appendChild(button);
-            });
-        }
-        function search() {
-            dismissed = false;
-            if (rows !== null) { draw(); return; }
-            if (loading) { return; }
-            loading = true; message.textContent = 'Загрузка каналов…';
-            request('GET', draftPath('/switch-channels'), null, function (error, result) {
-                loading = false;
-                if (!document.contains(channel)) { return; }
-                if (error) { message.textContent = 'Не удалось загрузить каналы. Нажмите «Подобрать канал», чтобы повторить. Ручной ввод доступен.'; return; }
-                rows = result.channels; draw();
-            });
-        }
-        channel.addEventListener('focus', search);
-        channel.addEventListener('input', search);
-        channel.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape') { dismissed = true; list.textContent = ''; }
+        Array.prototype.forEach.call(form.querySelectorAll('input'), function (input) {
+            var field = input.name || input.getAttribute('data-topic-field');
+            if (!field || !(input.dataset.kind === 'channel' || input.dataset.kind === 'topic' || input.getAttribute('data-topic-field'))) { return; }
+            window.WBTopicPicker(input, field, function (done) { window.WBTopicLoad(draftPath('/topics') + ':' + model.draft_version, function (next) { request('GET', draftPath('/topics'), null, next); }, done); },
+                function () { byId('edit-status').textContent = 'Есть несохранённые изменения свойств.'; },
+                function (row) {
+                    if (item.type !== 'switch' || field !== 'channel') { return; }
+                    var command = form.elements.namedItem('command_topic'), source = form.elements.namedItem('source');
+                    if (command && !command.disabled && !command.value) { command.value = row.command_topic; }
+                    if (source && !source.disabled && !source.value) { source.value = row.source; }
+                });
         });
-        open.onclick = search;
     }
 
     function showModel() {

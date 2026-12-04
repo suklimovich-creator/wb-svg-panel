@@ -433,32 +433,12 @@
             input.placeholder = field.protected ? 'Защищённое значение — оставьте пустым, чтобы сохранить' : '';
             label.appendChild(input); fields.appendChild(label);
         });
-        if (item.type !== 'switch' || !binding.suggest_source || binding.readonly ||
-                binding.fields.some(function (field) { return field.protected; })) { return; }
-        var pick = node('button', 'Подобрать канал');
-        pick.type = 'button'; fields.appendChild(pick);
-        pick.onclick = function () {
-            run('GET', draftPath('/switch-channels'), null, function (result) {
-                var menu = node('select', '');
-                menu.setAttribute('aria-label', 'Рекомендуемые каналы выключателя');
-                var rows = result.channels.filter(function (row) {
-                    return binding.suggest_source === 'auto' || row.source === binding.suggest_source ||
-                        (binding.suggest_source === 'raw' && row.source === 'spruthub');
-                });
-                option(menu, '', rows.length ? 'Выберите канал' : 'Подходящих каналов пока нет');
-                rows.forEach(function (row, index) {
-                    option(menu, String(index), row.channel + (row.source === 'wb' ?
-                        ' · WB switch, доступна запись' : ' · Sprut.hub On, доступна запись /set'));
-                });
-                menu.onchange = function () {
-                    if (menu.value === '') { return; }
-                    var row = rows[Number(menu.value)];
-                    fields.querySelector('[data-binding="channel"]').value = row.channel;
-                    fields.querySelector('[data-binding="command_topic"]').value = row.command_topic;
-                };
-                if (pick.parentNode) { fields.replaceChild(menu, pick); }
-            });
-        };
+        Array.prototype.forEach.call(fields.querySelectorAll('input'), function (input) {
+            var name = input.getAttribute('data-binding');
+            if (name === 'source') { return; }
+            window.WBTopicPicker(input, name, function (done) { window.WBTopicLoad(draftPath('/topics') + ':' + model.draft_version, function (next) { request('GET', draftPath('/topics'), null, next); }, done); },
+                function () { byId('edit-status').textContent = 'Есть несохранённые изменения привязки.'; });
+        });
     }
 
     function dirtyBinding() {

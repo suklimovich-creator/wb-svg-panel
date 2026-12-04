@@ -38,7 +38,7 @@ const editor = fs.readFileSync(path.join(ROOT, 'templates/editor.html'), 'utf8')
 const editorOrder = [];
 editor.replace(/<script src="\{\{ root \}\}static\/js\/([\w-]+)\.js/g,
   function (_, name) { editorOrder.push(name); });
-if (editorOrder.join() !== 'editor') {
+if (editorOrder.join() !== 'topic-picker,editor') {
   bad++;
   console.log('Неверный порядок файлов JS редактора: ' + editorOrder.join(', '));
 }
@@ -46,7 +46,7 @@ const library = fs.readFileSync(path.join(ROOT, 'templates/library.html'), 'utf8
 const libraryOrder = [];
 library.replace(/<script src="\{\{ root \}\}static\/js\/([\w-]+)\.js/g,
   function (_, name) { libraryOrder.push(name); });
-if (libraryOrder.join() !== 'library') {
+if (libraryOrder.join() !== 'topic-picker,library') {
   bad++;
   console.log('Неверный порядок файлов JS библиотеки: ' + libraryOrder.join(', '));
 }

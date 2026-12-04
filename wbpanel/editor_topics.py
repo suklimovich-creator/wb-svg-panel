@@ -1,0 +1,87 @@
+"""MQTT catalog and symbolic prefixes already used by topic bindings."""
+import re
+import yaml
+
+TOKEN = re.compile(r'^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(?=/|$)')
+
+def topic_key(key):
+    return isinstance(key, str) and (key.startswith(('channel', 'command_topic')) or key in ('service', 'value_channel', 'air'))
+
+def aliases(doc):
+    result = {}
+    for path, node in doc.nodes.items():
+        if not path or not topic_key(path[-1]) or not isinstance(node, yaml.ScalarNode) or node.tag != 'tag:yaml.org,2002:str':
+            continue
+        match = TOKEN.match(node.value)
+        if match and path in doc.origins:
+            reference = match.group(0)
+            value = doc._expand(reference, doc.origins[path])
+            if isinstance(value, str) and value and '${' not in value:
+                result[reference] = value
+    return result
+
+def expand(value, mapping):
+    if not isinstance(value, str) or '${' not in value:
+        return value
+    match = TOKEN.match(value)
+    if not match or match.group(0) not in mapping or '${' in value[match.end():]:
+        from .editor_operations import OperationError
+        raise OperationError('Допустим только префикс ${имя}, уже используемый в привязках проекта')
+    return mapping[match.group(0)] + value[match.end():]
+
+def display(value, mapping, policy):
+    if not isinstance(value, str):
+        return value
+    for reference, prefix in sorted(mapping.items(), key=lambda row: -len(row[1])):
+        if value == prefix or value.startswith(prefix + '/'):
+            value = reference + value[len(prefix):]
+            break
+    return None if policy.contains(value) else value
+
+def symbolic(doc, path):
+    node = doc.nodes.get(path)
+    if isinstance(node, yaml.ScalarNode) and node.tag == 'tag:yaml.org,2002:str' and TOKEN.match(node.value):
+        try:
+            expand(node.value, aliases(doc))
+            return node.value
+        except ValueError:
+            pass
+    return None
+
+def catalog(config, policy):
+    from .state import state, SPRUT_CHARACTERISTIC
+    from . import web
+    mapping = aliases(config.documents)
+    with state.lock:
+        values, metas = dict(state.values), {k: dict(v) for k, v in state.meta.items()}
+    logged = web.history.channels_with_history() if web.history else {}
+    rows = []
+    for key in sorted(set(values) | set(metas)):
+        path = display(key, mapping, policy)
+        if path is None or len(path) > 512 or any(c in path for c in '#+\r\n'):
+            continue
+        meta = metas.get(key, {})
+        sprut = bool(SPRUT_CHARACTERISTIC(key))
+        source = 'spruthub' if sprut else 'wb' if key.count('/') == 1 and not key.startswith('/') else 'raw'
+        writable = (str(meta.get('write', '')).lower() in ('true', '1') if sprut else
+                    False if str(meta.get('readonly', '')).lower() in ('true', '1') else
+                    True if source == 'wb' and meta.get('type') in ('switch', 'range', 'pushbutton') else None)
+        command = key + '/set' if sprut and writable else '/devices/' + key.replace('/', '/controls/', 1) + '/on' if source == 'wb' and writable else ''
+        def safe(value):
+            text = str(value)[:256]
+            return 'скрыто' if policy.contains(text) else text
+        topic = '/devices/' + key.replace('/', '/controls/', 1) if source == 'wb' else key
+        rows.append(dict(topic=display(topic, mapping, policy), channel=path, command_topic=display(command, mapping, policy) or '', source=source,
+                         service=display(key.rsplit('/', 1)[0], mapping, policy) if sprut else '',
+                         type=safe(meta.get('type', '')), title=safe(meta.get('title', '')),
+                         value=safe(values.get(key, '')), units=safe(meta.get('units', meta.get('unit', ''))),
+                         writable=writable, history=key in logged))
+    return {'channels': rows}
+
+def expand_tree(value, mapping):
+    if isinstance(value, list):
+        return [expand_tree(item, mapping) for item in value]
+    if isinstance(value, dict):
+        return {key: expand(item, mapping) if topic_key(key) and isinstance(item, str)
+                else expand_tree(item, mapping) for key, item in value.items()}
+    return value

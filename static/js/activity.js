@@ -186,20 +186,20 @@ function themeLt(){
   if (head) head.classList.toggle('lt', lt);
 }
 function position(){
-  // Оверлеи в координатах документа (position:absolute), поэтому при
-  // прокрутке не съезжают - перекладывать их нужно лишь при перерисовке
-  // панели и изменении размера окна.
+  // Оверлеи — дети обёртки #actwrap (position:relative), координаты считаются
+  // от неё как разница getBoundingClientRect: не зависят от прокрутки и от
+  // того, кто прокручивается (окно или тело), поэтому на iOS/PWA не съезжают.
   var host = document.getElementById('host'); if (!host) return;
+  var wrap = host.parentNode;
   var sec = host.querySelector('[data-section="activities"]');
   var area = host.querySelector('[data-act-area]');
-  var sx = window.scrollX || document.documentElement.scrollLeft || 0;
-  var sy = window.scrollY || document.documentElement.scrollTop || 0;
-  // Бейдж/чип/«+» — поверх заголовка раздела. Во вкладках заголовка нет,
+  var w = wrap.getBoundingClientRect();
+  // Бейдж/чип — поверх заголовка раздела. Во вкладках заголовка нет,
   // а на маленькой вкладке им не место.
   if (head && sec && !sec.getAttribute('data-tab')) {
     var r = sec.getBoundingClientRect();
-    head.style.left = (r.left + sx) + 'px';
-    head.style.top = (r.top + sy) + 'px';
+    head.style.left = (r.left - w.left) + 'px';
+    head.style.top = (r.top - w.top) + 'px';
     head.style.width = r.width + 'px';
     head.style.height = r.height + 'px';
     head.style.display = '';
@@ -208,8 +208,8 @@ function position(){
   }
   if (list && area) {
     var a = area.getBoundingClientRect();
-    list.style.left = (a.left + sx) + 'px';
-    list.style.top = (a.top + sy) + 'px';
+    list.style.left = (a.left - w.left) + 'px';
+    list.style.top = (a.top - w.top) + 'px';
     list.style.width = a.width + 'px';
     list.style.height = a.height + 'px';
   }
@@ -364,10 +364,15 @@ function onClick(e){
 
 function init(){
   var host = document.getElementById('host'); if (!host || NAME === '_demo') return;
+  // Обёртка даёт оверлеям контекст позиционирования: координаты считаются
+  // от неё, а не от окна, поэтому прокрутка (окно или тело) их не сбивает.
+  var wrap = document.createElement('div'); wrap.id = 'actwrap';
+  host.parentNode.insertBefore(wrap, host);
+  wrap.appendChild(host);
   head = document.createElement('div'); head.id = 'acthead';
   list = document.createElement('div'); list.id = 'actlist';
-  document.body.appendChild(head);
-  document.body.appendChild(list);
+  wrap.appendChild(head);
+  wrap.appendChild(list);
   strip = document.createElement('div'); strip.id = 'actstrip';
   document.body.appendChild(strip);
   head.addEventListener('click', onClick);

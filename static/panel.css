@@ -646,8 +646,10 @@ html.tdrag #host{touch-action:none}
 .panel-starting #host *{transition:none!important;animation:none!important}
 /* ---------- Активности (1.97): первый раздел панели ---------- */
 /* Заголовок раздела и место под список рисует панель (SVG). Страница кладёт
-   поверх них: бейдж/чип/«+» — на заголовок раздела, сам список — на
-   зарезервированную область (data-act-area). */
+   поверх них: бейдж/чип — на заголовок раздела, список и «+» — на
+   зарезервированную область (data-act-area). Оверлеи лежат в #actwrap —
+   обёртке вокруг #host, от которой считаются координаты. */
+#actwrap{position:relative}
 #acthead{position:absolute;z-index:6;display:flex;justify-content:flex-end;align-items:center;
          gap:8px;pointer-events:none;-webkit-user-select:none;user-select:none}
 #actlist .aadd{display:flex;justify-content:center;padding:4px 0 2px}

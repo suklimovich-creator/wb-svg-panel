@@ -357,6 +357,7 @@ function applySvg(svg, seq, fresh){
   if (PERF) { perfApply(perfNow() - t0, patched, svg.length); perfTabDone(seq, perfNow() - t0); }
   pageBg(root);
   dockBar();
+  host.dispatchEvent(new Event('panelbound'));
   glassScroll();
   if (!DEMO) setTimeout(navScale, 0);
   host.classList.remove('wait');

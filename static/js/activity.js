@@ -47,11 +47,14 @@ function running(){
    состояние свёртки и (по тревоге) просит раскрыть. */
 function sectionEl(){
   var host = document.getElementById('host');
-  return host && host.querySelector('[data-section="activities"]');
+  return (host && host.querySelector('[data-section="activities"]')) ||
+    document.querySelector('#tabdock [data-section="activities"]');
 }
 function isOpen(){
   var sec = sectionEl();
-  return !!sec && sec.getAttribute('data-folded') !== '1';
+  var host = document.getElementById('host');
+  return !!host && !!host.querySelector('[data-act-area]') &&
+    (!sec || sec.getAttribute('data-folded') !== '1');
 }
 function openSection(){
   var sec = sectionEl();
@@ -206,7 +209,8 @@ function position(){
   } else if (head) {
     head.style.display = 'none';
   }
-  if (list && area) {
+  if (list) list.classList.toggle('open', isOpen());
+  if (list && area && isOpen()) {
     var a = area.getBoundingClientRect();
     list.style.left = (a.left - w.left) + 'px';
     list.style.top = (a.top - w.top) + 'px';
@@ -380,13 +384,8 @@ function init(){
   strip.addEventListener('click', function(){
     var id = strip.getAttribute('data-id'); openSection(); expanded = id; scrollTo = id; render();
   });
-  // Панель перерисовывается целиком (свёртка раздела, смена вкладки) -
-  // перекладываем оверлеи сразу, а не через секунду. Точечные обновления
-  // детей главной группы не трогают: список и так обновляется каждый тик.
-  if (window.MutationObserver) {
-    var mo = new MutationObserver(function(){ render(); });
-    mo.observe(host, {childList: true});
-  }
+  // Сигнал после полной и точечной замены SVG, включая перенос вкладок.
+  host.addEventListener('panelbound', render);
   window.addEventListener('resize', position);
   // Касание часов ставит таймер (timer_picker - пока только барабаны);
   // остальная плитка часов открывает прогноз, как раньше.

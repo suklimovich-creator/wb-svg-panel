@@ -650,8 +650,9 @@ html.tdrag #host{touch-action:none}
    зарезервированную область (data-act-area). */
 #acthead{position:absolute;z-index:6;display:flex;justify-content:flex-end;align-items:center;
          gap:8px;pointer-events:none;-webkit-user-select:none;user-select:none}
-#acthead .add{pointer-events:auto;width:32px;height:32px;border-radius:50%;border:0;
-              background:#1E9E8E;color:#fff;font-size:20px;line-height:1;cursor:pointer}
+#actlist .aadd{display:flex;justify-content:center;padding:4px 0 2px}
+#actlist .add{width:36px;height:36px;border-radius:50%;border:0;
+              background:#1E9E8E;color:#fff;font-size:22px;line-height:1;cursor:pointer}
 #acthead .badge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;color:#fff;font-size:12px;font-weight:700;
                 display:inline-grid;place-items:center;box-sizing:border-box}
 #acthead .badge.sev-none{background:#4A4F5C;color:#C9CDD6}

@@ -218,9 +218,10 @@ function render(){
   if (!list || !head) return;
   var open = isOpen();
   head.innerHTML = '<span class="badge sev-' + A.max + '">' + A.count + '</span>' +
-    chipHtml() + '<button class="add" data-a="new" aria-label="Новый таймер">+</button>';
+    chipHtml();
   list.classList.toggle('open', open);
-  list.innerHTML = open ? (A.items.length ? A.items.map(rowHtml).join('') : '<div class="empty">Нет активностей</div>') : '';
+  list.innerHTML = open ? (A.items.length ? A.items.map(rowHtml).join('') : '<div class="empty">Нет активностей</div>') +
+    '<div class="aadd"><button class="add" data-a="new" aria-label="Новый таймер">+</button></div>' : '';
   themeLt();
   position();
   renderStrip();

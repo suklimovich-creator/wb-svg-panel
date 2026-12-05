@@ -253,7 +253,7 @@
 {% endfor %}
 
 {#- Место под список активностей (1.97): страница рисует его поверх. -#}
-{% if act_area %}<rect x="{{ act_area.x }}" y="{{ act_area.y }}" width="{{ act_area.w }}" height="{{ act_area.h }}" fill="none" pointer-events="none" data-act-area="1"/>{% endif %}
+{% if act_area %}<rect x="{{ act_area.x }}" y="{{ act_area.y }}" width="{{ act_area.w }}" height="{{ act_area.h }}" fill="transparent" stroke="none" pointer-events="none" data-act-area="1"/>{% endif %}
 
 {#- Вкладки (режим tabs, с 1.36): ряд «пилюль», как выбор режима в пульте
     кондиционера, - значок над подписью, на узком ряду одни значки. Видна

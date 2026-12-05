@@ -81,6 +81,13 @@ CASES = [
     ("POST", "/api/list/shopping", {"op": "add", "text": "проверка"}, (200,), "проверка"),
     ("POST", "/api/list/shopping", {"op": "nope"}, (400,), ""),
     ("GET", "/api/list/nope", None, (404,), ""),
+    ("GET", "/api/activity", None, (200,), '"items"'),
+    ("POST", "/api/activity", {"title": "Проверка", "severity": "warning"}, (200,), "Проверка"),
+    ("POST", "/api/activity", {"severity": "nope"}, (400,), ""),
+    ("POST", "/api/activity/nope", {"op": "dismiss"}, (404,), ""),
+    ("POST", "/api/timer", {"name": "Чай", "duration": 60}, (200,), "Чай"),
+    ("POST", "/api/timer", {"duration": 0}, (400,), ""),
+    ("POST", "/api/timer/nope", {"op": "stop"}, (404,), ""),
     ("POST", "/api/publish", {"topic": "/devices/sw/controls/K1/on", "value": "1"}, (200,), "ok"),
     ("POST", "/api/publish", {"topic": "/devices/evil/controls/x/on", "value": "1"}, (403,), ""),
     ("POST", "/api/publish", {}, (400,), ""),
@@ -124,7 +131,8 @@ COVERED = {"/", "/healthz", "/manifest.webmanifest", "/icon.svg", "/docs",
            "/api/screen/<name>/screensaver/chart/<int:index>",
            "/api/screen/<name>/today/<int:index>",
            "/api/screen/<name>/screensaver/today/<int:index>",
-           "/fw/firmware.json", "/fw/<name>.bin"}
+           "/fw/firmware.json", "/fw/<name>.bin",
+           "/api/activity", "/api/activity/<item_id>", "/api/timer", "/api/timer/<item_id>"}
 
 # Managed success, malformed payloads and conflict cases are exercised in
 # editor_ui_check.run() below. Keep these routes in the same coverage map.

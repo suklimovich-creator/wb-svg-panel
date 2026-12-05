@@ -975,7 +975,8 @@ def _weather_fill(w, h, data, x0=0.0):
 @tile("clock")
 class Clock(Forecast):
     """Крупные часы и текущая погода; раскрытие показывает прогноз."""
-    editor_properties = {**Forecast.editor_properties, 'view': ('Режим часов', 'choice', 'clock', 'weather', 'clock_weather')}
+    editor_properties = {**Forecast.editor_properties, 'view': ('Режим часов', 'choice', 'clock', 'weather', 'clock_weather'),
+                         'timer_picker': ('Установка таймера', 'choice', 'drums', 'dial', 'rings', 'tape')}
 
 
     def prepare(self, ctx):

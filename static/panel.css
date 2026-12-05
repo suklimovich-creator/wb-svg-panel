@@ -644,3 +644,92 @@ html.tdrag #host{touch-action:none}
 .panel-offline #ov #lvl,.panel-offline #tabdock,.panel-offline #navmenu{pointer-events:none}
 .panel-starting #host{min-height:calc(100vh - 64px);visibility:hidden}
 .panel-starting #host *{transition:none!important;animation:none!important}
+/* ---------- Активности (1.96): список над панелью, строка сверху, таймер ---------- */
+ #act{max-width:1400px;margin:44px auto 0;color:#E8EAF0;background:rgba(255,255,255,.06);
+      border-radius:18px;-webkit-user-select:none;user-select:none}
+ html.has-act #host{padding-top:10px}
+ #act.lt{color:#1B1F27;background:rgba(255,255,255,.7);box-shadow:0 2px 8px rgba(40,50,70,.08)}
+ #act .ahead{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;cursor:pointer}
+ #act .ahead .t{font-weight:650;font-size:16px}
+ #act .sp{flex:1}
+ #act .chev{opacity:.5;width:14px;text-align:center}
+ #act .add{width:32px;height:32px;border-radius:50%;border:0;background:#1E9E8E;color:#fff;font-size:20px;line-height:1}
+ #act .badge{min-width:20px;height:20px;padding:0 6px;border-radius:10px;color:#fff;font-size:12px;font-weight:700;
+             display:inline-grid;place-items:center;box-sizing:border-box}
+ #act .badge.sev-none{background:#4A4F5C;color:#C9CDD6}
+ #act.lt .badge.sev-none{background:#B6BBC6;color:#fff}
+ #act .badge.sev-info{background:#3D7FD9}
+ #act .badge.sev-warning{background:#E39A12;color:#2B1E04}
+ #act .badge.sev-alarm{background:#E5484D}
+ #act .tchip{position:relative;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px;border-radius:12px;
+             background:rgba(56,198,180,.12);color:#38C6B4;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
+ #act .tchip>span{position:relative}
+ #act .tchip .more{font-size:.8em;opacity:.7}
+ #act svg[data-rim]{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+ .rim-bg{fill:none;stroke:rgba(127,135,150,.25)}
+ .rim-bg.done{stroke:#E5484D;animation:actpulse 1.2s ease-in-out infinite}
+ .rim-fg{fill:none;stroke:#38C6B4;stroke-linecap:round}
+ #act .alist{display:none;flex-direction:column;gap:8px;padding:0 10px 10px}
+ #act.open .alist{display:flex}
+ #act .empty{opacity:.5;text-align:center;padding:14px}
+ #act .arow{position:relative;border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:auto 1fr auto;
+            gap:2px 10px;align-items:center;background:rgba(255,255,255,.06);cursor:pointer}
+ #act.lt .arow{background:rgba(255,255,255,.75);border:1px solid rgba(0,0,0,.05)}
+ #act .arow .ic{grid-row:span 2;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#fff;
+                font-weight:800;font-size:15px;align-self:start}
+ #act .arow .ic svg{width:18px;height:18px}
+ #act .ic.info{background:#3D7FD9} #act .ic.warning{background:#E39A12} #act .ic.alarm{background:#E5484D}
+ #act .ic.timer{background:#38C6B4}
+ #act .arow .tt{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #act .arow .tm{font-size:11.5px;opacity:.6;justify-self:end;font-variant-numeric:tabular-nums}
+ #act .arow .tx{grid-column:2 / span 2;font-size:12.5px;opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #act .arow .rem{font-size:20px;font-weight:650;justify-self:end;color:#38C6B4;font-variant-numeric:tabular-nums}
+ #act .arow.done .rem{color:#E5484D;animation:actpulse 1.2s ease-in-out infinite}
+ #act .arow.exp .tt,#act .arow.exp .tx{white-space:normal}
+ #act .arow.snz{opacity:.55}
+ #act .arow .cam{grid-column:1 / -1;width:100%;border-radius:10px;margin-top:8px;background:#000;aspect-ratio:16/9;object-fit:cover}
+ #act .arow .src{grid-column:2 / -1;font-size:11.5px;opacity:.55;margin-top:2px}
+ #act .arow .acts{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+ #act .abtn{border:0;border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;background:rgba(127,135,150,.22);color:inherit}
+ #act .abtn.pri{background:#1E9E8E;color:#fff}
+ #act .abtn.mq{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor;color:#7DB6FF}
+ #act.lt .abtn.mq{color:#2B6CC4}
+ #act .arow .x{position:absolute;right:6px;top:6px;width:26px;height:26px;border-radius:50%;border:0;background:none;
+               color:inherit;opacity:.45;font-size:16px}
+ #act .arow.info:not(.exp) .tm{margin-right:24px}
+ @keyframes actpulse{50%{opacity:.55}}
+ /* Строка warning/alarm выезжает сверху, страница сдвигается под неё. */
+ #actstrip{position:fixed;left:10px;right:10px;top:0;height:40px;z-index:40;display:flex;align-items:center;gap:10px;
+           padding:0 14px;border-radius:0 0 14px 14px;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;
+           cursor:pointer;transform:translateY(-110%);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+ #actstrip.on{transform:none}
+ #actstrip.warn{background:#F2B33D;color:#2B1E04}
+ #actstrip.alarm{background:#E5484D;color:#fff}
+ #actstrip .s-t{flex:1;overflow:hidden;text-overflow:ellipsis}
+ #actstrip .s-ic{width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.18);display:grid;place-items:center;font-size:13px;font-weight:800;flex:none}
+ #actstrip .s-n{font-size:.85em;padding:1px 8px;border-radius:10px;background:rgba(0,0,0,.18)}
+ html.act-strip body{padding-top:50px;transition:padding-top .35s}
+ /* Установка таймера: барабаны слева, заготовки справа, имена снизу. */
+ #ov .tset{max-width:460px;margin:12px auto 0;padding:0 12px;box-sizing:border-box}
+ #ov .tbody{display:flex;gap:12px;align-items:stretch}
+ #ov .drums{flex:1;display:flex;gap:4px;position:relative;min-width:0}
+ #ov .drums:before{content:'';position:absolute;left:0;right:0;top:88px;height:44px;border-radius:10px;
+                   background:rgba(127,135,150,.16);pointer-events:none}
+ #ov .drum{flex:1;position:relative;min-width:0}
+ #ov .dsc{height:220px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;
+          -webkit-mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent);
+          mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+ #ov .dsc::-webkit-scrollbar{display:none}
+ #ov .dpad{height:88px}
+ #ov .dit{height:44px;line-height:44px;text-align:center;padding-right:20px;font-size:28px;font-weight:600;scroll-snap-align:center;font-variant-numeric:tabular-nums}
+ #ov .dun{position:absolute;right:2px;top:102px;font-size:12px;opacity:.55;pointer-events:none}
+ #ov .tside{width:176px;flex:none;display:flex;flex-direction:column;gap:8px}
+ #ov .pres{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ #ov .pres button,#ov .tnames button{border:0;border-radius:12px;padding:9px 4px;font-size:13px;font-weight:600;
+                                     background:rgba(127,135,150,.2);color:inherit}
+ #ov .tside .start{border:0;border-radius:14px;padding:12px 6px;font-size:15px;font-weight:700;background:#1E9E8E;color:#fff;margin-top:auto}
+ #ov .tside .start:disabled{opacity:.4}
+ #ov .tnames{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+ #ov .tnames button{padding:8px 14px;border-radius:999px}
+ #ov .tnames button.on{background:#1E9E8E;color:#fff}
+ @media (max-width:380px){#ov .tside{width:140px}}

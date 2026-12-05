@@ -25,6 +25,7 @@ from .const import BASE_DIR, CONFIG_PATH, DB_PATH, TEMPLATE_DIRS, log
 from .geometry import clock_now, parse_duration
 from .history import History
 from .lists import lists
+from .activity import activity
 from .render import resolve_css_vars  # noqa: F401 - web.resolve_css_vars для проверок и tools/
 from .state import MqttRpc, make_client, state
 from .water import water
@@ -326,6 +327,8 @@ def main():
     # Списки живут в файле рядом с конфигом; при старте заодно уходят
     # выполненные, у которых вышел срок, пока демон не работал.
     lists.configure(config, state)
+    # Активности: уведомления и таймеры, тоже в файле рядом с конфигом.
+    activity.configure(config)
     # Раздел water читают плитки и чипы протечки, в том числе при подписке,
     # то есть до первой отрисовки.
     water.configure(config)
@@ -353,6 +356,8 @@ def main():
     # сообщение с нулевым QoS paho в таком случае просто выбрасывает.
     lists.publish = lambda topic, payload, retain=False: client.publish(
         topic, payload, qos=1, retain=retain)
+    activity.publish = lambda topic, payload, retain=False: client.publish(
+        topic, payload, qos=1, retain=retain)
     rpc = MqttRpc(client, client_id)
     hconf = config.get("history", {}) or {}
     history = History(rpc,
@@ -370,6 +375,11 @@ def main():
             cli.subscribe(lists.add_topic(), 0)
             subscribed_raw.add(lists.add_topic())
             lists.mirror_all()
+        if activity.topic() not in subscribed_raw:
+            cli.subscribe(activity.topic(), 1)
+            subscribed_raw.add(activity.topic())
+            # Ревизия retained: экран после перезапуска сразу знает, что читать.
+            cli.publish(activity.rev_topic(), str(activity.rev), qos=1, retain=True)
         wanted = config.raw_topics()
         new = wanted - subscribed_raw
         if new:
@@ -406,6 +416,8 @@ def main():
             rpc.on_reply(payload)
         elif lists.on_message(msg.topic, payload):
             pass
+        elif activity.on_message(msg.topic, payload):
+            pass
         else:
             state.on_message(msg.topic, payload)
         stats.inc("mqtt")
@@ -426,6 +438,8 @@ def main():
                      daemon=True, name="history").start()
     threading.Thread(target=calendars.loop, args=(stop,),
                      daemon=True, name="calendar").start()
+    threading.Thread(target=activity.loop, args=(stop,),
+                     daemon=True, name="activity").start()
 
     def watch_config(stop_event):
         """Появились новые сторонние топики в конфиге - подписываемся на лету."""
@@ -465,3 +479,4 @@ from .web_pages import panel_html, panel_order, wrapper_html  # noqa: E402,F401
 from .web_screen import api_screen  # noqa: E402,F401
 from .web_firmware import firmware_file, firmware_manifest  # noqa: E402,F401
 from . import web_editor  # noqa: E402,F401
+from . import web_activity  # noqa: E402,F401

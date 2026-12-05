@@ -1,0 +1,345 @@
+/* Активности (с 1.96): уведомления и таймеры над панелью.
+   Источник правды - демон (/api/activity); страница только показывает
+   список и шлёт действия по id. Порядок приходит готовым: события по
+   времени появления, ниже таймеры, самый скоро заканчивающийся - последним.
+
+   warning и alarm дают строку сверху страницы; alarm, кроме того, сам
+   раскрывает свою строку в списке. Отдельного экрана тревоги нет: камера
+   и кнопки - в раскрытой строке. */
+(function(){
+var A = {rev: 0, items: [], max: 'none', count: 0, skew: 0};
+var open = false, expanded = '', seen = {}, first = true, scrollTo = '';
+var box, list, head, strip;
+
+function p2(n){ return (n < 10 ? '0' : '') + n; }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
+  return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+function now(){ return Date.now() / 1000 + A.skew; }
+function hm(t){ var d = new Date(t * 1000); return d.getHours() + ':' + p2(d.getMinutes()); }
+function hms(t){ var d = new Date(t * 1000); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); }
+function left(t){
+  if (t.done) return 0;
+  return t.paused_left != null ? t.paused_left : Math.max(0, t.end - now());
+}
+function fmtLeft(s){
+  s = Math.max(0, Math.ceil(s));
+  var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), c = s % 60;
+  return h ? h + ':' + p2(m) + ':' + p2(c) : m + ':' + p2(c);
+}
+function fmtDur(s){
+  var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), c = s % 60;
+  if (h) return h + ' ч' + (m ? ' ' + m + ' мин' : '');
+  if (m) return m + ' мин' + (c ? ' ' + c + ' с' : '');
+  return c + ' с';
+}
+function snoozed(i){ return !!i.snoozed_until && i.snoozed_until > now(); }
+function isAlarm(i){ return i.kind === 'timer' ? i.done : i.severity === 'alarm'; }
+function isAttn(i){ return !snoozed(i) && (isAlarm(i) || i.severity === 'warning'); }
+function running(){
+  return A.items.filter(function(i){ return i.kind === 'timer' && !i.done; })
+    .sort(function(a, b){ return left(a) - left(b); });
+}
+
+/* Кромка: скруглённый прямоугольник от середины верха по часовой,
+   убывает вместе с остатком. Та же форма у чипа, строки и плитки часов. */
+function rimPath(w, h, r, sw){
+  var i = sw / 2 + .5; r = Math.max(2, Math.min(r - i, h / 2 - i));
+  return 'M' + w / 2 + ' ' + i + 'H' + (w - i - r) + 'A' + r + ' ' + r + ' 0 0 1 ' + (w - i) + ' ' + (i + r) +
+    'V' + (h - i - r) + 'A' + r + ' ' + r + ' 0 0 1 ' + (w - i - r) + ' ' + (h - i) +
+    'H' + (i + r) + 'A' + r + ' ' + r + ' 0 0 1 ' + i + ' ' + (h - i - r) +
+    'V' + (i + r) + 'A' + r + ' ' + r + ' 0 0 1 ' + (i + r) + ' ' + i + 'Z';
+}
+function rimSvg(w, h, r, f, sw, done){
+  var d = rimPath(w, h, r, sw);
+  return '<path d="' + d + '" class="rim-bg' + (done ? ' done' : '') + '" stroke-width="' + sw + '"/>' +
+    (f > .001 ? '<path d="' + d + '" class="rim-fg" stroke-width="' + sw +
+      '" pathLength="1000" stroke-dasharray="' + (f * 1000).toFixed(1) + ' 1000"/>' : '');
+}
+function drawRims(root){
+  [].forEach.call(root.querySelectorAll('svg[data-rim]'), function(svg){
+    var t = byId(svg.getAttribute('data-rim')); if (!t) return;
+    var w = svg.parentNode.offsetWidth, h = svg.parentNode.offsetHeight;
+    if (!w || !h) return;
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    svg.innerHTML = rimSvg(w, h, +svg.getAttribute('data-r') || 12,
+      t.duration ? Math.min(1, left(t) / t.duration) : 0, 3, t.done);
+  });
+}
+function byId(id){ for (var k = 0; k < A.items.length; k++) if (A.items[k].id === id) return A.items[k]; return null; }
+
+/* ---------- сеть ---------- */
+function post(url, body){
+  return fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                     body: JSON.stringify(body || {})})
+    .then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j.error || r.status); return j; }); })
+    .then(apply)
+    .catch(function(e){ if (typeof flash === 'function') flash('Активности: ' + e.message); });
+}
+function poll(){
+  fetch('api/activity?since=' + A.rev + '&wait=20&t=' + Date.now(), {cache: 'no-store'})
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(j){ if (j) apply(j); setTimeout(poll, j ? 50 : 5000); })
+    .catch(function(){ setTimeout(poll, 5000); });
+}
+function apply(j){
+  A.skew = j.now - Date.now() / 1000;
+  A.rev = j.rev; A.items = j.items || []; A.max = j.max; A.count = j.count;
+  // Новая тревога раскрывается сама и прокручивается к себе; уже виденные
+  // (в том числе до перезагрузки страницы) - нет, иначе закрыть её нельзя.
+  A.items.forEach(function(i){
+    var key = i.id + ':' + (i.kind === 'timer' ? (i.done ? 'done' : 'run') : i.t);
+    if (!seen[key] && !first && isAttn(i) && isAlarm(i)) {
+      open = true; expanded = i.id; scrollTo = i.id; beep();
+    }
+    seen[key] = 1;
+  });
+  first = false;
+  render();
+}
+
+var AC = null;
+function beep(){
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    [0, .35, .7].forEach(function(dt){
+      var o = AC.createOscillator(), g = AC.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(AC.destination);
+      g.gain.setValueAtTime(.15, AC.currentTime + dt);
+      g.gain.exponentialRampToValueAtTime(.001, AC.currentTime + dt + .25);
+      o.start(AC.currentTime + dt); o.stop(AC.currentTime + dt + .26);
+    });
+  } catch(e) {}
+}
+
+/* ---------- отрисовка ---------- */
+var SW_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5"/></svg>';
+var BELL = '<svg viewBox="0 0 24 24" fill="#fff"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6v-5a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>';
+function btn(label, act, id, extra, cls){
+  return '<button class="abtn' + (cls ? ' ' + cls : '') + '" data-a="' + act + '" data-id="' + esc(id) + '"' + (extra || '') + '>' + label + '</button>';
+}
+function timerTx(i){
+  if (i.done) return fmtDur(i.duration) + ' · закончился в ' + hm(i.end);
+  if (i.paused_left != null) return 'пауза · из ' + fmtDur(i.duration);
+  return 'из ' + fmtDur(i.duration) + ' · до ' + hm(i.end);
+}
+function rowHtml(i){
+  var exp = expanded === i.id, acts = '';
+  if (i.kind === 'timer') {
+    if (exp && i.done) acts = btn('+1 мин', 't-add', i.id, ' data-sec="60"') + btn('+5 мин', 't-add', i.id, ' data-sec="300"') + btn('Стоп', 't-stop', i.id, '', 'pri');
+    else if (exp) acts = (i.paused_left != null ? btn('Продолжить', 't-resume', i.id) : btn('Пауза', 't-pause', i.id)) +
+      btn('+1 мин', 't-add', i.id, ' data-sec="60"') + btn('Стоп', 't-stop', i.id, '', 'pri');
+    return '<div class="arow timer' + (i.done ? ' done' : '') + (exp ? ' exp' : '') + '" data-a="row" data-id="' + esc(i.id) + '">' +
+      '<svg class="rowrim" data-rim="' + esc(i.id) + '" data-r="14"></svg><div class="ic timer">' + SW_IC + '</div>' +
+      '<div class="tt">' + esc(i.name || 'Таймер') + (i.done ? ' — время вышло' : '') + '</div>' +
+      '<div class="rem" data-rem="' + esc(i.id) + '">' + fmtLeft(left(i)) + '</div>' +
+      '<div class="tx" data-tx="' + esc(i.id) + '">' + timerTx(i) + '</div>' +
+      (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div>';
+  }
+  var sz = snoozed(i);
+  if (exp) {
+    (i.actions || []).forEach(function(a, n){ acts += btn(esc(a.label), 'action', i.id, ' data-n="' + n + '"', 'mq'); });
+    if (sz) acts += btn('Вернуть', 'snooze', i.id, ' data-min="0"');
+    else if (i.severity !== 'info') acts += btn('Отложить 5 мин', 'snooze', i.id, ' data-min="5"') + btn('30 мин', 'snooze', i.id, ' data-min="30"');
+    acts += btn('Закрыть', 'dismiss', i.id, '', 'pri');
+  }
+  var cam = exp && i.snapshot ? '<img class="cam" src="' + esc(i.snapshot.replace(/^\//, '')) + '?t=' + Math.floor(Date.now() / 5000) + '" alt="Кадр камеры">' : '';
+  var ic = i.severity === 'info' ? 'i' : i.severity === 'warning' ? '!' : BELL;
+  return '<div class="arow ' + i.severity + (exp ? ' exp' : '') + (sz ? ' snz' : '') + '" data-a="row" data-id="' + esc(i.id) + '">' +
+    '<div class="ic ' + i.severity + '">' + ic + '</div><div class="tt">' + esc(i.title) + '</div>' +
+    '<div class="tm">' + (sz ? 'отложено до ' + hm(i.snoozed_until) : hms(i.t)) + '</div>' +
+    '<div class="tx">' + esc(i.text) + '</div>' + cam +
+    (exp && i.source ? '<div class="src">' + esc(i.source) + '</div>' : '') +
+    (acts ? '<div class="acts">' + acts + '</div>' : '') +
+    (i.severity === 'info' && !exp ? '<button class="x" data-a="dismiss" data-id="' + esc(i.id) + '" aria-label="Закрыть">×</button>' : '') + '</div>';
+}
+function chipHtml(){
+  var t = running(); if (!t.length) return '';
+  return '<span class="tchip" data-a="t-row" data-id="' + esc(t[0].id) + '"><svg data-rim="' + esc(t[0].id) + '" data-r="11"></svg>' +
+    '<span data-rem="' + esc(t[0].id) + '">' + fmtLeft(left(t[0])) + '</span>' +
+    (t.length > 1 ? '<span class="more">+' + (t.length - 1) + '</span>' : '') + '</span>';
+}
+function themeLt(){
+  // Тема известна только после первой картинки панели - сверяемся каждый тик.
+  var th = typeof rootTheme === 'function' ? rootTheme() : '';
+  box.classList.toggle('lt', !!PAGE_BG[th] && !DARK_THEME[th]);
+}
+function render(){
+  if (!box) return;
+  head.innerHTML = '<span class="t">Активности</span><span class="badge sev-' + A.max + '">' + A.count + '</span>' +
+    chipHtml() + '<span class="sp"></span><button class="add" data-a="new" aria-label="Новый таймер">+</button>' +
+    '<span class="chev">' + (open ? '⌄' : '›') + '</span>';
+  box.classList.toggle('open', open);
+  themeLt();
+  list.innerHTML = open ? (A.items.length ? A.items.map(rowHtml).join('') : '<div class="empty">Нет активностей</div>') : '';
+  renderStrip();
+  drawRims(box);
+  clockTiles();
+  if (scrollTo && open) {
+    var row = list.querySelector('.arow[data-id="' + scrollTo + '"]');
+    if (row && row.scrollIntoView) row.scrollIntoView({block: 'center', behavior: 'smooth'});
+    scrollTo = '';
+  }
+}
+function renderStrip(){
+  var att = A.items.filter(isAttn).sort(function(a, b){ return (b.t || 0) - (a.t || 0); });
+  var al = att.filter(isAlarm)[0], top = al || att[0];
+  document.documentElement.classList.toggle('act-strip', !!top);
+  if (!top) { strip.className = ''; strip.innerHTML = ''; return; }
+  strip.className = 'on ' + (al ? 'alarm' : 'warn');
+  strip.setAttribute('data-id', top.id);
+  var title = top.kind === 'timer' ? 'Время вышло: ' + (top.name || 'таймер') : top.title;
+  strip.innerHTML = '<span class="s-ic">' + (al ? '!!' : '!') + '</span><span class="s-t">' + esc(title) +
+    (top.text && top.kind !== 'timer' ? ' — ' + esc(top.text) : '') + '</span>' +
+    (att.length > 1 ? '<span class="s-n">+' + (att.length - 1) + '</span>' : '') + '<span class="s-go">›</span>';
+}
+function tick(){
+  if (!box) return;
+  [].forEach.call(box.querySelectorAll('[data-rem]'), function(e){
+    var t = byId(e.getAttribute('data-rem')); if (t) e.textContent = fmtLeft(left(t));
+  });
+  themeLt();
+  drawRims(box);
+  clockTiles();
+  // Таймер вышел по часам страницы раньше, чем пришла ревизия, - спросим сами.
+  if (running().some(function(t){ return t.paused_left == null && t.end <= now(); })) {
+    fetch('api/activity?t=' + Date.now(), {cache: 'no-store'}).then(function(r){ return r.json(); }).then(apply).catch(function(){});
+  }
+}
+
+/* Плитка часов: кромка ближайшего таймера и «M:SS · Имя» вместо даты.
+   Картинку панели страница меняет целиком, поэтому кромка дорисовывается
+   каждую секунду поверх текущей. */
+function tileOf(node){
+  while (node && node.parentNode && !(node.parentNode.getAttribute && node.parentNode.getAttribute('data-main'))) node = node.parentNode;
+  return node && node.parentNode ? node : null;
+}
+function clockTiles(){
+  var host = document.getElementById('host'); if (!host) return;
+  var t = running()[0], NS = 'http://www.w3.org/2000/svg';
+  [].forEach.call(host.querySelectorAll('[data-clock-time]'), function(tm){
+    var g = tileOf(tm); if (!g) return;
+    var rim = g.querySelector('.act-rim');
+    var date = g.querySelector('[data-clock-date]');
+    if (date && !date.hasAttribute('data-orig')) date.setAttribute('data-orig', date.textContent);
+    if (!t) {
+      if (rim) rim.parentNode.removeChild(rim);
+      if (date) date.textContent = date.getAttribute('data-orig');
+      return;
+    }
+    var bg = g.querySelector('rect'); if (!bg) return;
+    var w = +bg.getAttribute('width') || 0, h = +bg.getAttribute('height') || 0, r = +bg.getAttribute('rx') || 18;
+    if (!rim) { rim = document.createElementNS(NS, 'g'); rim.setAttribute('class', 'act-rim'); rim.setAttribute('pointer-events', 'none'); g.appendChild(rim); }
+    rim.innerHTML = rimSvg(w, h, r, t.duration ? Math.min(1, left(t) / t.duration) : 0, 4, false);
+    if (date) date.textContent = fmtLeft(left(t)) + (t.name ? ' · ' + t.name : '');
+  });
+}
+
+/* ---------- установка таймера: барабаны ---------- */
+var PRESETS = [60, 180, 300, 600, 900, 1200, 1800, 3600];
+var NAMES = ['Чай', 'Яйца', 'Паста', 'Духовка', 'Стирка'];
+function drum(n, unit, val){
+  var col = document.createElement('div'); col.className = 'drum';
+  var h = '<div class="dpad"></div>';
+  for (var k = 0; k < n; k++) h += '<div class="dit">' + (unit === 'ч' ? k : p2(k)) + '</div>';
+  col.innerHTML = '<div class="dsc">' + h + '<div class="dpad"></div></div><div class="dun">' + unit + '</div>';
+  var sc = col.firstChild;
+  col.get = function(){ return Math.max(0, Math.min(n - 1, Math.round(sc.scrollTop / 44))); };
+  col.set = function(v, smooth){ sc.scrollTo ? sc.scrollTo({top: v * 44, behavior: smooth ? 'smooth' : 'auto'}) : (sc.scrollTop = v * 44); };
+  setTimeout(function(){ col.set(val); }, 0);
+  return col;
+}
+function openSetup(){
+  if (typeof openOv !== 'function') return;
+  var wrap = document.createElement('div'); wrap.className = 'tset';
+  var drums = document.createElement('div'); drums.className = 'drums';
+  var dh = drum(24, 'ч', 0), dm = drum(60, 'мин', 5), ds = drum(60, 'с', 0);
+  drums.appendChild(dh); drums.appendChild(dm); drums.appendChild(ds);
+  var side = document.createElement('div'); side.className = 'tside';
+  var name = '';
+  side.innerHTML = '<div class="pres">' + PRESETS.map(function(s){
+    return '<button data-s="' + s + '">' + (s < 3600 ? s / 60 + ' мин' : '1 ч') + '</button>'; }).join('') + '</div>' +
+    '<button class="start">Старт</button>';
+  var names = document.createElement('div'); names.className = 'tnames';
+  names.innerHTML = NAMES.map(function(n){ return '<button data-n="' + n + '">' + n + '</button>'; }).join('');
+  var body = document.createElement('div'); body.className = 'tbody';
+  body.appendChild(drums); body.appendChild(side);
+  wrap.appendChild(body); wrap.appendChild(names);
+  function sec(){ return dh.get() * 3600 + dm.get() * 60 + ds.get(); }
+  var start = side.querySelector('.start');
+  function upd(){ var s = sec(); start.textContent = 'Старт · ' + fmtLeft(s); start.disabled = !s; }
+  [dh, dm, ds].forEach(function(d){ d.firstChild.addEventListener('scroll', function(){ clearTimeout(d.t); d.t = setTimeout(upd, 80); }); });
+  side.querySelector('.pres').addEventListener('click', function(e){
+    var s = +(e.target.getAttribute && e.target.getAttribute('data-s')); if (!s) return;
+    dh.set(Math.floor(s / 3600), true); dm.set(Math.floor(s % 3600 / 60), true); ds.set(s % 60, true);
+    setTimeout(upd, 350);
+  });
+  names.addEventListener('click', function(e){
+    var n = e.target.getAttribute && e.target.getAttribute('data-n'); if (!n) return;
+    name = name === n ? '' : n;
+    [].forEach.call(names.children, function(b){ b.classList.toggle('on', b.getAttribute('data-n') === name); });
+  });
+  start.addEventListener('click', function(){
+    var s = sec(); if (!s) return;
+    closeOv(); post('api/timer', {name: name, duration: s});
+  });
+  var ttl = document.createElement('div'); ttl.className = 'ttl'; ttl.textContent = 'Новый таймер';
+  openOv([ttl, wrap]);
+  setTimeout(upd, 30);
+}
+
+/* ---------- нажатия ---------- */
+function onClick(e){
+  var b = e.target.closest ? e.target.closest('[data-a]') : null; if (!b) return;
+  var a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
+  e.stopPropagation();
+  switch (a) {
+    case 'head': open = !open; render(); break;
+    case 'new': openSetup(); break;
+    case 'row': expanded = expanded === id ? '' : id; render(); break;
+    case 't-row': open = true; expanded = id; scrollTo = id; render(); break;
+    case 'dismiss': post('api/activity/' + encodeURIComponent(id), {op: 'dismiss'}); break;
+    case 'snooze': post('api/activity/' + encodeURIComponent(id), {op: 'snooze', min: +b.getAttribute('data-min')}); break;
+    case 'action': post('api/activity/' + encodeURIComponent(id), {op: 'action', n: +b.getAttribute('data-n')}); break;
+    case 't-add': post('api/timer/' + encodeURIComponent(id), {op: 'add', sec: +b.getAttribute('data-sec')}); break;
+    case 't-pause': case 't-resume': case 't-stop':
+      post('api/timer/' + encodeURIComponent(id), {op: a.slice(2)}); break;
+  }
+}
+
+function init(){
+  var host = document.getElementById('host'); if (!host || NAME === '_demo') return;
+  box = document.createElement('div'); box.id = 'act';
+  head = document.createElement('div'); head.className = 'ahead'; head.setAttribute('data-a', 'head');
+  list = document.createElement('div'); list.className = 'alist';
+  box.appendChild(head); box.appendChild(list);
+  host.parentNode.insertBefore(box, host);
+  strip = document.createElement('div'); strip.id = 'actstrip';
+  document.body.appendChild(strip);
+  document.documentElement.classList.add('has-act');
+  box.addEventListener('click', onClick);
+  strip.addEventListener('click', function(){
+    var id = strip.getAttribute('data-id'); open = true; expanded = id; scrollTo = id; render();
+  });
+  // Касание часов ставит таймер (timer_picker - пока только барабаны);
+  // остальная плитка часов открывает прогноз, как раньше.
+  // Плитки ловят pointerdown/pointerup, поэтому и перехват - на них.
+  var down = null;
+  function inClock(e){ return e.target.closest && e.target.closest('[data-clock-block]'); }
+  host.addEventListener('pointerdown', function(e){
+    if (!inClock(e)) return;
+    e.stopPropagation(); down = {x: e.clientX, y: e.clientY, t: Date.now()};
+  }, true);
+  host.addEventListener('pointerup', function(e){
+    if (!inClock(e) || !down) return;
+    e.stopPropagation();
+    var d = down; down = null;
+    if (Math.abs(e.clientX - d.x) > 10 || Math.abs(e.clientY - d.y) > 10 || Date.now() - d.t > 700) return;
+    var t = running()[0];
+    if (t) { open = true; expanded = t.id; scrollTo = t.id; render(); } else openSetup();
+  }, true);
+  render();
+  poll();
+  setInterval(tick, 1000);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();

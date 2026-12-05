@@ -89,7 +89,9 @@ def setup(config=None, freeze_time=True, history=False):
     src = open(config or os.path.join(HERE, "showcase.yaml"), encoding="utf-8").read()
     cfg_path = os.path.join(tmp, "config.yaml")
     with open(cfg_path, "w", encoding="utf-8") as fh:
-        fh.write(src + "\nlists_file: %s\n" % json.dumps(os.path.join(tmp, "lists.json")))
+        fh.write(src + "\nlists_file: %s\nactivity_file: %s\n" % (
+            json.dumps(os.path.join(tmp, "lists.json")),
+            json.dumps(os.path.join(tmp, "activity.json"))))
     os.environ["WB_PANEL_CONFIG"] = cfg_path
     if config and os.path.basename(config) == "managed.yaml":
         fixture_dir = os.path.dirname(os.path.abspath(config))
@@ -132,6 +134,8 @@ def setup(config=None, freeze_time=True, history=False):
 
     web.history = FakeHistory() if history else NoHistory()
     lists.configure(cfg, state)
+    from wbpanel.activity import activity
+    activity.configure(cfg)
     water.configure(cfg)
     calendars.configure(cfg, state)
     state.set_watched(cfg.used_channels(), cfg.service_prefixes())

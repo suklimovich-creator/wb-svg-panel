@@ -566,6 +566,10 @@ def screen_tile(conf, cols, config=None):
         if kind == "clock":
             view = conf.get("view")
             out["view"] = view if view in ("clock", "clock_weather", "weather") else "clock_weather"
+            # Как ставить таймер с часов (с 1.96). Пока экраны умеют только
+            # барабаны: остальные значения зарезервированы и читаются как drums.
+            picker = conf.get("timer_picker")
+            out["timer_picker"] = picker if picker in ("drums", "dial", "rings", "tape") else "drums"
         return out
 
     if kind == "tv":

@@ -1,6 +1,7 @@
 """MQTT catalog and symbolic prefixes already used by topic bindings."""
 import re
 import yaml
+from types import MappingProxyType
 
 TOKEN = re.compile(r'^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(?=/|$)')
 
@@ -8,17 +9,27 @@ def topic_key(key):
     return isinstance(key, str) and (key.startswith(('channel', 'command_topic')) or key in ('service', 'value_channel', 'air'))
 
 def aliases(doc):
+    # Documents is a resolved snapshot. Every draft operation creates a fresh
+    # instance, so this cache cannot leak aliases across revisions or projects.
+    cached = getattr(doc, '_editor_topic_aliases', None)
+    if cached is not None:
+        return cached
     result = {}
+    seen = set()
     for path, node in doc.nodes.items():
         if not path or not topic_key(path[-1]) or not isinstance(node, yaml.ScalarNode) or node.tag != 'tag:yaml.org,2002:str':
             continue
         match = TOKEN.match(node.value)
         if match and path in doc.origins:
             reference = match.group(0)
+            if reference in seen:
+                continue
+            seen.add(reference)
             value = doc._expand(reference, doc.origins[path])
             if isinstance(value, str) and value and '${' not in value:
                 result[reference] = value
-    return result
+    doc._editor_topic_aliases = MappingProxyType(result)
+    return doc._editor_topic_aliases
 
 def expand(value, mapping):
     if not isinstance(value, str) or '${' not in value:

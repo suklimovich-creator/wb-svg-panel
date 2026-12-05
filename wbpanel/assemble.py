@@ -349,6 +349,15 @@ def build_tile(conf, index, x, y, pw, ph, panel_conf, state, history, interactiv
 #: гармошкой (раскрыт один) или вкладками (ряд вкладок, виден один).
 SECTION_MODES = ("list", "accordion", "tabs")
 
+#: Синтетический раздел «Активности» (с 1.97): первым в панели на
+#: странице телефона — уведомления и таймеры. Сервер рисует заголовок
+#: как у обычного раздела и оставляет место под список (act_area),
+#: когда раздел раскрыт; сам список рисует страница поверх области.
+ACTIVITY_KEY = "activities"
+ACTIVITY_TITLE = "Активности"
+ACTIVITY_H = 320        # высота под список, когда раздел раскрыт
+ACTIVITY_ICON = "list"  # значок вкладки в режиме tabs
+
 
 def section_mode(panel_conf, asked=None):
     """
@@ -395,7 +404,10 @@ def folded_sections(panel_conf, sections, closed, opened, mode=None):
     if mode in ("accordion", "tabs"):
         if opened == "-" and mode == "accordion":
             return set(keys)
-        current = opened if opened in keys else keys[0]
+        # Активности по умолчанию свёрнуты: раскрыта первая комната,
+        # а не пустой список уведомлений. Открыть — нажатием.
+        default = next((k for k in keys if k != ACTIVITY_KEY), keys[0])
+        current = opened if opened in keys else default
         return set(k for k in keys if k != current)
     return set(k for k in keys if k in closed)
 
@@ -562,16 +574,22 @@ NAV_GAP = 10
 
 
 def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
-            closed=(), opened=None, mode=None, nav=False, *, viewport=0, cfg=None, preview=False):
+            closed=(), opened=None, mode=None, nav=False, *, viewport=0, cfg=None,
+            preview=False, activities=False):
     cfg = config if cfg is None else cfg
     big_cols = int(cols or panel_conf.get("cols", 4))
     interactive = bool(panel_conf.get("interactive",
                        (cfg.get("interactive", False) if cfg else False)))
     cols = big_cols * 2          # дальше всё в мелких ячейках
     sections = resolve_sections(panel_conf, all_panels)
+    if activities:
+        # Активности — первый раздел панели (страница телефона). Плиток
+        # у него нет: место под список резервируется, когда раскрыт.
+        sections = [(ACTIVITY_TITLE, [], {}, ACTIVITY_KEY)] + sections
 
     out = []
     headers = []
+    act_area = None
     index = 0
     y_cursor = PAD + HEADER
 
@@ -596,6 +614,7 @@ def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
         for sec in panel_conf.get("sections") or []:
             if isinstance(sec, dict) and sec.get("icon"):
                 icons[sec.get("key") or "-".join(_from_names(sec.get("from"))) or sec.get("title") or ""] = sec["icon"]
+        icons.setdefault(ACTIVITY_KEY, ACTIVITY_ICON)
         width_full = PAD * 2 + cols * CELL + (cols - 1) * GAP
         tab_nav = bool(nav) and dock == "top"
         tabs, tab_plate, tab_open, tab_h = tab_bar(
@@ -662,6 +681,12 @@ def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
             hd["hit_h"] = SECTION + 12 + plate_h - 36
             headers.append(hd)
             y_cursor += SECTION + plate_h - 36
+
+        if key == ACTIVITY_KEY and not folded:
+            # Место под список активностей (страница рисует его поверх).
+            act_area = {"x": PAD, "y": y_cursor, "w": right_edge - PAD,
+                        "h": ACTIVITY_H}
+            y_cursor += ACTIVITY_H + GAP
 
         # Свёрнутый раздел не занимает места и не рисуется - в этом и
         # выгода, сводная панель из шести комнат перестаёт быть простынёй.
@@ -762,4 +787,5 @@ def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
     return out, width, height, headers, top_chips, {
         "mode": mode, "tabs": tabs, "tab_plate": tab_plate, "dock": dock,
         "title": title, "head_icon": head_icon, "head_dy": head_dy,
-        "nav_w": nav_w, "nav_r": nav_r, "tab_nav": tab_nav}
+        "nav_w": nav_w, "nav_r": nav_r, "tab_nav": tab_nav,
+        "act_area": act_area}

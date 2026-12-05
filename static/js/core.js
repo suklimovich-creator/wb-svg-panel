@@ -153,7 +153,10 @@ function saveCols(v){
    спрятать плитки на стороне браузера нельзя, останутся дыры. */
 var FOLD_KEY = 'wb-panel-fold:' + NAME;
 var FOLDED = (function(){
-  try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '[]') || []; }
+  // Активности (первый раздел панели) свёрнуты по умолчанию, чтобы
+  // пустой список не съедал место: в режиме списка они в closed с
+  // первого показа. Раскрываются нажатием, как любой раздел.
+  try { return JSON.parse(localStorage.getItem(FOLD_KEY) || '["activities"]') || []; }
   catch(e) { return []; }
 })();
 var OPENED = (function(){

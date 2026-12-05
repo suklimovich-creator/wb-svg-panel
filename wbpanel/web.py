@@ -171,7 +171,8 @@ def render_panel(name, cols=None, *, candidate=None):
     tiles, width, height, headers, top_chips, sect = prepare(
         panel_conf, st, hist, cols=cols, all_panels=all_panels,
         name=name, closed=closed, opened=opened, mode=mode, nav=nav, viewport=mobile_width(),
-        cfg=(cfg if preview else None), preview=preview)
+        cfg=(cfg if preview else None), preview=preview,
+        activities=bool(nav) and not preview and not showcase.is_demo(name))
     template = _template(panel_conf.get("template", "panel.svg.j2"))
     wall_img, wall_dim = wall_of(panel_conf, theme, cfg=cfg)
     # Заставка (1.57) показывает панель картинкой (<img>): внешних файлов
@@ -198,6 +199,7 @@ def render_panel(name, cols=None, *, candidate=None):
         head_dy=sect["head_dy"],
         nav_w=sect["nav_w"],
         nav_r=sect["nav_r"],
+        act_area=sect["act_area"],
         plate_sections=bool(panel_conf.get("section_plate",
                                            cfg.get("section_plate", True))),
         width=width,

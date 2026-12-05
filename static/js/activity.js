@@ -1,19 +1,22 @@
-/* Активности (с 1.96): уведомления и таймеры над панелью.
+/* Активности (с 1.97): уведомления и таймеры — первым разделом панели.
    Источник правды - демон (/api/activity); страница только показывает
    список и шлёт действия по id. Порядок приходит готовым: события по
    времени появления, ниже таймеры, самый скоро заканчивающийся - последним.
 
-   warning и alarm дают строку сверху страницы; alarm, кроме того, сам
-   раскрывает свою строку в списке. Отдельного экрана тревоги нет: камера
-   и кнопки - в раскрытой строке. */
+   Заголовок «Активности» и место под список рисует панель (SVG): раздел
+   сворачивается и раскрывается тем же механизмом, что и остальные. Страница
+   поверх кладёт бейдж/чип/«+» на заголовок раздела, а сам список — на
+   зарезервированную область (data-act-area). warning и alarm дают строку
+   сверху страницы; alarm, кроме того, сам раскрывает раздел и свою строку.
+   Отдельного экрана тревоги нет: камера и кнопки - в раскрытой строке. */
 (function(){
 var A = {rev: 0, items: [], max: 'none', count: 0, skew: 0};
-var open = false, expanded = '', seen = {}, first = true, scrollTo = '';
-var box, list, head, strip;
+var expanded = '', seen = {}, first = true, scrollTo = '';
+var list, head, strip;
 
 function p2(n){ return (n < 10 ? '0' : '') + n; }
-function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){
-  return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>\"]/g, function(c){
+  return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;'}[c]; }); }
 function now(){ return Date.now() / 1000 + A.skew; }
 function hm(t){ var d = new Date(t * 1000); return d.getHours() + ':' + p2(d.getMinutes()); }
 function hms(t){ var d = new Date(t * 1000); return p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()); }
@@ -40,6 +43,22 @@ function running(){
     .sort(function(a, b){ return left(a) - left(b); });
 }
 
+/* Раздел «Активности» в панели: его рисует сервер, страница лишь читает
+   состояние свёртки и (по тревоге) просит раскрыть. */
+function sectionEl(){
+  var host = document.getElementById('host');
+  return host && host.querySelector('[data-section="activities"]');
+}
+function isOpen(){
+  var sec = sectionEl();
+  return !!sec && sec.getAttribute('data-folded') !== '1';
+}
+function openSection(){
+  var sec = sectionEl();
+  if (sec && sec.getAttribute('data-folded') === '1' && typeof toggleSection === 'function')
+    toggleSection(sec);
+}
+
 /* Кромка: скруглённый прямоугольник от середины верха по часовой,
    убывает вместе с остатком. Та же форма у чипа, строки и плитки часов. */
 function rimPath(w, h, r, sw){
@@ -56,6 +75,7 @@ function rimSvg(w, h, r, f, sw, done){
       '" pathLength="1000" stroke-dasharray="' + (f * 1000).toFixed(1) + ' 1000"/>' : '');
 }
 function drawRims(root){
+  if (!root) return;
   [].forEach.call(root.querySelectorAll('svg[data-rim]'), function(svg){
     var t = byId(svg.getAttribute('data-rim')); if (!t) return;
     var w = svg.parentNode.offsetWidth, h = svg.parentNode.offsetHeight;
@@ -84,12 +104,12 @@ function poll(){
 function apply(j){
   A.skew = j.now - Date.now() / 1000;
   A.rev = j.rev; A.items = j.items || []; A.max = j.max; A.count = j.count;
-  // Новая тревога раскрывается сама и прокручивается к себе; уже виденные
-  // (в том числе до перезагрузки страницы) - нет, иначе закрыть её нельзя.
+  // Новая тревога раскрывает раздел и свою строку; уже виденные (в том числе
+  // до перезагрузки страницы) - нет, иначе закрыть её нельзя.
   A.items.forEach(function(i){
     var key = i.id + ':' + (i.kind === 'timer' ? (i.done ? 'done' : 'run') : i.t);
     if (!seen[key] && !first && isAttn(i) && isAlarm(i)) {
-      open = true; expanded = i.id; scrollTo = i.id; beep();
+      openSection(); expanded = i.id; scrollTo = i.id; beep();
     }
     seen[key] = 1;
   });
@@ -161,18 +181,50 @@ function chipHtml(){
 function themeLt(){
   // Тема известна только после первой картинки панели - сверяемся каждый тик.
   var th = typeof rootTheme === 'function' ? rootTheme() : '';
-  box.classList.toggle('lt', !!PAGE_BG[th] && !DARK_THEME[th]);
+  var lt = !!PAGE_BG[th] && !DARK_THEME[th];
+  if (list) list.classList.toggle('lt', lt);
+  if (head) head.classList.toggle('lt', lt);
+}
+function position(){
+  // Оверлеи в координатах документа (position:absolute), поэтому при
+  // прокрутке не съезжают - перекладывать их нужно лишь при перерисовке
+  // панели и изменении размера окна.
+  var host = document.getElementById('host'); if (!host) return;
+  var sec = host.querySelector('[data-section="activities"]');
+  var area = host.querySelector('[data-act-area]');
+  var sx = window.scrollX || document.documentElement.scrollLeft || 0;
+  var sy = window.scrollY || document.documentElement.scrollTop || 0;
+  // Бейдж/чип/«+» — поверх заголовка раздела. Во вкладках заголовка нет,
+  // а на маленькой вкладке им не место.
+  if (head && sec && !sec.getAttribute('data-tab')) {
+    var r = sec.getBoundingClientRect();
+    head.style.left = (r.left + sx) + 'px';
+    head.style.top = (r.top + sy) + 'px';
+    head.style.width = r.width + 'px';
+    head.style.height = r.height + 'px';
+    head.style.display = '';
+  } else if (head) {
+    head.style.display = 'none';
+  }
+  if (list && area) {
+    var a = area.getBoundingClientRect();
+    list.style.left = (a.left + sx) + 'px';
+    list.style.top = (a.top + sy) + 'px';
+    list.style.width = a.width + 'px';
+    list.style.height = a.height + 'px';
+  }
 }
 function render(){
-  if (!box) return;
-  head.innerHTML = '<span class="t">Активности</span><span class="badge sev-' + A.max + '">' + A.count + '</span>' +
-    chipHtml() + '<span class="sp"></span><button class="add" data-a="new" aria-label="Новый таймер">+</button>' +
-    '<span class="chev">' + (open ? '⌄' : '›') + '</span>';
-  box.classList.toggle('open', open);
-  themeLt();
+  if (!list || !head) return;
+  var open = isOpen();
+  head.innerHTML = '<span class="badge sev-' + A.max + '">' + A.count + '</span>' +
+    chipHtml() + '<button class="add" data-a="new" aria-label="Новый таймер">+</button>';
+  list.classList.toggle('open', open);
   list.innerHTML = open ? (A.items.length ? A.items.map(rowHtml).join('') : '<div class="empty">Нет активностей</div>') : '';
+  themeLt();
+  position();
   renderStrip();
-  drawRims(box);
+  drawRims(head); drawRims(list);
   clockTiles();
   if (scrollTo && open) {
     var row = list.querySelector('.arow[data-id="' + scrollTo + '"]');
@@ -193,12 +245,16 @@ function renderStrip(){
     (att.length > 1 ? '<span class="s-n">+' + (att.length - 1) + '</span>' : '') + '<span class="s-go">›</span>';
 }
 function tick(){
-  if (!box) return;
-  [].forEach.call(box.querySelectorAll('[data-rem]'), function(e){
+  if (!list) return;
+  [].forEach.call(list.querySelectorAll('[data-rem]'), function(e){
+    var t = byId(e.getAttribute('data-rem')); if (t) e.textContent = fmtLeft(left(t));
+  });
+  if (head) [].forEach.call(head.querySelectorAll('[data-rem]'), function(e){
     var t = byId(e.getAttribute('data-rem')); if (t) e.textContent = fmtLeft(left(t));
   });
   themeLt();
-  drawRims(box);
+  position();   // панель могла перерисоваться (свёртка, вкладки)
+  drawRims(head); drawRims(list);
   clockTiles();
   // Таймер вышел по часам страницы раньше, чем пришла ревизия, - спросим сами.
   if (running().some(function(t){ return t.paused_left == null && t.end <= now(); })) {
@@ -293,10 +349,9 @@ function onClick(e){
   var a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
   e.stopPropagation();
   switch (a) {
-    case 'head': open = !open; render(); break;
     case 'new': openSetup(); break;
     case 'row': expanded = expanded === id ? '' : id; render(); break;
-    case 't-row': open = true; expanded = id; scrollTo = id; render(); break;
+    case 't-row': openSection(); expanded = id; scrollTo = id; render(); break;
     case 'dismiss': post('api/activity/' + encodeURIComponent(id), {op: 'dismiss'}); break;
     case 'snooze': post('api/activity/' + encodeURIComponent(id), {op: 'snooze', min: +b.getAttribute('data-min')}); break;
     case 'action': post('api/activity/' + encodeURIComponent(id), {op: 'action', n: +b.getAttribute('data-n')}); break;
@@ -308,21 +363,27 @@ function onClick(e){
 
 function init(){
   var host = document.getElementById('host'); if (!host || NAME === '_demo') return;
-  box = document.createElement('div'); box.id = 'act';
-  head = document.createElement('div'); head.className = 'ahead'; head.setAttribute('data-a', 'head');
-  list = document.createElement('div'); list.className = 'alist';
-  box.appendChild(head); box.appendChild(list);
-  host.parentNode.insertBefore(box, host);
+  head = document.createElement('div'); head.id = 'acthead';
+  list = document.createElement('div'); list.id = 'actlist';
+  document.body.appendChild(head);
+  document.body.appendChild(list);
   strip = document.createElement('div'); strip.id = 'actstrip';
   document.body.appendChild(strip);
-  document.documentElement.classList.add('has-act');
-  box.addEventListener('click', onClick);
+  head.addEventListener('click', onClick);
+  list.addEventListener('click', onClick);
   strip.addEventListener('click', function(){
-    var id = strip.getAttribute('data-id'); open = true; expanded = id; scrollTo = id; render();
+    var id = strip.getAttribute('data-id'); openSection(); expanded = id; scrollTo = id; render();
   });
+  // Панель перерисовывается целиком (свёртка раздела, смена вкладки) -
+  // перекладываем оверлеи сразу, а не через секунду. Точечные обновления
+  // детей главной группы не трогают: список и так обновляется каждый тик.
+  if (window.MutationObserver) {
+    var mo = new MutationObserver(function(){ render(); });
+    mo.observe(host, {childList: true});
+  }
+  window.addEventListener('resize', position);
   // Касание часов ставит таймер (timer_picker - пока только барабаны);
   // остальная плитка часов открывает прогноз, как раньше.
-  // Плитки ловят pointerdown/pointerup, поэтому и перехват - на них.
   var down = null;
   function inClock(e){ return e.target.closest && e.target.closest('[data-clock-block]'); }
   host.addEventListener('pointerdown', function(e){
@@ -335,7 +396,7 @@ function init(){
     var d = down; down = null;
     if (Math.abs(e.clientX - d.x) > 10 || Math.abs(e.clientY - d.y) > 10 || Date.now() - d.t > 700) return;
     var t = running()[0];
-    if (t) { open = true; expanded = t.id; scrollTo = t.id; render(); } else openSetup();
+    if (t) { openSection(); expanded = t.id; scrollTo = t.id; render(); } else openSetup();
   }, true);
   render();
   poll();

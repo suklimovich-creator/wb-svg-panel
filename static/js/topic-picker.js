@@ -14,23 +14,35 @@
             entry.waiting.forEach(function (callback) { callback(error, result); }); entry.waiting = [];
         });
     };
-    window.WBTopicPicker = function (input, field, fetch, changed, select) {
+    window.WBTopicPicker = function (input, field, fetch, changed, select, tileType) {
         if (input.disabled || input.dataset.topicPicker) { return; }
         input.dataset.topicPicker = '1';
         var box = document.createElement('div'), info = document.createElement('small'), list = document.createElement('div');
         box.className = 'channel-picker'; list.className = 'channel-options';
         var open = document.createElement('button'); open.type = 'button'; open.textContent = 'Подобрать канал';
-        info.textContent = 'Поиск по любой части пути или названия, без учёта регистра. Ручной ввод доступен.';
+        info.textContent = 'Поиск по любой части пути или названия, без учёта регистра. * заменяет любую последовательность, например sprut*15. Ручной ввод доступен.';
         box.appendChild(open); box.appendChild(info); box.appendChild(list); input.parentNode.appendChild(box);
         var rows, loading = false, dismissed = false;
         function draw() {
             if (!document.contains(input) || dismissed) { return; }
             list.textContent = '';
             var query = input.value.toLowerCase(), command = field.indexOf('command_topic') === 0;
+            function matchesText(text) {
+                var offset = 0;
+                return query.split('*').every(function (part) {
+                    var found = text.toLowerCase().indexOf(part, offset);
+                    if (found < 0) { return false; }
+                    offset = found + part.length; return true;
+                });
+            }
             var seen = {};
-            var matches = rows.map(function (row) {
+            var matches = rows.filter(function (row) {
+                if (tileType !== 'switch') { return true; }
+                return row.writable === true && ((row.source === 'wb' && row.type === 'switch') ||
+                    (row.source === 'spruthub' && row.type === 'On'));
+            }).map(function (row) {
                 return {row: row, path: field === 'service' ? row.service : command ? (row.command_topic || row.topic) : row.channel};
-            }).filter(function (entry) { if (!entry.path || seen[entry.path] || (entry.path + ' ' + entry.row.title).toLowerCase().indexOf(query) < 0) { return false; } seen[entry.path] = true; return true; });
+            }).filter(function (entry) { if (!entry.path || seen[entry.path] || !(matchesText(entry.path) || matchesText(entry.row.title || ''))) { return false; } seen[entry.path] = true; return true; });
             matches.sort(function (a, b) { return Number(b.row.writable === true) - Number(a.row.writable === true); });
             info.textContent = matches.length ? 'Найдено: ' + matches.length + '. Показаны первые 30.' : 'Совпадений нет. Можно ввести путь вручную.';
             matches.slice(0, 30).forEach(function (entry) {

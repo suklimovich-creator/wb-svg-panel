@@ -106,6 +106,7 @@ jobs:
           node tests/js_check.js
           node tests/editor_dom_check.js
           node tests/editor_library_dom_check.js
+          node tests/topic_picker_check.js
 
       - name: Шелл-скрипты
         # -S warning: ошибки и предупреждения роняют сборку, придирки уровня

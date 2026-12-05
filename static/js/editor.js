@@ -437,7 +437,7 @@
             var name = input.getAttribute('data-binding');
             if (name === 'source') { return; }
             window.WBTopicPicker(input, name, function (done) { window.WBTopicLoad(draftPath('/topics') + ':' + model.draft_version, function (next) { request('GET', draftPath('/topics'), null, next); }, done); },
-                function () { byId('edit-status').textContent = 'Есть несохранённые изменения привязки.'; });
+                function () { byId('edit-status').textContent = 'Есть несохранённые изменения привязки.'; }, null, item.type);
         });
     }
 

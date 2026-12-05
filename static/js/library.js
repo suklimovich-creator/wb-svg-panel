@@ -411,7 +411,7 @@
                     var command = form.elements.namedItem('command_topic'), source = form.elements.namedItem('source');
                     if (command && !command.disabled && !command.value) { command.value = row.command_topic; }
                     if (source && !source.disabled && !source.value) { source.value = row.source; }
-                });
+                }, item.type);
         });
     }
 

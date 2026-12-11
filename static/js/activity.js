@@ -45,8 +45,19 @@ function running(){
 /* Ближайший идущий таймер - наружу (1.97.5): заставка показывает его
    остаток под часами (idle.js, saverTick). Данные те же, что у чипа. */
 window.actNextTimer = function(){
-  var t = running()[0];
-  return t ? {left: left(t), name: t.name || 'Таймер'} : null;
+  var all = running(), t = all[0];
+  return t ? {left: left(t), name: t.name || 'Таймер', more: all.length - 1} : null;
+};
+/* Тревоги для заставки (1.97.6): самая важная строка warning/alarm и
+   число остальных — тем же отбором, что верхняя полоса страницы. */
+window.actAlarms = function(){
+  var att = A.items.filter(isAttn).sort(function(a, b){ return (b.t || 0) - (a.t || 0); });
+  if (!att.length) return null;
+  var al = att.filter(isAlarm)[0], top = al || att[0];
+  return {alarm: !!al,
+          text: top.kind === 'timer' ? 'Время вышло: ' + (top.name || 'таймер') : top.title,
+          detail: top.kind === 'timer' ? '' : (top.text || ''),
+          more: att.length - 1};
 };
 
 /* Раздел «Уведомления» в панели: его рисует сервер, страница лишь читает
@@ -288,21 +299,31 @@ function tileOf(node){
 function clockTiles(){
   var host = document.getElementById('host'); if (!host) return;
   var t = running()[0], NS = 'http://www.w3.org/2000/svg';
-  [].forEach.call(host.querySelectorAll('[data-clock-time]'), function(tm){
-    var g = tileOf(tm); if (!g) return;
-    var rim = g.querySelector('.act-rim');
-    var date = g.querySelector('[data-clock-date]');
-    if (date && !date.hasAttribute('data-orig')) date.setAttribute('data-orig', date.textContent);
-    if (!t) {
-      if (rim) rim.parentNode.removeChild(rim);
-      if (date) date.textContent = date.getAttribute('data-orig');
-      return;
-    }
-    var bg = g.querySelector('rect'); if (!bg) return;
-    var w = +bg.getAttribute('width') || 0, h = +bg.getAttribute('height') || 0, r = +bg.getAttribute('rx') || 18;
-    if (!rim) { rim = document.createElementNS(NS, 'g'); rim.setAttribute('class', 'act-rim'); rim.setAttribute('pointer-events', 'none'); g.appendChild(rim); }
-    rim.innerHTML = rimSvg(w, h, r, t.duration ? Math.min(1, left(t) / t.duration) : 0, 4, false);
-    if (date) date.textContent = fmtLeft(left(t)) + (t.name ? ' · ' + t.name : '');
+  // С 1.97.6 — и на заставке: она показывает панель разметкой (idle.js),
+  // поэтому кромка и остаток таймера дорисовываются и на её плитках часов.
+  var roots = [host];
+  if (typeof saverOn !== 'undefined' && saverOn &&
+      typeof saverEl !== 'undefined' && saverEl) {
+    var inl = saverEl.querySelector('.sv-inline');
+    if (inl) roots.push(inl);
+  }
+  roots.forEach(function(root){
+    [].forEach.call(root.querySelectorAll('[data-clock-time]'), function(tm){
+      var g = tileOf(tm); if (!g) return;
+      var rim = g.querySelector('.act-rim');
+      var date = g.querySelector('[data-clock-date]');
+      if (date && !date.hasAttribute('data-orig')) date.setAttribute('data-orig', date.textContent);
+      if (!t) {
+        if (rim) rim.parentNode.removeChild(rim);
+        if (date) date.textContent = date.getAttribute('data-orig');
+        return;
+      }
+      var bg = g.querySelector('rect'); if (!bg) return;
+      var w = +bg.getAttribute('width') || 0, h = +bg.getAttribute('height') || 0, r = +bg.getAttribute('rx') || 18;
+      if (!rim) { rim = document.createElementNS(NS, 'g'); rim.setAttribute('class', 'act-rim'); rim.setAttribute('pointer-events', 'none'); g.appendChild(rim); }
+      rim.innerHTML = rimSvg(w, h, r, t.duration ? Math.min(1, left(t) / t.duration) : 0, 4, false);
+      if (date) date.textContent = fmtLeft(left(t)) + (t.name ? ' · ' + t.name : '');
+    });
   });
 }
 
@@ -366,7 +387,23 @@ function onClick(e){
   e.stopPropagation();
   switch (a) {
     case 'new': openSetup(); break;
-    case 'row': expanded = expanded === id ? '' : id; render(); break;
+    case 'row':
+      expanded = expanded === id ? '' : id;
+      render();
+      // Раскрытая строка выше обычной: показать и кнопки, и красную кромку
+      // целиком внутри прокручиваемой области, без обрезания снизу.
+      if (expanded) {
+        var row = list.querySelector('.arow[data-id="' + id + '"]');
+        if (row) {
+          // Скроллим именно список, а не страницу: у scrollIntoView({nearest})
+          // часть браузеров учитывает видимый верх строки и оставляет обрезанный
+          // низ. Прямая поправка надёжна и для старого Firefox/Safari.
+          var lr = list.getBoundingClientRect(), rr = row.getBoundingClientRect();
+          if (rr.bottom > lr.bottom) list.scrollTop += rr.bottom - lr.bottom;
+          else if (rr.top < lr.top) list.scrollTop -= lr.top - rr.top;
+        }
+      }
+      break;
     case 't-row': openSection(); expanded = id; scrollTo = id; render(); break;
     case 'dismiss': post('api/activity/' + encodeURIComponent(id), {op: 'dismiss'}); break;
     case 'snooze': post('api/activity/' + encodeURIComponent(id), {op: 'snooze', min: +b.getAttribute('data-min')}); break;
@@ -401,7 +438,11 @@ function init(){
   // Касание часов ставит таймер (timer_picker - пока только барабаны);
   // остальная плитка часов открывает прогноз, как раньше.
   var down = null;
-  function inClock(e){ return e.target.closest && e.target.closest('[data-clock-block]'); }
+  function inClock(e){
+    // У составной плитки есть зоны clock-* и weather-*: таймер ставят
+    // только часы, погода сохраняет прежнее открытие прогноза.
+    return e.target.closest && e.target.closest('[data-clock-block^="clock"]');
+  }
   host.addEventListener('pointerdown', function(e){
     if (!inClock(e)) return;
     e.stopPropagation(); down = {x: e.clientX, y: e.clientY, t: Date.now()};

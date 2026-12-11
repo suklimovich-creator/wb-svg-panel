@@ -10,10 +10,12 @@
 import os
 import sys
 import tempfile
+from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from wbpanel.activity import Activity, ActivityError  # noqa: E402
+from wbpanel.assemble import prepare  # noqa: E402
 
 now = [1000.0]
 sent = []
@@ -85,6 +87,17 @@ check(any(i.get("title") == "Просто текст" for i in a.view()["items"]
 
 b = Activity(path=a.path, clock=lambda: now[0])
 check([i["id"] for i in b.view()["items"]] == ids(), "список переживает перезапуск")
+
+# Высота области включает «+», поля и промежутки. Пустой список и одна
+# строка не получают лишнюю прокрутку; длинный список ограничен 320.
+def area_height(count):
+    result = prepare({}, SimpleNamespace(connected=True), {}, cols=2,
+                     all_panels={}, activities=True, activity_count=count, cfg={})
+    return result[-1]["act_area"]["h"]
+
+
+check([area_height(n) for n in (0, 1, 2, 5)] == [130, 130, 196, 320],
+      "высота списка учитывает кнопку «+» и промежутки")
 
 print("activity_check:", "OK" if not fails else "%d ошибок" % len(fails))
 sys.exit(1 if fails else 0)

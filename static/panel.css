@@ -753,3 +753,24 @@ html.tdrag #host{touch-action:none}
  /* Остаток ближайшего таймера под часами заставки (1.97.5). */
  #saver .sv-timer{font-size:6vmin;font-weight:400;letter-spacing:0;margin-top:1.6vmin;
                   color:#38C6B4;font-variant-numeric:tabular-nums}
+ /* Тревоги и таймеры поверх любой заставки (1.97.6), включая SVG-панель без
+    отдельных больших часов. Это только индикация: касание по-прежнему
+    снимает заставку, поэтому оверлей не перехватывает события. */
+ #saver .sv-act{position:absolute;z-index:4;top:2.5vh;left:3vw;right:3vw;
+                pointer-events:none;color:#fff;text-align:center}
+ #saver .sv-alert{display:flex;align-items:center;max-width:900px;box-sizing:border-box;
+                  margin:0 auto 1.4vmin;padding:1.4vmin 2vmin;border-radius:1.8vmin;
+                  text-align:left;font-size:3vmin;line-height:1.25;font-weight:600;
+                  box-shadow:0 4px 24px rgba(0,0,0,.3)}
+ #saver .sv-alert.alarm{background:rgba(213,54,61,.96);color:#fff}
+ #saver .sv-alert.warning{background:rgba(242,179,61,.96);color:#2B1E04}
+ #saver .sv-alert b{flex:none;width:2em;height:2em;margin-right:.7em;border-radius:50%;
+                    background:rgba(0,0,0,.18);text-align:center;line-height:2em;font-size:.85em}
+ #saver .sv-alert span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #saver .sv-alert i,#saver .sv-tchip i{flex:none;margin-left:.8em;padding:.1em .55em;border-radius:1em;
+                    background:rgba(0,0,0,.2);font-size:.8em;font-style:normal}
+ #saver .sv-chips{display:flex;justify-content:center;flex-wrap:wrap}
+ #saver .sv-tchip{display:inline-flex;align-items:center;padding:.65em 1em;border-radius:2em;
+                  border:1px solid rgba(56,198,180,.7);background:rgba(10,20,22,.82);
+                  color:#65DCCF;font-size:3vmin;line-height:1.2;font-weight:600;
+                  font-variant-numeric:tabular-nums;box-shadow:0 3px 18px rgba(0,0,0,.28)}

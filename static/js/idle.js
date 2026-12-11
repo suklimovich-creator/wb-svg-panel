@@ -2,7 +2,8 @@
    Окно на весь экран закрывается само, если его долго не трогали
    (pad_close), а совсем долго без касаний - заставка: своя панель из
    конфига (screensaver.panel - графики, дела, календарь, термостаты)
-   картинкой во весь экран поверх обоев, или обои с часами.
+   разметкой во весь экран поверх обоев, или обои с часами. Сверху живут
+   тревоги, чипы таймеров и кромки на плитках часов.
    Касание заставки возвращает панель как была - в том же разделе, во
    вкладке, с той же прокруткой. Срок - из конфига, устройство может
    выбрать своё в меню шестерёнки (PADCLOSE_MODE, SAVER_MODE в core.js). */
@@ -46,6 +47,16 @@ function saverBg(){
   var th = rootTheme();
   return (DARK_THEME[th] && PAGE_WALL[th]) || '#0E0F12';
 }
+function saverEsc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+  });
+}
+function saverTimerText(sec){
+  var s = Math.max(0, Math.ceil(sec)), h = Math.floor(s / 3600);
+  var m = Math.floor(s % 3600 / 60), c = ('0' + (s % 60)).slice(-2);
+  return h ? h + ':' + ('0' + m).slice(-2) + ':' + c : m + ':' + c;
+}
 function saverTick(){
   if (!saverOn || !saverEl) return;
   var d = new Date(), m = d.getHours() * 60 + d.getMinutes();
@@ -61,18 +72,35 @@ function saverTick(){
     c.style.left = (5 + (m * 7) % 23) + 'vw';
     c.style.bottom = (7 + (m * 11) % 19) + 'vh';
   }
-  // Остаток ближайшего таймера под часами (1.97.5) - каждую секунду,
-  // а не раз в минуту вместе с часами. Данные - из activity.js.
+  var nt = window.actNextTimer ? window.actNextTimer() : null;
+  // Остаток ближайшего таймера под часами (1.97.5) — каждую секунду,
+  // а не раз в минуту вместе с часами. Данные — из activity.js.
   var te = saverEl.querySelector('.sv-timer');
   if (te) {
-    var nt = window.actNextTimer ? window.actNextTimer() : null;
     if (nt) {
-      var s = Math.max(0, Math.ceil(nt.left));
-      te.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2) + ' · ' + nt.name;
+      te.textContent = saverTimerText(nt.left) + ' · ' + nt.name;
       te.style.display = '';
     } else {
       te.style.display = 'none';
     }
+  }
+  // С 1.97.6 тревога и чипы таймеров видны и тогда, когда заставка
+  // состоит из SVG-панели, а отдельных больших часов на ней нет.
+  var ae = saverEl.querySelector('.sv-act');
+  if (ae) {
+    var al = window.actAlarms ? window.actAlarms() : null, html = '';
+    if (al) {
+      html += '<div class="sv-alert ' + (al.alarm ? 'alarm' : 'warning') + '"><b>' +
+        (al.alarm ? '!!' : '!') + '</b><span>' + saverEsc(al.text) +
+        (al.detail ? ' — ' + saverEsc(al.detail) : '') + '</span>' +
+        (al.more ? '<i>+' + al.more + '</i>' : '') + '</div>';
+    }
+    if (nt) {
+      html += '<div class="sv-chips"><span class="sv-tchip">' + saverTimerText(nt.left) +
+        ' · ' + saverEsc(nt.name) + (nt.more ? '<i>+' + nt.more + '</i>' : '') + '</span></div>';
+    }
+    ae.innerHTML = html;
+    ae.style.display = html ? '' : 'none';
   }
 }
 /* Освободить незавершённый кадр и его замыкания при смене/закрытии заставки. */
@@ -102,6 +130,7 @@ function saverShow(){
   saverCancelImage();
   if (saverUrl) { URL.revokeObjectURL(saverUrl); saverUrl = null; }
   saverEl.innerHTML = (CONTROLS.saver_panel ? '<img class="sv-panel" alt="">' : '') +
+                      '<div class="sv-act" style="display:none"></div>' +
                       (CONTROLS.saver_clock ? '<div class="sv-clock"></div>' : '') +
                       '<div class="sv-hint">коснитесь, чтобы вернуться</div>';
   saverMin = -1;
@@ -112,9 +141,10 @@ function saverShow(){
   saverPanel();
   setTimeout(function(){ if (saverOn) saverEl.className = 'on shown'; }, 30);
 }
-/* Панель заставки - картинкой (<img>): своих стилей и обработчиков в
-   документ она не приносит, с основной панелью не путается. Раз в 30 с
-   - свежая: графики и часы в шапке идут.
+/* Панель заставки — прежде всего разметкой (<div class="sv-inline">):
+   в ней работают живые кромки и таймеры. Раз в 30 с или по версии панели
+   приходит свежий SVG. Запасной <img>/blob используется только при ошибке
+   вставки разметки; внешние картинки для него страница встраивает как data:.
    Ширина (1.58) - как у панели, на которой заставка открылась: те же
    плиток в ряд (выбор устройства, иначе cols панели), картинка во всю
    ширину от верха, как сама панель; не влезла по высоте - вписана.
@@ -188,9 +218,12 @@ function saverPanel(){
     })
     .then(function(svg){
       if (svg === null || !saverOn || seq !== saverSeq) return null;
-      // Firefox 68 на планшете: используем тот же SVG DOM, что и на основной панели.
-      var firefox = /Firefox\/(\d+)/.exec(window.navigator && window.navigator.userAgent);
-      if (firefox && +firefox[1] <= 68 && saverMarkup(svg)) {
+      // С 1.97.6 основной путь — inline SVG на всех браузерах: только так
+      // activity.js может дорисовать живую кромку и остаток на плитках
+      // часов. Старый путь через <img>/blob остаётся запасным, если разметку
+      // вставить не удалось; отдельное исключение для Firefox 68 больше не
+      // нужно, а Safari не зависит от молчаливой загрузки blob-картинки.
+      if (saverMarkup(svg)) {
         saverEl.querySelector('.sv-panel').style.display = 'none';
         saverFail(null);
         return null;
@@ -263,8 +296,10 @@ function saverPanel(){
     })
     .then(function(){ if (saverOn && seq === saverSeq) saverTimer = setTimeout(saverPanel, again); });
 }
-/* Запасной путь (1.67): панель заставки разметкой поверх фона, без
+/* Основной путь (с 1.97.6): панель заставки разметкой поверх фона, без
    обработчиков (pointer-events: none - касание всё равно снимает заставку).
+   Inline DOM нужен не только как совместимость: в нём activity.js обновляет
+   кромку и остаток на плитках часов, чего нельзя сделать внутри <img>.
    Стили её <style> действуют на весь документ, пока она показана, - тема
    та же, что у панели под ней, так что это незаметно; уходит вместе с
    заставкой. null - убрать. */

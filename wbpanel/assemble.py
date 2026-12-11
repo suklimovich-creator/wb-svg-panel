@@ -356,8 +356,8 @@ SECTION_MODES = ("list", "accordion", "tabs")
 ACTIVITY_KEY = "activities"
 ACTIVITY_TITLE = "Уведомления"
 ACTIVITY_H = 320        # максимум высоты под список, когда раздел раскрыт
-ACTIVITY_ROW = 64       # строка списка с промежутком
-ACTIVITY_MIN = 88       # пустой раздел: одна строка «Нет уведомлений» и «+»
+ACTIVITY_ROW = 66       # строка списка с промежутком
+ACTIVITY_BASE = 64      # кнопка «+», промежутки и поля списка (1.97.6)
 ACTIVITY_ICON = "list"  # значок вкладки в режиме tabs
 
 
@@ -688,8 +688,10 @@ def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
             # Место под список активностей (страница рисует его поверх).
             # Высота - по числу строк, а не всегда максимум: пустой раздел
             # с одной кнопкой «+» не оставляет под собой пустоту (1.97.5).
-            area_h = min(ACTIVITY_H, max(ACTIVITY_MIN,
-                                         24 + ACTIVITY_ROW * activity_count))
+            # BASE учитывает сам «+» и промежутки (1.97.6): иначе кнопка
+            # обрезалась снизу, а у пустого списка была лишняя прокрутка.
+            area_h = min(ACTIVITY_H,
+                         ACTIVITY_BASE + ACTIVITY_ROW * max(1, activity_count))
             act_area = {"x": PAD, "y": y_cursor, "w": right_edge - PAD,
                         "h": area_h}
             y_cursor += area_h + GAP

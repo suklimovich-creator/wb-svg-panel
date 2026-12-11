@@ -639,7 +639,9 @@ async function editorFlow(browser) {
       await p.waitForTimeout(1200);
       const sv = await p.evaluate(() => {
         const s = document.getElementById('saver'), i = s.querySelector('.sv-panel');
-        return {on: s.className, bg: getComputedStyle(s).backgroundImage, img: i ? i.naturalWidth : 0};
+        return {on: s.className, bg: getComputedStyle(s).backgroundImage,
+                img: i ? i.naturalWidth : 0,
+                inline: !!s.querySelector('.sv-inline svg'), hidden: !!i && i.style.display === 'none'};
       });
       // 1.58: картинки внутри панели заставки (кадр камеры) - data:-адресом,
       // ширина - как у панели (cols), выбор устройства не включает
@@ -649,7 +651,7 @@ async function editorFlow(browser) {
         const svg = await saverInline('<svg><image href="' + src + '" x="0"/></svg>');
         const keep = CONTROLS.saver; CONTROLS.saver = 0; SAVER_MODE = '60';
         const off = saverSec(); CONTROLS.saver = keep; SAVER_MODE = '0';
-        // 1.67: запасной путь - та же панель разметкой
+        // Панель разметкой можно вставить и затем полностью убрать.
         const r = await fetch(encodeURIComponent(CONTROLS.saver_panel) + '.svg?inline=1');
         const shown = saverMarkup(await r.text()), n = document.querySelectorAll('#saver .sv-inline svg').length;
         saverMarkup(null);
@@ -661,8 +663,10 @@ async function editorFlow(browser) {
       await p.waitForTimeout(900);
       const after = await p.evaluate(() => ({on: document.getElementById('saver').className,
         st: document.querySelector('#host [data-kind="switch"]').getAttribute('data-state')}));
+      // 1.97.6: основной показ — inline SVG, поэтому живая кромка и таймер
+      // доступны в DOM; прежний <img> скрыт и остаётся только запасным путём.
       ok('бездействие: окно и заставка', opened && closed && /shown/.test(sv.on) && /wall\/[0-9a-f]{12}-s\.jpg/.test(sv.bg)
-         && sv.img > 100 && !/on/.test(after.on) && after.st === sw[2]
+         && sv.inline && sv.hidden && !/on/.test(after.on) && after.st === sw[2]
          && extra.data && +extra.cols > 0 && extra.off === 0 && extra.markup,
          JSON.stringify({opened, closed, sv, after, before: sw[2]}));
       await p.context().close();

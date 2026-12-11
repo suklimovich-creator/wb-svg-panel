@@ -42,8 +42,14 @@ function running(){
   return A.items.filter(function(i){ return i.kind === 'timer' && !i.done; })
     .sort(function(a, b){ return left(a) - left(b); });
 }
+/* Ближайший идущий таймер - наружу (1.97.5): заставка показывает его
+   остаток под часами (idle.js, saverTick). Данные те же, что у чипа. */
+window.actNextTimer = function(){
+  var t = running()[0];
+  return t ? {left: left(t), name: t.name || 'Таймер'} : null;
+};
 
-/* Раздел «Активности» в панели: его рисует сервер, страница лишь читает
+/* Раздел «Уведомления» в панели: его рисует сервер, страница лишь читает
    состояние свёртки и (по тревоге) просит раскрыть. */
 function sectionEl(){
   var host = document.getElementById('host');
@@ -81,7 +87,12 @@ function drawRims(root){
   if (!root) return;
   [].forEach.call(root.querySelectorAll('svg[data-rim]'), function(svg){
     var t = byId(svg.getAttribute('data-rim')); if (!t) return;
-    var w = svg.parentNode.offsetWidth, h = svg.parentNode.offsetHeight;
+    // clientWidth/Height, а не offset* (1.97.5): у строки в светлой теме
+    // есть рамка border 1px, и offset* её включают, а абсолютный svg
+    // размером 100% - нет. viewBox получался на 2px больше элемента, и
+    // кромка «плыла» относительно строки. Округление - от субпиксельной
+    // ряби обводки при перерисовке каждую секунду.
+    var w = Math.round(svg.parentNode.clientWidth), h = Math.round(svg.parentNode.clientHeight);
     if (!w || !h) return;
     svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
     svg.innerHTML = rimSvg(w, h, +svg.getAttribute('data-r') || 12,
@@ -224,7 +235,7 @@ function render(){
   head.innerHTML = '<span class="badge sev-' + A.max + '">' + A.count + '</span>' +
     chipHtml();
   list.classList.toggle('open', open);
-  list.innerHTML = open ? (A.items.length ? A.items.map(rowHtml).join('') : '<div class="empty">Нет активностей</div>') +
+  list.innerHTML = open ? (A.items.length ? A.items.map(rowHtml).join('') : '<div class="empty">Нет уведомлений</div>') +
     '<div class="aadd"><button class="add" data-a="new" aria-label="Новый таймер">+</button></div>' : '';
   themeLt();
   position();

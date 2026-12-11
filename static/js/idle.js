@@ -49,18 +49,31 @@ function saverBg(){
 function saverTick(){
   if (!saverOn || !saverEl) return;
   var d = new Date(), m = d.getHours() * 60 + d.getMinutes();
-  if (m === saverMin) return;
-  saverMin = m;
   var c = saverEl.querySelector('.sv-clock');
-  if (!c) return;
-  var hh = d.getHours(), mm = d.getMinutes();
-  var date = '';
-  try { date = d.toLocaleDateString('ru-RU', {weekday: 'long', day: 'numeric', month: 'long'}); } catch(e) {}
-  c.innerHTML = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm +
-                '<div class="sv-date">' + date + '</div>';
-  // Часы понемногу переезжают: экран планшета на стене не выгорает.
-  c.style.left = (5 + (m * 7) % 23) + 'vw';
-  c.style.bottom = (7 + (m * 11) % 19) + 'vh';
+  if (c && m !== saverMin) {
+    saverMin = m;
+    var hh = d.getHours(), mm = d.getMinutes();
+    var date = '';
+    try { date = d.toLocaleDateString('ru-RU', {weekday: 'long', day: 'numeric', month: 'long'}); } catch(e) {}
+    c.innerHTML = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm +
+                  '<div class="sv-date">' + date + '</div><div class="sv-timer"></div>';
+    // Часы понемногу переезжают: экран планшета на стене не выгорает.
+    c.style.left = (5 + (m * 7) % 23) + 'vw';
+    c.style.bottom = (7 + (m * 11) % 19) + 'vh';
+  }
+  // Остаток ближайшего таймера под часами (1.97.5) - каждую секунду,
+  // а не раз в минуту вместе с часами. Данные - из activity.js.
+  var te = saverEl.querySelector('.sv-timer');
+  if (te) {
+    var nt = window.actNextTimer ? window.actNextTimer() : null;
+    if (nt) {
+      var s = Math.max(0, Math.ceil(nt.left));
+      te.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2) + ' · ' + nt.name;
+      te.style.display = '';
+    } else {
+      te.style.display = 'none';
+    }
+  }
 }
 /* Освободить незавершённый кадр и его замыкания при смене/закрытии заставки. */
 function saverCancelImage(){
@@ -234,6 +247,15 @@ function saverPanel(){
         } else saverFail('картинка не разобралась' + (why ? ': ' + why : ''));
       };
       img.src = url;
+      // Сторожевой таймер (1.97.5): Safari иногда не рисует SVG из
+      // blob:-адреса в <img> и не присылает ни load, ни error - заставка
+      // оставалась пустой, а запасной путь разметкой ждал именно error.
+      // Если за 4,5 с картинка не появилась - уходим в тот же onerror:
+      // он покажет панель разметкой и причину в подсказке.
+      setTimeout(function(){
+        if (saverOn && saverPending && saverPending.img === img &&
+            !(img.complete && img.naturalWidth) && img.onerror) img.onerror();
+      }, 4500);
     })
     .catch(function(e){
       if (!saverOn || seq !== saverSeq) return;

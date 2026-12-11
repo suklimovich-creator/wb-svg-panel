@@ -709,6 +709,11 @@ html.tdrag #host{touch-action:none}
            padding:0 14px;border-radius:0 0 14px 14px;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;
            cursor:pointer;transform:translateY(-110%);transition:transform .35s cubic-bezier(.2,.8,.2,1)}
  #actstrip.on{transform:none}
+ /* Вкладки сверху (1.97.5): полоса тревоги выезжает ИЗ-ПОД ряда вкладок,
+    а не поверх него - иначе она перекрывала вкладки, и из тревоги нельзя
+    было перейти на другую. z-index меньше дока (14): спрятанная полоса
+    уходит под него, вкладки остаются нажимаемыми. */
+ html.dock-top #actstrip{top:var(--dock-h,52px);z-index:13}
  #actstrip.warn{background:#F2B33D;color:#2B1E04}
  #actstrip.alarm{background:#E5484D;color:#fff}
  #actstrip .s-t{flex:1;overflow:hidden;text-overflow:ellipsis}
@@ -739,3 +744,12 @@ html.tdrag #host{touch-action:none}
  #ov .tnames button{padding:8px 14px;border-radius:999px}
  #ov .tnames button.on{background:#1E9E8E;color:#fff}
  @media (max-width:380px){#ov .tside{width:140px}}
+ /* Окно «Новый таймер» (1.97.5): базовый цвет текста. Кнопки заготовок и
+    имён, цифры барабанов используют color:inherit, а у #ov базового цвета
+    не было - наследовался чёрный страницы, и на тёмном фоне пульта текст
+    был тёмно-серым, почти незаметным (особенно на старом планшете). */
+ #ov .tset{color:#F2F2F4}
+ #ov.lt .tset{color:#1C1C1E}
+ /* Остаток ближайшего таймера под часами заставки (1.97.5). */
+ #saver .sv-timer{font-size:6vmin;font-weight:400;letter-spacing:0;margin-top:1.6vmin;
+                  color:#38C6B4;font-variant-numeric:tabular-nums}

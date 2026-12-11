@@ -172,7 +172,12 @@ def render_panel(name, cols=None, *, candidate=None):
         panel_conf, st, hist, cols=cols, all_panels=all_panels,
         name=name, closed=closed, opened=opened, mode=mode, nav=nav, viewport=mobile_width(),
         cfg=(cfg if preview else None), preview=preview,
-        activities=bool(nav) and not preview and not showcase.is_demo(name))
+        activities=bool(nav) and not preview and not showcase.is_demo(name),
+        # Высота области под список - по числу строк (1.97.5): пустой
+        # раздел не должен резервировать все 320 единиц. Если число
+        # изменилось без перерисовки панели, область догоняется на
+        # следующем ответе ждущего запроса, а список пока скроллится.
+        activity_count=len(activity.items))
     template = _template(panel_conf.get("template", "panel.svg.j2"))
     wall_img, wall_dim = wall_of(panel_conf, theme, cfg=cfg)
     # Заставка (1.57) показывает панель картинкой (<img>): внешних файлов

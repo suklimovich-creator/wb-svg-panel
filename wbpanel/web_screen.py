@@ -96,6 +96,8 @@ from .tiles_today import _cal_names
 from .water import Water, water
 from .web import app
 
+from elements.switch.adapter import esp_tile as _esp_switch
+
 #: Прежняя ширина экрана; cols панели может её изменить (с 1.74).
 DEFAULT_COLS = 3
 MAX_COLS = 12
@@ -381,11 +383,10 @@ def screen_tile(conf, cols, config=None):
         return out
 
     if kind == "switch":
-        out = {"type": "switch", "title": title, "w": w,
-               "state": _t(bound, "value"), "cmd": _c(bound, "value")}
-        if conf.get("invert"):
-            out["invert"] = True
-        return out if out["state"] else None
+        # Состав ESP JSON - в пакете элемента (EL-2); топики состояния и
+        # команды по-прежнему выводит ядро из роли value.
+        return _esp_switch(conf, _t(bound, "value"), _c(bound, "value"),
+                           title, w)
 
     if kind == "scenes":
         # С 1.77 - одна плитка-набор; экраны до 0.10 раскладывали её на

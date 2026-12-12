@@ -27,8 +27,8 @@ VIEW = ('Режим отображения', 'text')
 GRID = ('Шаг сетки', 'positive')
 
 FIELDS = {
-    'switch': {**POWER, 'invert': ('Инверсия', 'boolean'), 'look': LOOK, 'badge': ('Метка', 'text'),
-               'on_text': ('Подпись при включении', 'text'), 'off_text': ('Подпись при выключении', 'text')},
+    # Поля switch живут в пакете элемента: elements/switch/metadata.py
+    # (EDITOR_PROPERTIES, с 1.99.0); здесь второй записи быть не должно.
     'scene': {'command_on': ('Команда запуска', 'text')},
     'scenes': {'items': ('Кнопки сцен', 'json', '[{"channel":"dev/scene","title":"Вечер"}]')},
     'header': {'plain': ('Заголовок без фона', 'boolean'),

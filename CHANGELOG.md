@@ -3,6 +3,12 @@
 Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/).
 Версии — [семантические](https://semver.org/lang/ru/).
 
+## [1.99.0] — 2026-12-12
+
+- Пилотный пакет элемента (этап EL-2 из docs/ROADMAP.md): специфические метаданные `switch` вынесены в elements/switch/ — роль, подписи и контролы формы редактора (EDITOR_BINDINGS, EDITOR_PROPERTIES), ссылка на SVG-макрос и описание ESP-представления; состав ESP JSON собирает тонкий адаптер elements/switch/adapter.py, вызываемый из прежней ветки web_screen.screen_tile. Класс wbpanel.tiles_basic.Switch, его prepare()/zones() и единый REGISTRY не изменились: пакет подключён явным импортом, без второго реестра, сканирования каталогов и автозагрузки.
+- Устранено независимое дублирование описания `switch` в редакторе: запись FIELDS["switch"] из wbpanel/editor_tile_fields.py удалена, поля формы поступают из пакета через классовый editor_properties; порядок, подписи и типы контролов прежние.
+- tools/element_inventory.py показывает наличие пакета elements/<тип>/ и читает ESP-описание из его метаданных; tests/element_contract_check.py дополнен проверками EL-2 (идентичность REGISTRY["switch"], отсутствие копий prepare/zones в пакете, форма редактора, команды, SVG data-*, ESP JSON). Наблюдаемое поведение (SVG, нажатия, MQTT whitelist, ESP JSON, формы schema 2/3) не изменилось.
+
 ## [1.98.0] — 2026-12-12
 
 - Инвентаризация элементов и защита их поведения (этап EL-1 из docs/ROADMAP.md): docs/ELEMENTS_INVENTORY.md описывает все 23 типа REGISTRY — роли, поля конфига и команды, зоны нажатий, пульты, SVG-шаблоны и представления в ESP JSON, — а также сквозной путь YAML → resolved element → SVG/действия/MQTT/экран. Поведение плиток не изменилось.

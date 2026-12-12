@@ -20,12 +20,16 @@ from .skeuo import diode_box, switch_layout
 from .tiles import command_topic
 from .state import to_float
 
+# Метаданные пилотного элемента (EL-2): подписи редактора, поля формы и
+# роли. Поведение - prepare/zones - остаётся в классе ниже.
+from elements.switch import metadata as switch_meta
+
 
 @tile("switch")
 class Switch(Tile):
-    editor_bindings = {"channel": "Канал состояния (устройство/канал)",
-                       "command_topic": "Топик команды (пусто — автоматически)"}
-    roles = ("value",)
+    editor_bindings = switch_meta.EDITOR_BINDINGS
+    editor_properties = switch_meta.EDITOR_PROPERTIES
+    roles = switch_meta.ROLES
 
     def prepare(self, ctx):
         raw = (ctx.raw("value") or "").strip()

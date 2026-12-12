@@ -1,10 +1,11 @@
 # Инвентаризация элементов панели (EL-1)
 
-Статус: выполнено на базе main 2bcc9c3 (1.97.8). Это фиксация существующего
-поведения перед выделением общего слоя описаний и поведения типов (EL-2),
-а не проект нового слоя. Источник истины — код; документ сверяется с ним
-инструментом `tools/element_inventory.py` и проверкой
-`tests/element_contract_check.py` (обе запускаются в CI).
+Статус: EL-1 выполнен на базе main 2bcc9c3 (1.97.8); EL-2 выполнен для
+`switch` в 1.99.0 (раздел 5). Это фиксация существующего поведения и
+пилотного выделения метаданных одного типа, а не проект нового слоя.
+Источник истины — код; документ сверяется с ним инструментом
+`tools/element_inventory.py` и проверкой `tests/element_contract_check.py`
+(обе запускаются в CI).
 
 ```
 python3 tools/element_inventory.py          # сводка по живому REGISTRY
@@ -25,8 +26,9 @@ right.
 `element_types: sorted(REGISTRY)` (`wbpanel/editor_service.py`), то есть
 библиотека не ограничена подмножеством. Формы свойств строятся из ролей и
 классовых метаданных (`editor_bindings`, `editor_properties`) плюс
-по-типовая таблица `FIELDS` в `wbpanel/editor_tile_fields.py` (22 записи;
-`value` покрыт классовым `editor_properties`). Историческое «22 типа
+по-типовая таблица `FIELDS` в `wbpanel/editor_tile_fields.py` (21 запись;
+`value` покрыт классовым `editor_properties`, `switch` — пакетом
+`elements/switch/`, см. раздел 5). Историческое «22 типа
 библиотеки» в ROADMAP относится к версии 1.89.0; сейчас редактор знает все
 23, что фиксирует `tests/element_contract_check.py` (у каждого типа есть
 форма свойств с общими полями; `header` единственный без переключателя
@@ -281,7 +283,7 @@ config.yaml (+ !include, !secret, ${имя} из secrets.yaml)   wbpanel/yamlx.p
   stale по замороженному времени (в тестах время остановлено), live-тiles
   и жесты (JS), `screen: false` на уровне типа, конфликт `col`/`row`.
 
-## 5. Пилот для EL-2: `switch`
+## 5. Пилот EL-2: пакет `elements/switch/` (выполнен в 1.99.0)
 
 Выбор между `value` и `switch` — оба минимальны; взят **`switch`**:
 
@@ -293,21 +295,54 @@ config.yaml (+ !include, !secret, ${имя} из secrets.yaml)   wbpanel/yamlx.p
   список `/api/publish` → ESP `switch` (+`invert`) → формы редактора
   (FIELDS + классовые `editor_bindings`). При этом у него нет ни геометрии
   дуг/шкал, ни fullscreen-пульта, ни истории — поверхность мала.
-- Покрытие уже есть: golden в render_check (все темы и размеры), ESP в
-  screen_tiles_check, новый element_contract_check фиксирует зоны, writable,
-  invert, readonly и unknown — равенство поведения доказывается существующими
-  проверками без новых golden.
 - Риск регрессии низкий: один класс, один файл, без наследников.
 
-Предлагаемый EL-2 (отдельный PR, здесь не реализуется): пакет
-`elements/switch/` с декларативными метаданными типа (роли, поля, команды,
-редакторские подписи, ESP-представление) и тонким адаптером к существующему
-`tiles_basic.Switch`; реализация `prepare`/`zones` остаётся на месте,
-`REGISTRY["switch"]` ссылается на тот же класс. Стабильные внутренние точки:
-контракт `Tile`, формат `Zone`, `commands.ZONE_KEYS`, ветка `screen_tile`,
-`panel.svg.j2`. Доказательство равенства: render_check (golden побайтово),
-element_contract_check, screen_tiles_check, editor_check. Откат: удаление
-пакета и возврат регистрации — поведение не меняется, миграций конфигов нет.
+### Что создано
+
+```
+elements/
+├── __init__.py            # только пояснение: нет реестра и сканирования
+└── switch/
+    ├── __init__.py        # точка пакета: adapter + metadata
+    ├── metadata.py        # KIND, ROLES, EDITOR_BINDINGS,
+    │                      # EDITOR_PROPERTIES, SVG_TEMPLATE, ESP
+    └── adapter.py         # esp_tile(): состав ESP JSON для ветки
+                           # web_screen.screen_tile
+```
+
+В `metadata.py` — только специфические сведения типа: ссылка на общую роль
+`value` (само определение роли остаётся в `wbpanel/roles.py`), подписи
+bindings редактора, поля формы (`command_on`, `command_off`, `invert`,
+`look`, `badge`, `on_text`, `off_text` — с прежними подписями и контролами,
+в прежнем порядке), имя SVG-макроса `basic.tile_switch` и описание
+ESP-представления. `prepare()` и `zones()` остаются в
+`wbpanel/tiles_basic.py` — в пакете их нет, что фиксируется проверкой.
+
+### Подключение (явное, без второго реестра)
+
+- `wbpanel/tiles_basic.py`: класс `Switch` наполняется метаданными пакета
+  (`editor_bindings = EDITOR_BINDINGS`, `editor_properties =
+  EDITOR_PROPERTIES`, `roles = ROLES`) — `REGISTRY["switch"]` тот же
+  объект, декоратор `@tile("switch")` прежний.
+- Редактор: запись `FIELDS["switch"]` удалена, специфические поля формы
+  поступают через классовый `editor_properties` в общей сборке
+  `editor_bindings.properties()` — второго независимого описания нет.
+- ESP: ветка `kind == "switch"` в `web_screen.screen_tile` остаётся на
+  месте и делегирует состав JSON адаптеру `esp_tile(conf, state, cmd,
+  title, w)`; топики state/cmd ядро по-прежнему выводит из роли `value`.
+
+Равенство поведения доказано сравнением с baseline, снятым на main
+(1.98.0) в том же окружении: SVG панели с вариантами `switch` (компактный,
+широкий, `look: classic`, `badge`/`on_text`/`off_text`, `invert`, unknown,
+readonly, raw) побайтово совпал; совпали `build`/`zones`/`data-*`, белый
+список, форма редактора и ESP JSON. Постоянные проверки — блок
+`check_switch_package` в `tests/element_contract_check.py`; инвентаризатор
+показывает пакет и его ESP-описание.
+
+Откат: удалить `elements/switch/` и вернуть прежние строки в
+`wbpanel/tiles_basic.py` (классовые атрибуты), `wbpanel/web_screen.py`
+(ветка switch), `wbpanel/editor_tile_fields.py` (запись FIELDS) — одним
+revert коммита 1.99.0; поведение не меняется, миграций конфигов нет.
 
 ## 6. Известные проблемы (не исправляются на EL-1)
 

@@ -11,6 +11,10 @@
 проходить и на pristine main, и на рабочей копии: она описывает то, что
 есть, а не то, что планируется.
 
+Блок check_switch_package (EL-2) фиксирует архитектуру пилотного пакета
+elements/switch/: тот же класс в REGISTRY, prepare/zones не перенесены,
+метаданные редактора едины, SVG data-* и ESP JSON прежние.
+
 Покрытие - принудительное: таблица CASES обязана перечислять каждый тип
 REGISTRY, иначе проверка падает. Новый тип молча забыть нельзя.
 
@@ -326,6 +330,166 @@ def check_states(web):
           "raw, write-only, MCP-4)")
 
 
+def check_switch_package(web, cfg):
+    """EL-2: пилотный пакет elements/switch/.
+
+    Архитектурная идентичность (тот же класс в REGISTRY, prepare/zones не
+    перенесены, второго реестра нет), единые метаданные редактора, прежние
+    состояния/команды, SVG data-* и ESP JSON.
+    """
+    import elements.switch as pkg
+    from elements.switch import adapter as pkg_adapter
+    from elements.switch import metadata as pkg_meta
+    from wbpanel import assemble, commands, registry, tiles_basic, web_screen
+    from wbpanel.editor_bindings import binding_fields, properties
+    from wbpanel.editor_tile_fields import FIELDS
+    from wbpanel.registry import REGISTRY
+    from wbpanel.state import state
+
+    # --- архитектурная идентичность --------------------------------------
+    assert REGISTRY["switch"] is tiles_basic.Switch
+    assert list(REGISTRY) == [
+        "switch", "scene", "scenes", "value", "header", "camera", "link",
+        "light", "dimmer", "curtain", "roller", "thermostat", "chart",
+        "forecast", "clock", "ac", "tv", "fancoil", "list", "leak",
+        "valve", "agenda", "today"], \
+        "набор и порядок ключей REGISTRY изменились"
+    # prepare/zones принадлежат исходному классу и никуда не переехали
+    assert "prepare" in tiles_basic.Switch.__dict__
+    assert "zones" in tiles_basic.Switch.__dict__
+    assert tiles_basic.Switch.prepare.__module__ == "wbpanel.tiles_basic"
+    assert tiles_basic.Switch.zones.__module__ == "wbpanel.tiles_basic"
+    # в пакете нет второй реализации prepare()/zones()
+    for mod in (pkg, pkg_adapter, pkg_meta):
+        with open(mod.__file__, encoding="utf-8") as fh:
+            src = fh.read()
+        assert "def prepare" not in src and "def zones" not in src, \
+            "%s: в пакете не должно быть реализации prepare/zones" \
+            % mod.__file__
+    # пакет не регистрирует типов и не создаёт второй реестр
+    assert not hasattr(pkg, "REGISTRY")
+    assert len(REGISTRY) == len(CASES)
+    # класс наполнен метаданными пакета, а не их копией
+    assert tiles_basic.Switch.editor_bindings is pkg_meta.EDITOR_BINDINGS
+    assert tiles_basic.Switch.editor_properties is pkg_meta.EDITOR_PROPERTIES
+    assert tuple(tiles_basic.Switch.roles) == pkg_meta.ROLES == ("value",)
+    assert pkg_meta.KIND == "switch"
+    assert pkg_meta.SVG_TEMPLATE == "basic.tile_switch"
+    assert pkg_meta.ESP["type"] == "switch"
+
+    # --- метаданные и редактор -------------------------------------------
+    assert "switch" not in FIELDS, \
+        "осталась вторая независимая запись switch в FIELDS"
+    assert sorted(FIELDS) == [
+        "ac", "agenda", "camera", "chart", "clock", "curtain", "dimmer",
+        "fancoil", "forecast", "header", "leak", "light", "link", "list",
+        "roller", "scene", "scenes", "thermostat", "today", "tv", "valve"], \
+        "остальные записи FIELDS изменились"
+    props = properties({"type": "switch"})
+    assert list(props) == [
+        "title", "w", "h", "icon", "subtitle", "color", "show_status",
+        "stale_after", "screen", "source", "service", "channel",
+        "command_topic", "command_on", "command_off", "invert", "look",
+        "badge", "on_text", "off_text"], \
+        "порядок полей формы switch: %s" % list(props)
+    for key, spec in [
+            ("channel", ("Канал", "channel")),
+            ("command_topic", ("Топик команды · Канал", "topic")),
+            ("command_on", ("Команда включения", "text")),
+            ("command_off", ("Команда выключения", "text")),
+            ("invert", ("Инверсия", "boolean")),
+            ("look", ("Оформление", "text")),
+            ("badge", ("Метка", "text")),
+            ("on_text", ("Подпись при включении", "text")),
+            ("off_text", ("Подпись при выключении", "text"))]:
+        assert props[key] == spec, "поле %s: %s != %s" % (key, props[key], spec)
+    assert dict(tiles_basic.Switch.editor_bindings) == {
+        "channel": "Канал состояния (устройство/канал)",
+        "command_topic": "Топик команды (пусто — автоматически)"}
+    assert binding_fields({"type": "switch"}) == {
+        "channel": "Канал", "command_topic": "Топик команды · Канал",
+        "service": "Служба Sprut.hub", "source": "Источник каналов"}
+
+    # --- состояния и команды ----------------------------------------------
+    # (известное/unknown/offline/invert/readonly/raw - в check_states;
+    # здесь - привязка поведения к пакету и белый список)
+    assert registry.channels_of({"type": "switch", "channel": "sw/K1"},
+                                state) == {"sw/K1"}
+    assert registry.writable_of({"type": "switch", "channel": "sw/K1"},
+                                state) == {"/devices/sw/controls/K1/on"}
+    built = registry.build({"type": "switch", "channel": "sw/K1"}, state)
+    zone, = built["zones"]
+    assert (zone.name, zone.area, zone.role) == ("toggle", "all", "value")
+    assert zone.write == {"on": "1", "off": "0"}
+    assert not registry.has_pad("switch"), "у switch не было и нет пульта"
+    cmd, boxes = commands.build(built["zones"], built["bound"],
+                                built["data"], built["pad"], 170, 170)
+    assert cmd == {"topic": "/devices/sw/controls/K1/on", "on": "1",
+                   "off": "0", "state": "1"}
+    assert boxes == []   # зона all: прямоугольников внутри плитки нет
+
+    # --- SVG: данные плитки и data-* ---------------------------------------
+    panel = {"interactive": True, "theme": "graphite"}
+    tile = assemble.build_tile({"type": "switch", "channel": "sw/K1"},
+                               0, 0, 0, 170, 170, panel, state,
+                               web.history, True)
+    assert tile["kind"] == "switch" and tile["on"] is True
+    attrs = commands.cmd_attrs(tile)
+    for needle in ('data-kind="switch"',
+                   'data-topic="/devices/sw/controls/K1/on"',
+                   'data-on="1"', 'data-off="0"', 'data-state="1"'):
+        assert needle in attrs, "в data-* нет %s: %s" % (needle, attrs)
+    # look: classic - прежний значок без геометрии клавиши
+    built = registry.build({"type": "switch", "channel": "sw/K1",
+                            "look": "classic"}, state)
+    assert built["data"]["key"] is None
+    # подписи и метка
+    built = registry.build({"type": "switch", "channel": "sw/K1",
+                            "badge": "2кВт", "on_text": "Горит",
+                            "off_text": "Погасла"}, state)
+    assert built["data"]["status"] == "Горит"
+    assert built["data"]["short"] == "2кВт"
+    built = registry.build({"type": "switch", "channel": "sw/K2",
+                            "on_text": "Горит", "off_text": "Погасла"}, state)
+    assert built["data"]["status"] == "Погасла"
+    # широкая клавиша: low_x подписи слева
+    tile = assemble.build_tile({"type": "switch", "channel": "sw/K1", "w": 2},
+                               0, 0, 0, 354, 170, panel, state,
+                               web.history, True)
+    assert tile["key"] and tile["key"]["kind"] == "wide"
+    assert tile["low_x"] == tile["key"]["text_x"]
+
+    # --- ESP JSON ------------------------------------------------------------
+    config = dict(cfg.data)
+    on = web_screen.screen_tile({"type": "switch", "channel": "sw/K1",
+                                 "title": "Свет"}, 3, config)
+    assert on == {"type": "switch", "title": "Свет", "w": 1,
+                  "state": "/devices/sw/controls/K1",
+                  "cmd": "/devices/sw/controls/K1/on"}, on
+    off = web_screen.screen_tile({"type": "switch", "channel": "sw/K4",
+                                  "title": "Розетка"}, 3, config)
+    assert off == {"type": "switch", "title": "Розетка", "w": 1,
+                   "state": "/devices/sw/controls/K4",
+                   "cmd": "/devices/sw/controls/K4/on"}, off
+    # invert появляется только при включённом conf["invert"]
+    inv = web_screen.screen_tile({"type": "switch", "channel": "sw/K1",
+                                  "invert": True}, 3, config)
+    assert inv["invert"] is True
+    assert "invert" not in on and "invert" not in off
+    # без привязки состояния плитка на экран не уходит
+    assert web_screen.screen_tile({"type": "switch", "title": "пустой"},
+                                  3, config) is None
+    # readonly: состояние есть, команды нет (прежнее поведение сохранено)
+    state.meta["sw/K4"] = {"readonly": "true"}
+    ro = web_screen.screen_tile({"type": "switch", "channel": "sw/K4"},
+                                3, config)
+    del state.meta["sw/K4"]
+    assert ro is not None and ro["state"] == "/devices/sw/controls/K4"
+    assert ro["cmd"] is None and "invert" not in ro
+    print("ок: пакет elements/switch (EL-2) - идентичность, редактор, "
+          "команды, SVG data-*, ESP JSON")
+
+
 def check_managed(cfg_editor):
     """Библиотечная ссылка (schema 2) и inline-элемент (schema 3)."""
     from wbpanel import registry
@@ -367,6 +531,11 @@ panels:
     assert "id" not in inline and "element" not in inline
     assert registry.build(ref, state)["writable"] == \
         {"/devices/sw/controls/K1/on"}
+    # форма свойств schema 2/3 строится той же properties() от развёрнутого
+    # определения - и потому совпадает с формой обычной плитки
+    from wbpanel.editor_bindings import properties
+    assert list(properties(ref)) == list(properties(
+        {"type": "switch", "channel": "sw/K1"}))
     print("ок: библиотека (schema 2) и inline (schema 3), локальные "
           "w/h/title")
 
@@ -439,6 +608,7 @@ def main():
 
     check_types(web, cfg)
     check_states(web)
+    check_switch_package(web, cfg)
     _web2, _p, cfg_editor, _s = env.setup(
         config=os.path.join(HERE, "fixtures", "editor", "managed.yaml"),
         freeze_time=False)

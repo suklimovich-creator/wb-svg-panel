@@ -8,7 +8,10 @@
 методы, роли с фактическими именами полей конфига и команд, признаки
 reads/quiet, редакторские метаданные, зоны нажатий (по AST исходников с
 пометкой вычисляемых мест), поддержку ESP JSON (по веткам
-web_screen.screen_tile) и SVG-представление (по диспетчеру panel.svg.j2).
+web_screen.screen_tile, а для типов с пакетом elements/<тип>/ - по его
+метаданным) и SVG-представление (по диспетчеру panel.svg.j2). Пакеты
+elements/<тип>/ (EL-2) отражаются в отчёте полем package; это отчёт о
+существующих файлах, а не сканирование для исполнения.
 
 Инструмент НЕ является источником исполняемых правил: он только читает
 существующий код. MQTT, сеть, HTTP-сервер и фоновые задачи не запускаются;
@@ -272,6 +275,23 @@ def _editor_fields(trees):
     return set()
 
 
+def _element_packages():
+    """Каталоги elements/<тип>/ (EL-2): {тип: [файлы .py]}.
+
+    Отчёт о существующих пакетах, а не механизм загрузки: исполняемая
+    правда по-прежнему в REGISTRY и классах wbpanel.
+    """
+    base = os.path.join(ROOT, "elements")
+    out = {}
+    if os.path.isdir(base):
+        for name in sorted(os.listdir(base)):
+            path = os.path.join(base, name)
+            if os.path.isdir(path):
+                out[name] = sorted(f for f in os.listdir(path)
+                                   if f.endswith(".py"))
+    return out
+
+
 def _template_dispatch():
     """Какой макрос рисует тип: диспетчер t.kind в panel.svg.j2."""
     path = os.path.join(ROOT, "templates", "panel.svg.j2")
@@ -304,6 +324,7 @@ def inventory():
     screen = _screen_kinds(trees)
     editor = _editor_fields(trees)
     templates = _template_dispatch()
+    packages = _element_packages()
 
     types = []
     for kind in sorted(REGISTRY):
@@ -331,6 +352,21 @@ def inventory():
             "zones": None,
             "methods": {},
         }
+        # Пакет элемента (EL-2): файлы и ESP-описание из его метаданных.
+        # Ветка screen_tile у такого типа делегирует адаптеру пакета, и
+        # состав ESP JSON виден из elements/<тип>/metadata.py, а не из AST.
+        if kind in packages:
+            entry["package"] = {"dir": "elements/%s" % kind,
+                                "files": packages[kind]}
+            meta = importlib.import_module("elements.%s.metadata" % kind)
+            esp_meta = getattr(meta, "ESP", None) or {}
+            if esp_meta.get("type"):
+                entry["esp"] = {
+                    "handled": True,
+                    "returns": [esp_meta["type"]],
+                    "adapter": "elements/%s/adapter.py" % kind,
+                    "may_skip": bool(esp_meta.get("skip_without_state")),
+                }
         obj = cls()
         for role in obj.schema():
             entry["bindings"].append({
@@ -399,6 +435,9 @@ def summary(types):
             t["name"], t["class"], t["file"], roles))
         lines.append("  %s | ESP: %s | шаблон %s" % (
             meth or "методы по умолчанию", esp_label(t), t["template_macro"]))
+        if t.get("package"):
+            lines.append("  пакет %s/ (%s)" % (
+                t["package"]["dir"], ", ".join(t["package"]["files"])))
         if t["zones"]:
             zn = []
             for z in t["zones"]:

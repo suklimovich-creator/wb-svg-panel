@@ -78,6 +78,15 @@ jobs:
           pip install flask paho-mqtt pillow
           python tests/render_check.py --soft
 
+      - name: Инвентаризация и контракты элементов
+        # EL-1: tools/element_inventory.py проверяет, что
+        # docs/ELEMENTS_INVENTORY.md упоминает каждый тип REGISTRY;
+        # tests/element_contract_check.py фиксирует сквозное поведение
+        # YAML → resolved element → SVG/действия/MQTT/ESP JSON.
+        run: |
+          python tools/element_inventory.py --check-doc docs/ELEMENTS_INVENTORY.md
+          python tests/element_contract_check.py
+
       - name: Миграция и ревизии редактора плиток
         run: |
           python tests/editor_check.py

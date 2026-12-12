@@ -51,9 +51,13 @@ SVG-панели умного дома для контроллеров Wiren Boa
 
 - docs/mcp/CONCEPT.md — концепт MCP, общий контракт типов и автоматический каталог;
   статус задач — в MCP-разделе docs/ROADMAP.md. Реализация MCP ещё не начата.
+- docs/ELEMENTS_INVENTORY.md — инвентаризация 23 типов REGISTRY и карта
+  YAML → resolved element → SVG/MQTT/ESP JSON (этап EL-1). Сверка полноты:
+  tools/element_inventory.py --check-doc; поведенческие контракты:
+  tests/element_contract_check.py (оба в CI).
 
 ## Версия и релиз
-Текущая: 1.94.0 (2026-12-03). Источник — `__version__` в wbpanel/__init__.py,
+Текущая: 1.98.0 (2026-12-12). Источник — `__version__` в wbpanel/__init__.py,
 сверяется с первой записью CHANGELOG.md. Релиз: поднять `__version__`, дописать
 CHANGELOG.md, commit+push в main; тег v<версия> ставит CI (.github/workflows/tag.yml)
 после пуша (если тега ещё нет), update.sh на контроллере обновляется по тегам.

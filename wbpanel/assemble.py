@@ -356,7 +356,7 @@ SECTION_MODES = ("list", "accordion", "tabs")
 #: когда раздел раскрыт; сам список рисует страница поверх области.
 ACTIVITY_KEY = "activities"
 ACTIVITY_TITLE = "Уведомления"
-ACTIVITY_H = 320        # максимум высоты списка в CSS-пикселях
+ACTIVITY_H = 320        # стартовый максимум до измерения списка браузером
 ACTIVITY_ROW = 68       # обычная строка списка
 ACTIVITY_ADD = 42       # кнопка «+» вместе с её вертикальными полями
 ACTIVITY_EMPTY = 48     # строка «Нет уведомлений»
@@ -581,7 +581,7 @@ NAV_GAP = 10
 
 def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
             closed=(), opened=None, mode=None, nav=False, *, viewport=0, cfg=None,
-            preview=False, activities=False, activity_count=0):
+            preview=False, activities=False, activity_count=0, activity_height=0):
     cfg = config if cfg is None else cfg
     big_cols = int(cols or panel_conf.get("cols", 4))
     interactive = bool(panel_conf.get("interactive",
@@ -692,15 +692,20 @@ def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
             # Список рисуется HTML поверх SVG: его строки имеют размер в
             # CSS-пикселях, а data-act-area — в единицах viewBox. На узком
             # экране одна SVG-единица меньше пикселя, поэтому сначала считаем
-            # фактический состав списка в CSS и только потом переводим его
-            # в координаты панели. Иначе «+» и последняя строка обрезаются.
-            count = max(0, activity_count)
-            if count:
-                content_css = (count * ACTIVITY_ROW + ACTIVITY_ADD
-                               + count * ACTIVITY_GAP)
+            # состав списка в CSS и только потом переводим его в координаты
+            # панели. До первого измерения используется оценка по числу обычных
+            # строк. Затем браузер присылает фактическую высоту: у раскрытой
+            # строки могут быть переносы, несколько рядов кнопок и камера.
+            if activity_height:
+                content_css = min(4000, max(0, activity_height))
             else:
-                content_css = ACTIVITY_EMPTY + ACTIVITY_GAP + ACTIVITY_ADD
-            content_css = min(ACTIVITY_H, content_css + ACTIVITY_SLACK)
+                count = max(0, activity_count)
+                if count:
+                    content_css = (count * ACTIVITY_ROW + ACTIVITY_ADD
+                                   + count * ACTIVITY_GAP)
+                else:
+                    content_css = ACTIVITY_EMPTY + ACTIVITY_GAP + ACTIVITY_ADD
+                content_css = min(ACTIVITY_H, content_css + ACTIVITY_SLACK)
             area_h = int(ceil(content_css * (scale or 1)))
             act_area = {"x": PAD, "y": y_cursor, "w": right_edge - PAD,
                         "h": area_h}

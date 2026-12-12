@@ -31,6 +31,17 @@ async function realPanel(browser){
     return {client:l.clientHeight,scroll:l.scrollHeight,plus:a.getBoundingClientRect().bottom<=l.getBoundingClientRect().bottom+1};});
    assert(g.plus,'real SVG clips the plus button');assert(g.scroll<=g.client+1,'real SVG adds unnecessary scrollbar: '+JSON.stringify(g));
   }
+  async function expandedFit(oldHeight){
+   await p.waitForFunction(h=>{const a=document.querySelector('[data-act-area]');return a&&+a.getAttribute('height')>h;},oldHeight,{timeout:5000});
+   await p.waitForFunction(()=>{const l=document.getElementById('actlist'),a=l&&l.querySelector('.aadd');
+    return l&&a&&l.scrollHeight<=l.clientHeight+1&&a.getBoundingClientRect().bottom<=l.getBoundingClientRect().bottom+1;},null,{timeout:5000});
+  }
+  async function layoutState(){
+   return p.evaluate(()=>{const l=document.getElementById('actlist'),a=document.querySelector('[data-act-area]'),
+    next=document.querySelector('#host [data-section]:not([data-section="activities"])');
+    return {area:+a.getAttribute('height'),css:window.actPanelHeight(),listBottom:l.getBoundingClientRect().bottom,
+      nextTop:next&&next.getBoundingClientRect().top,scroll:l.scrollHeight,client:l.clientHeight};});
+  }
   await geometry(0,206);
   await p.locator('#host [data-clock-block^="clock"] [data-clock-time]').first().click();
   await p.waitForSelector('#ov .tset');await p.waitForTimeout(250);
@@ -39,7 +50,36 @@ async function realPanel(browser){
   async function post(url,body){await p.evaluate(async data=>{const r=await fetch(data.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data.body)});if(!r.ok)throw new Error('HTTP '+r.status);},{url:url,body:body});}
   await post('api/timer',{name:'Чай',duration:300});await geometry(1,248);
   await post('api/timer',{name:'Паста',duration:300});await geometry(2,404);
-  await post('api/activity',{id:'leak',severity:'alarm',title:'Протечка',text:'Ванная'});
+  // Раскрытая строка должна увеличить SVG и сдвинуть следующий раздел,
+  // а не прокручиваться внутри прежнего data-act-area.
+  const compact=await layoutState(), firstTimer=p.locator('#actlist .arow.timer').first();
+  await firstTimer.click();await p.waitForSelector('#actlist .arow.timer.exp');
+  await expandedFit(compact.area);
+  const grown=await layoutState();
+  assert(grown.css>compact.css&&grown.nextTop>compact.nextTop+20,'expanded timer did not move the next section: '+JSON.stringify({compact:compact,grown:grown}));
+  assert(grown.listBottom<=grown.nextTop+1,'expanded list overlaps the next section: '+JSON.stringify(grown));
+  await p.waitForTimeout(1100);assert.deepStrictEqual(await layoutState(),grown,'panel height keeps growing after SVG responses');
+  await firstTimer.click();await p.waitForFunction(()=>!document.querySelector('#actlist .arow.exp'));
+  await geometry(2,404);const returned=await layoutState();
+  assert(Math.abs(returned.nextTop-compact.nextTop)<=2,'collapsed timer did not restore the next section position');
+  // Оба варианта с панели пользователя: идущий и завершившийся таймер.
+  await post('api/timer',{name:'Короткий',duration:2});await geometry(3,561);
+  const short=p.locator('#actlist .arow.timer').filter({hasText:'Короткий'}),shortId=await short.getAttribute('data-id');
+  await short.click();await p.waitForSelector('.arow.timer.exp');await expandedFit(561);
+  await p.waitForSelector('.arow.timer.done.exp');await expandedFit(561);
+  await post('api/timer/'+shortId,{op:'stop'});await geometry(2,404);
+  // Длинный текст и кадр камеры заранее серверу неизвестны. Картинка
+  // загружается настоящим событием load, после которого высота пересчитывается.
+  await p.route('**/cam/**',route=>route.fulfill({status:200,contentType:'image/png',
+   body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')}));
+  await post('api/activity',{id:'leak',severity:'alarm',title:'Протечка в ванной комнате',
+   text:'Длинное сообщение о срабатывании датчика протечки: необходимо перекрыть воду и проверить соединение',
+   source:'Датчик на полу возле стиральной машины',camera:'front'});
+  await p.waitForSelector('#actlist .arow[data-id="leak"].exp .cam');
+  await p.waitForFunction(()=>{const c=document.querySelector('#actlist .cam');return c&&c.complete&&c.naturalWidth>0;});
+  await expandedFit(404);const camera=await layoutState();
+  assert(camera.listBottom<=camera.nextTop+1,'camera notification overlaps the next section: '+JSON.stringify(camera));
+  assert(camera.scroll<=camera.client+1,'camera notification adds an internal scrollbar');
   await p.evaluate(()=>saverShow());await p.waitForSelector('#saver .sv-inline [data-clock-time]');
   await p.waitForSelector('#saver .sv-inline .act-rim .rim-fg');
   await p.waitForSelector('#saver .sv-alert.alarm');await p.waitForSelector('#saver .sv-tchip');
@@ -52,7 +92,7 @@ async function realPanel(browser){
   assert.strictEqual(saver.stroke,'rgb(56, 198, 180)','saver timer rim is not visible');
   assert(saver.inside&&saver.clear,'saver activity line overlaps tiles: '+JSON.stringify(saver));
   if(process.env.ACTIVITY_SCREENSHOT)await p.screenshot({path:process.env.ACTIVITY_SCREENSHOT});
-  console.log('activity_browser_check: OK (real SVG: scaled heights, cache, clock click, visible rim, saver header)');
+  console.log('activity_browser_check: OK (real SVG: scaled heights, expanded/collapsed auto-height, done timer, camera, cache, clock click, visible rim, saver header)');
  } finally {await p.close();child.kill();fs.rmSync(dir,{recursive:true,force:true});}
 }
 
@@ -69,7 +109,9 @@ async function realPanel(browser){
   window.showActivity=(open,tab=false,height=320)=>{
    document.getElementById('host').innerHTML='<svg viewBox="0 0 390 500"><g data-section="activities" data-folded="'+(open?'0':'1')+'" '+(tab?'data-tab="1"':'')+'><rect width="360" height="24"/></g>'+(open?'<rect data-act-area="1" x="10" y="40" width="360" height="'+height+'"/>':'')+'</svg>';
    document.getElementById('host').dispatchEvent(new Event('panelbound'));
-  };showActivity(true);
+  };
+  window.refresh=()=>showActivity(true,false,Math.ceil(window.actPanelHeight()*390/document.getElementById('host').clientWidth));
+  showActivity(true);
  });
  await p.addScriptTag({path:'static/js/activity.js'});
  await p.waitForSelector('#actlist .arow');
@@ -95,16 +137,18 @@ async function realPanel(browser){
  });
  const plusFits=plusState.scroll<=plusState.client+1&&plusState.plusBottom<=plusState.listBottom+1;
  assert(plusFits,'plus is clipped or creates an unnecessary scrollbar: '+JSON.stringify(plusState));
- // Раскрытая строка в короткой области должна быть видна вместе с кромкой.
+ // Раскрытая строка сама запрашивает большую область; ручная прокрутка
+ // больше не является способом показать её кнопки.
  await p.evaluate(()=>showActivity(true,false,74));
  await p.locator('#actlist .arow').click();
  const rowState=await p.evaluate(()=>{
   const l=document.getElementById('actlist'),r=l.querySelector('.arow.exp');
-  return {scroll:l.scrollHeight,client:l.clientHeight,top:l.scrollTop,
-          visible:!!r && l.scrollHeight>l.clientHeight && r.getBoundingClientRect().bottom<=l.getBoundingClientRect().bottom+1,
+  return {scroll:l.scrollHeight,client:l.clientHeight,top:l.scrollTop,css:window.actPanelHeight(),
+          kids:[].map.call(l.children,function(k){return {top:k.offsetTop,height:k.offsetHeight,bottom:k.getBoundingClientRect().bottom};}),
+          visible:!!r && l.scrollHeight<=l.clientHeight+1 && r.getBoundingClientRect().bottom<=l.getBoundingClientRect().bottom+1,
           rowBottom:r&&r.getBoundingClientRect().bottom,listBottom:l.getBoundingClientRect().bottom};
  });
- assert(rowState.visible,'expanded row is clipped by the list viewport: '+JSON.stringify(rowState));
+ assert(rowState.visible,'expanded row did not resize the list viewport: '+JSON.stringify(rowState));
  // В составной плитке только clock-* перехватывает касание для таймера;
  // weather-* сохраняет обычный обработчик прогноза. Та же кромка рисуется
  // и в inline SVG заставки.
@@ -131,6 +175,6 @@ async function realPanel(browser){
  assert.strictEqual(await p.locator('.sv-inline .act-rim').count(),1);
  assert((await p.locator('.sv-inline [data-clock-date]').textContent()).includes('Чай'));
  await realPanel(browser);
- console.log('activity_browser_check: OK (ticks, accordion/tabs, expand+scroll, plus, clock/weather, saver clocks)');
+ console.log('activity_browser_check: OK (ticks, accordion/tabs, expand+auto-height, plus, clock/weather, saver clocks)');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

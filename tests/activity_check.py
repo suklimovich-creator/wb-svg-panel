@@ -91,10 +91,10 @@ check([i["id"] for i in b.view()["items"]] == ids(), "список пережи�
 # Высота области включает фактические CSS-размеры строк, «+», поля и
 # промежутки. На узком экране CSS-пиксели переводятся в единицы viewBox:
 # иначе область вдвое меньше содержимого и появляется обрезанный «+».
-def area_height(count, viewport=0):
+def area_height(count, viewport=0, measured=0):
     result = prepare({}, SimpleNamespace(connected=True), {}, cols=4,
                      all_panels={}, activities=True, activity_count=count,
-                     viewport=viewport, cfg={})
+                     activity_height=measured, viewport=viewport, cfg={})
     return result[-1]["act_area"]["h"]
 
 
@@ -105,6 +105,10 @@ check([area_height(n, 370) for n in (0, 1, 2, 5)] == [206, 248, 404, 660],
 check(area_height(1, 370) > area_height(0, 370) and
       area_height(2, 370) > area_height(1, 370),
       "добавление таймера увеличивает область, а не обрезает список")
+check([area_height(1, 370, h) for h in (156, 232, 500)] == [322, 478, 1030],
+      "фактическая высота раскрытого HTML передаётся в SVG без стартового cap")
+check(area_height(2, 370, 156) < area_height(2, 370, 232),
+      "сворачивание строки уменьшает область и сдвигает нижние разделы обратно")
 
 print("activity_check:", "OK" if not fails else "%d ошибок" % len(fails))
 sys.exit(1 if fails else 0)

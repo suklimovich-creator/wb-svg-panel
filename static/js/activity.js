@@ -12,7 +12,7 @@
 (function(){
 var A = {rev: 0, items: [], max: 'none', count: 0, skew: 0};
 var expanded = '', seen = {}, first = true, scrollTo = '';
-var list, head, strip;
+var list, head, strip, actHeight = 0;
 
 function p2(n){ return (n < 10 ? '0' : '') + n; }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>\"]/g, function(c){
@@ -130,7 +130,6 @@ function poll(){
     .catch(function(){ setTimeout(poll, 5000); });
 }
 function apply(j){
-  var oldLength = A.items.length;
   A.skew = j.now - Date.now() / 1000;
   A.rev = j.rev; A.items = j.items || []; A.max = j.max; A.count = j.count;
   // Новая тревога раскрывает раздел и свою строку; уже виденные (в том числе
@@ -144,10 +143,6 @@ function apply(j){
   });
   first = false;
   render();
-  // Число строк входит в геометрию SVG. Обычный ждущий запрос следит за
-  // приборами и не просыпается от локального таймера, поэтому при смене
-  // состава просим свежую разметку сразу, а не через период refresh.
-  if (oldLength !== A.items.length && isOpen() && typeof refresh === 'function') refresh(true);
 }
 
 var AC = null;
@@ -248,6 +243,29 @@ function position(){
     list.style.height = a.height + 'px';
   }
 }
+
+/* Фактическая высота нужна серверу: SVG владеет раскладкой и должен сдвинуть
+   следующие разделы, а не обрезать HTML-список. Складываем сами строки и
+   кнопку «+», а не scrollHeight: последний зависит от уже заданной высоты
+   области и мог бы увеличивать её на каждом ответе. */
+function measureHeight(){
+  if (!list || !isOpen()) return 0;
+  var children = list.children, h = 0;
+  for (var i = 0; i < children.length; i++) h += children[i].offsetHeight;
+  if (children.length > 1) h += 8 * (children.length - 1);
+  return Math.ceil(h + 2);
+}
+function syncHeight(){
+  var h = measureHeight();
+  if (h === actHeight) return;
+  actHeight = h;
+  // Только смена фактической высоты требует нового SVG. Секундный тик
+  // таймера сюда не попадает, а panelbound после ответа завершается без
+  // нового запроса, потому что измеренная высота уже совпадает с actHeight.
+  if (h && typeof refresh === 'function') refresh(true);
+}
+window.actPanelHeight = function(){ return actHeight; };
+
 function render(){
   if (!list || !head) return;
   var open = isOpen();
@@ -266,6 +284,14 @@ function render(){
     if (row && row.scrollIntoView) row.scrollIntoView({block: 'center', behavior: 'smooth'});
     scrollTo = '';
   }
+  // В старом Firefox нет aspect-ratio: высота камеры появляется только после
+  // загрузки кадра. Это отдельное изменение содержимого, а не повод для
+  // периодической перерисовки всей панели.
+  [].forEach.call(list.querySelectorAll('.cam'), function(cam){
+    cam.addEventListener('load', syncHeight);
+    if (cam.complete) setTimeout(syncHeight, 0);
+  });
+  syncHeight();
 }
 function renderStrip(){
   var att = A.items.filter(isAttn).sort(function(a, b){ return (b.t || 0) - (a.t || 0); });
@@ -401,19 +427,6 @@ function onClick(e){
     case 'row':
       expanded = expanded === id ? '' : id;
       render();
-      // Раскрытая строка выше обычной: показать и кнопки, и красную кромку
-      // целиком внутри прокручиваемой области, без обрезания снизу.
-      if (expanded) {
-        var row = list.querySelector('.arow[data-id="' + id + '"]');
-        if (row) {
-          // Скроллим именно список, а не страницу: у scrollIntoView({nearest})
-          // часть браузеров учитывает видимый верх строки и оставляет обрезанный
-          // низ. Прямая поправка надёжна и для старого Firefox/Safari.
-          var lr = list.getBoundingClientRect(), rr = row.getBoundingClientRect();
-          if (rr.bottom > lr.bottom) list.scrollTop += rr.bottom - lr.bottom;
-          else if (rr.top < lr.top) list.scrollTop -= lr.top - rr.top;
-        }
-      }
       break;
     case 't-row': openSection(); expanded = id; scrollTo = id; render(); break;
     case 'dismiss': post('api/activity/' + encodeURIComponent(id), {op: 'dismiss'}); break;
@@ -445,7 +458,7 @@ function init(){
   });
   // Сигнал после полной и точечной замены SVG, включая перенос вкладок.
   host.addEventListener('panelbound', render);
-  window.addEventListener('resize', position);
+  window.addEventListener('resize', function(){ position(); syncHeight(); });
   // Касание часов ставит таймер (timer_picker - пока только барабаны);
   // остальная плитка часов открывает прогноз, как раньше.
   var down = null;

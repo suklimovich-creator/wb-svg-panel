@@ -133,6 +133,17 @@ def mobile_width():
     return width if 200 <= width <= 1024 else 0
 
 
+def activity_height():
+    """Измеренная браузером высота HTML-списка активностей в CSS px.
+
+    Нулевое значение означает стартовую оценку по числу строк. Верхний
+    предел защищает раскладку от ошибочного или вручную подставленного
+    параметра; обычный список активностей существенно меньше.
+    """
+    height = request.args.get("acth", 0, type=int)
+    return height if 40 <= height <= 4000 else 0
+
+
 def render_panel(name, cols=None, *, candidate=None):
     preview = candidate is not None
     cfg = config if not preview else candidate
@@ -173,11 +184,11 @@ def render_panel(name, cols=None, *, candidate=None):
         name=name, closed=closed, opened=opened, mode=mode, nav=nav, viewport=mobile_width(),
         cfg=(cfg if preview else None), preview=preview,
         activities=bool(nav) and not preview and not showcase.is_demo(name),
-        # Высота области под список - по числу строк (1.97.5): пустой
-        # раздел не должен резервировать все 320 единиц. Если число
-        # изменилось без перерисовки панели, область догоняется на
-        # следующем ответе ждущего запроса, а список пока скроллится.
-        activity_count=len(activity.items))
+        # Стартовая высота области под список - по числу строк (1.97.5).
+        # После раскрытия строки браузер присылает фактическую CSS-высоту:
+        # сервер заранее не знает переносы текста, ряды кнопок и размер камеры.
+        activity_count=len(activity.items),
+        activity_height=activity_height())
     template = _template(panel_conf.get("template", "panel.svg.j2"))
     wall_img, wall_dim = wall_of(panel_conf, theme, cfg=cfg)
     # Заставка (1.57) показывает панель картинкой (<img>): внешних файлов

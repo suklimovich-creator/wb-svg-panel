@@ -122,7 +122,9 @@ def cached_panel(name, cols):
             # Число строк активностей меняет высоту SVG, но не версию MQTT-
             # состояния. Без него свежий запрос после «+» получал старый
             # data-act-area из кэша, и список оставался обрезанным.
-            len(web.activity.items) if request.args.get("nav") else 0)
+            len(web.activity.items) if request.args.get("nav") else 0,
+            # Раскрытие строки тоже меняет геометрию без смены состояния MQTT.
+            web.activity_height() if request.args.get("nav") else 0)
     bucket = int(time.time() // _refresh_every())
     with _RENDER_LOCK:
         now = time.time()

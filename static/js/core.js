@@ -303,6 +303,10 @@ function Q(){
   // кнопки страницы - в шапке картинки (1.44); витрине тем они не нужны
   if (!DEMO) parts.push('nav=' + (layoutWidth ? '1' : NAV_S));
   if (layoutWidth) parts.push('vw=' + layoutWidth);
+  // Раскрытая строка активностей меняет высоту всей панели. Высоту знает
+  // только HTML-список; включаем её в адрес и ключ кэша вместе со свёрткой.
+  var acth = typeof window.actPanelHeight === 'function' ? window.actPanelHeight() : 0;
+  if (acth) parts.push('acth=' + acth);
   if (LITE) parts.push('lite=1');
   if (COLS) parts.push('cols=' + COLS);
   if (THEME) parts.push('theme=' + THEME);

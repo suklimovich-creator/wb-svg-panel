@@ -774,3 +774,15 @@ html.tdrag #host{touch-action:none}
                   border:1px solid rgba(56,198,180,.7);background:rgba(10,20,22,.82);
                   color:#65DCCF;font-size:3vmin;line-height:1.2;font-weight:600;
                   font-variant-numeric:tabular-nums;box-shadow:0 3px 18px rgba(0,0,0,.28)}
+ /* На SVG-заставке строка живёт строго внутри шапки (1.97.7). idle.js
+    берёт координаты data-sv-head, поэтому плитки остаются свободны.
+    Тревога и таймер идут одной компактной строкой, без крупного оверлея. */
+ #saver .sv-act.in-head{display:flex;align-items:center;gap:6px;box-sizing:border-box;
+                        padding:2px 8px;overflow:hidden;text-align:left}
+ #saver .sv-act.in-head .sv-alert{flex:1;min-width:0;max-width:none;max-height:100%;margin:0;
+                  padding:3px 8px;border-radius:8px;font-size:12px;line-height:1.2;box-shadow:none}
+ #saver .sv-act.in-head .sv-alert b{width:18px;height:18px;margin-right:6px;line-height:18px;font-size:11px}
+ #saver .sv-act.in-head .sv-chips{flex:none;margin-left:auto;flex-wrap:nowrap}
+ #saver .sv-act.in-head .sv-tchip{max-height:28px;box-sizing:border-box;padding:3px 8px;
+                  font-size:12px;line-height:1.2;white-space:nowrap;box-shadow:none}
+ #saver .sv-act.in-head .sv-alert i,#saver .sv-act.in-head .sv-tchip i{margin-left:5px}

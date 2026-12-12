@@ -10,7 +10,7 @@ function image(){
 }
 const parent={replaceChild(next,old){assert.strictEqual(old,current);current=next;old.parentNode=null;},removeChild(){}};
 current=image();
-const hint={textContent:''}, activity={style:{},innerHTML:''};
+const hint={textContent:''}, activity={style:{},innerHTML:'',classList:{add(){},remove(){}}};
 const element={style:{},querySelector(sel){if(sel==='.sv-panel')return current;if(sel==='.sv-hint')return hint;if(sel==='.sv-act')return activity;return null;}};
 const noop=()=>{};
 const context={console,Promise,Date,Blob:class{},URL:{createObjectURL(){let u='blob:'+ ++id;live.add(u);return u;},revokeObjectURL:u=>live.delete(u)},

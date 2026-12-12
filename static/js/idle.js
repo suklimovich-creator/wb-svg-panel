@@ -57,6 +57,27 @@ function saverTimerText(sec){
   var m = Math.floor(s % 3600 / 60), c = ('0' + (s % 60)).slice(-2);
   return h ? h + ':' + ('0' + m).slice(-2) + ':' + c : m + ':' + c;
 }
+function saverActivityLayout(){
+  if (!saverEl) return;
+  var ae = saverEl.querySelector('.sv-act'); if (!ae) return;
+  var band = saverEl.querySelector('.sv-inline [data-sv-head]');
+  if (band) {
+    var sr = saverEl.getBoundingClientRect(), br = band.getBoundingClientRect();
+    if (br.width > 0 && br.height > 0) {
+      ae.classList.add('in-head');
+      ae.style.left = (br.left - sr.left) + 'px';
+      ae.style.top = (br.top - sr.top) + 'px';
+      ae.style.width = br.width + 'px';
+      ae.style.right = 'auto';
+      ae.style.height = br.height + 'px';
+      return;
+    }
+  }
+  // Запасная заставка без SVG-панели: прежнее место над большими часами.
+  ae.classList.remove('in-head');
+  ae.style.left = ae.style.top = ae.style.width = ae.style.height = '';
+  ae.style.right = '';
+}
 function saverTick(){
   if (!saverOn || !saverEl) return;
   var d = new Date(), m = d.getHours() * 60 + d.getMinutes();
@@ -101,7 +122,9 @@ function saverTick(){
     }
     ae.innerHTML = html;
     ae.style.display = html ? '' : 'none';
+    saverActivityLayout();
   }
+  if (window.actClockTiles) window.actClockTiles();
 }
 /* Освободить незавершённый кадр и его замыкания при смене/закрытии заставки. */
 function saverCancelImage(){
@@ -315,6 +338,8 @@ function saverMarkup(svg){
     box.innerHTML = svg.replace(/^[\s\S]*?(<svg\b)/, '$1').replace(/<script\b[\s\S]*?<\/script>/gi, '');
     var clock = saverEl.querySelector('.sv-clock');
     if (clock && !CONTROLS.saver_clock) clock.parentNode.removeChild(clock);
+    saverActivityLayout();
+    if (window.actClockTiles) window.actClockTiles();
     return !!box.querySelector('svg');
   } catch (e) { return false; }
 }
@@ -423,7 +448,7 @@ setInterval(function(){
   if (ov.classList.contains('open')) return;
   updateCameraTiles(host, 10);
 }, 250);
-window.addEventListener('resize', function(){ if (saverOn) saverCamLayout(); });
+window.addEventListener('resize', function(){ if (saverOn) { saverCamLayout(); saverActivityLayout(); } });
 function saverHide(){
   if (!saverOn) return;
   saverOn = false;

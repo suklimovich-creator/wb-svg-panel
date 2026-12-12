@@ -118,7 +118,11 @@ def cached_panel(name, cols):
     # «облегчённо» и телефон получали картинки друг друга (до 1.50).
     base = (name, cols, closed, opened, mode, flat, theme, getattr(web.config, "_mtime", 0),
             palette.version(), web.mobile_width(), request.args.get("nav") or "", request.args.get("lite") == "1",
-            request.args.get("inline") == "1")
+            request.args.get("inline") == "1",
+            # Число строк активностей меняет высоту SVG, но не версию MQTT-
+            # состояния. Без него свежий запрос после «+» получал старый
+            # data-act-area из кэша, и список оставался обрезанным.
+            len(web.activity.items) if request.args.get("nav") else 0)
     bucket = int(time.time() // _refresh_every())
     with _RENDER_LOCK:
         now = time.time()

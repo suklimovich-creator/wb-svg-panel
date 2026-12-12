@@ -5,6 +5,7 @@
 
 import html
 import time
+from math import ceil
 from .commands import cmd_attrs, xml_escape
 from .commands import build as build_command
 from .const import BAND, CELL, GAP, HEADER, PAD, RX, SECTION, TILE, font_scale, log
@@ -355,9 +356,12 @@ SECTION_MODES = ("list", "accordion", "tabs")
 #: когда раздел раскрыт; сам список рисует страница поверх области.
 ACTIVITY_KEY = "activities"
 ACTIVITY_TITLE = "Уведомления"
-ACTIVITY_H = 320        # максимум высоты под список, когда раздел раскрыт
-ACTIVITY_ROW = 66       # строка списка с промежутком
-ACTIVITY_BASE = 64      # кнопка «+», промежутки и поля списка (1.97.6)
+ACTIVITY_H = 320        # максимум высоты списка в CSS-пикселях
+ACTIVITY_ROW = 68       # обычная строка списка
+ACTIVITY_ADD = 42       # кнопка «+» вместе с её вертикальными полями
+ACTIVITY_EMPTY = 48     # строка «Нет уведомлений»
+ACTIVITY_GAP = 8        # промежуток между строками и кнопкой «+»
+ACTIVITY_SLACK = 2      # округление CSS-геометрии не должно давать scrollbar
 ACTIVITY_ICON = "list"  # значок вкладки в режиме tabs
 
 
@@ -685,13 +689,19 @@ def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
             y_cursor += SECTION + plate_h - 36
 
         if key == ACTIVITY_KEY and not folded:
-            # Место под список активностей (страница рисует его поверх).
-            # Высота - по числу строк, а не всегда максимум: пустой раздел
-            # с одной кнопкой «+» не оставляет под собой пустоту (1.97.5).
-            # BASE учитывает сам «+» и промежутки (1.97.6): иначе кнопка
-            # обрезалась снизу, а у пустого списка была лишняя прокрутка.
-            area_h = min(ACTIVITY_H,
-                         ACTIVITY_BASE + ACTIVITY_ROW * max(1, activity_count))
+            # Список рисуется HTML поверх SVG: его строки имеют размер в
+            # CSS-пикселях, а data-act-area — в единицах viewBox. На узком
+            # экране одна SVG-единица меньше пикселя, поэтому сначала считаем
+            # фактический состав списка в CSS и только потом переводим его
+            # в координаты панели. Иначе «+» и последняя строка обрезаются.
+            count = max(0, activity_count)
+            if count:
+                content_css = (count * ACTIVITY_ROW + ACTIVITY_ADD
+                               + count * ACTIVITY_GAP)
+            else:
+                content_css = ACTIVITY_EMPTY + ACTIVITY_GAP + ACTIVITY_ADD
+            content_css = min(ACTIVITY_H, content_css + ACTIVITY_SLACK)
+            area_h = int(ceil(content_css * (scale or 1)))
             act_area = {"x": PAD, "y": y_cursor, "w": right_edge - PAD,
                         "h": area_h}
             y_cursor += area_h + GAP

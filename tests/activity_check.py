@@ -88,16 +88,23 @@ check(any(i.get("title") == "Просто текст" for i in a.view()["items"]
 b = Activity(path=a.path, clock=lambda: now[0])
 check([i["id"] for i in b.view()["items"]] == ids(), "список переживает перезапуск")
 
-# Высота области включает «+», поля и промежутки. Пустой список и одна
-# строка не получают лишнюю прокрутку; длинный список ограничен 320.
-def area_height(count):
-    result = prepare({}, SimpleNamespace(connected=True), {}, cols=2,
-                     all_panels={}, activities=True, activity_count=count, cfg={})
+# Высота области включает фактические CSS-размеры строк, «+», поля и
+# промежутки. На узком экране CSS-пиксели переводятся в единицы viewBox:
+# иначе область вдвое меньше содержимого и появляется обрезанный «+».
+def area_height(count, viewport=0):
+    result = prepare({}, SimpleNamespace(connected=True), {}, cols=4,
+                     all_panels={}, activities=True, activity_count=count,
+                     viewport=viewport, cfg={})
     return result[-1]["act_area"]["h"]
 
 
-check([area_height(n) for n in (0, 1, 2, 5)] == [130, 130, 196, 320],
-      "высота списка учитывает кнопку «+» и промежутки")
+check([area_height(n) for n in (0, 1, 2, 5)] == [100, 120, 196, 320],
+      "CSS-высота списка учитывает пустое состояние, строки и кнопку «+»")
+check([area_height(n, 370) for n in (0, 1, 2, 5)] == [206, 248, 404, 660],
+      "высота списка переведена из CSS-пикселей в масштаб SVG")
+check(area_height(1, 370) > area_height(0, 370) and
+      area_height(2, 370) > area_height(1, 370),
+      "добавление таймера увеличивает область, а не обрезает список")
 
 print("activity_check:", "OK" if not fails else "%d ошибок" % len(fails))
 sys.exit(1 if fails else 0)

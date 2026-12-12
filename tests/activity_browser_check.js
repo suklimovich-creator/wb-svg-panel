@@ -1,5 +1,61 @@
 // Геометрия после тиков и принадлежность списка активной секции.
 const {chromium}=require('playwright'), fs=require('fs'), assert=require('assert');
+const {spawn}=require('child_process'), os=require('os'), path=require('path');
+const ROOT=process.env.REPO_ROOT||path.join(__dirname,'..');
+
+async function realPanel(browser){
+ // Настоящий сервер и настоящий SVG: упрощённый DOM выше не воспроизводил
+ // масштаб viewBox→CSS, кэш панели и последующий click после pointerup.
+ const port=+(process.env.ACTIVITY_PORT||8897), base='http://127.0.0.1:'+port+'/';
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wb-activity-')), conf=path.join(dir,'clock.yaml');
+ const yaml=fs.readFileSync(path.join(ROOT,'tests/fixtures/clock.yaml'),'utf8')
+  .replace('screens:\n','interactive: true\nscreensaver: {after: 5m, panel: clock}\nscreens:\n');
+ fs.writeFileSync(conf,yaml);
+ const child=spawn('python3',['tools/visual/serve.py',String(port),conf],{cwd:ROOT,stdio:'ignore'});
+ const p=await browser.newPage({viewport:{width:390,height:844}});
+ try {
+  let up=false;
+  for(let i=0;i<60;i++){
+   try {up=(await fetch(base+'healthz')).ok;}catch(e){}
+   if(up)break;await new Promise(r=>setTimeout(r,250));
+  }
+  assert(up,'real activity server did not start');
+  await p.goto(base+'clock.html');
+  await p.waitForSelector('#host [data-section="activities"]');
+  await p.locator('#host [data-section="activities"]').click();
+  await p.waitForSelector('#actlist.open');
+  async function geometry(items,svgHeight){
+   await p.waitForFunction(n=>document.querySelectorAll('#actlist .arow').length===n,items);
+   await p.waitForFunction(h=>{const a=document.querySelector('[data-act-area]');return a&&+a.getAttribute('height')===h;},svgHeight);
+   const g=await p.evaluate(()=>{const l=document.getElementById('actlist'),a=l.querySelector('.aadd');
+    return {client:l.clientHeight,scroll:l.scrollHeight,plus:a.getBoundingClientRect().bottom<=l.getBoundingClientRect().bottom+1};});
+   assert(g.plus,'real SVG clips the plus button');assert(g.scroll<=g.client+1,'real SVG adds unnecessary scrollbar: '+JSON.stringify(g));
+  }
+  await geometry(0,206);
+  await p.locator('#host [data-clock-block^="clock"] [data-clock-time]').first().click();
+  await p.waitForSelector('#ov .tset');await p.waitForTimeout(250);
+  assert.strictEqual(await p.locator('#ov .card svg').count(),0,'click after pointerup opened forecast over timer setup');
+  await p.evaluate(()=>closeOv());
+  async function post(url,body){await p.evaluate(async data=>{const r=await fetch(data.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data.body)});if(!r.ok)throw new Error('HTTP '+r.status);},{url:url,body:body});}
+  await post('api/timer',{name:'Чай',duration:300});await geometry(1,248);
+  await post('api/timer',{name:'Паста',duration:300});await geometry(2,404);
+  await post('api/activity',{id:'leak',severity:'alarm',title:'Протечка',text:'Ванная'});
+  await p.evaluate(()=>saverShow());await p.waitForSelector('#saver .sv-inline [data-clock-time]');
+  await p.waitForSelector('#saver .sv-inline .act-rim .rim-fg');
+  await p.waitForSelector('#saver .sv-alert.alarm');await p.waitForSelector('#saver .sv-tchip');
+  const saver=await p.evaluate(()=>{const ae=document.querySelector('#saver .sv-act'),band=document.querySelector('#saver [data-sv-head]'),
+    tile=document.querySelector('#saver [data-kind="clock"]'),fg=document.querySelector('#saver .act-rim .rim-fg'),
+    ar=ae.getBoundingClientRect(),br=band.getBoundingClientRect(),tr=tile.getBoundingClientRect();
+   return {alarm:!!ae.querySelector('.sv-alert.alarm'),chip:!!ae.querySelector('.sv-tchip'),
+    stroke:getComputedStyle(fg).stroke,inside:ar.top>=br.top-1&&ar.bottom<=br.bottom+1,clear:ar.bottom<=tr.top+1};});
+  assert(saver.alarm&&saver.chip,'saver header lacks alarm or timer');
+  assert.strictEqual(saver.stroke,'rgb(56, 198, 180)','saver timer rim is not visible');
+  assert(saver.inside&&saver.clear,'saver activity line overlaps tiles: '+JSON.stringify(saver));
+  if(process.env.ACTIVITY_SCREENSHOT)await p.screenshot({path:process.env.ACTIVITY_SCREENSHOT});
+  console.log('activity_browser_check: OK (real SVG: scaled heights, cache, clock click, visible rim, saver header)');
+ } finally {await p.close();child.kill();fs.rmSync(dir,{recursive:true,force:true});}
+}
+
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM || undefined,args:['--no-sandbox']});
  try {
@@ -28,14 +84,17 @@ const {chromium}=require('playwright'), fs=require('fs'), assert=require('assert
   await p.evaluate(()=>tickActivity());assert((await box()).height<180);
   await p.locator('#actlist .arow').click();
  }
- // Высота 130 из prepare() для пустого списка/одной строки: «+» виден
- // целиком, лишней вертикальной прокрутки нет.
+ // Достаточная высота для одной строки в этом SVG без серверного vw:
+ // «+» виден целиком, лишней вертикальной прокрутки нет. Точный перевод
+ // CSS→viewBox при четырёх колонках проверяется ниже на настоящем сервере.
  await p.evaluate(()=>showActivity(true,false,130));
- const plusFits=await p.evaluate(()=>{
+ const plusState=await p.evaluate(()=>{
   const l=document.getElementById('actlist'),a=l.querySelector('.aadd');
-  return l.scrollHeight<=l.clientHeight+1 && a.getBoundingClientRect().bottom<=l.getBoundingClientRect().bottom+1;
+  return {client:l.clientHeight,scroll:l.scrollHeight,listBottom:l.getBoundingClientRect().bottom,
+          plusBottom:a.getBoundingClientRect().bottom,width:l.getBoundingClientRect().width};
  });
- assert(plusFits,'plus is clipped or creates an unnecessary scrollbar');
+ const plusFits=plusState.scroll<=plusState.client+1&&plusState.plusBottom<=plusState.listBottom+1;
+ assert(plusFits,'plus is clipped or creates an unnecessary scrollbar: '+JSON.stringify(plusState));
  // Раскрытая строка в короткой области должна быть видна вместе с кромкой.
  await p.evaluate(()=>showActivity(true,false,74));
  await p.locator('#actlist .arow').click();
@@ -56,17 +115,22 @@ const {chromium}=require('playwright'), fs=require('fs'), assert=require('assert
   const saver=document.createElement('div');saver.innerHTML='<div class="sv-inline">'+svg+'</div>';document.body.appendChild(saver);
   window.saverEl=saver;window.saverOn=true;tickActivity();
   window.zoneBubbles={weather:0,clock:0};
+  window.zoneClicks={weather:0,clock:0};
   document.getElementById('host').addEventListener('pointerup',e=>{
    const z=e.target.closest('[data-clock-block]');if(z)window.zoneBubbles[z.getAttribute('data-clock-block').indexOf('weather')===0?'weather':'clock']++;
   });
-  const fire=sel=>{const e=document.querySelector(sel);e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:5,clientY:5}));e.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,clientX:5,clientY:5}));};
-  fire('#host .weather');if(window.zoneBubbles.weather!==1)throw new Error('weather zone is intercepted as clock');
-  fire('#host [data-clock-block="clock-half"] text');if(window.zoneBubbles.clock!==0)throw new Error('clock zone is not intercepted');
+  document.getElementById('host').addEventListener('click',e=>{
+   const z=e.target.closest('[data-clock-block]');if(z)window.zoneClicks[z.getAttribute('data-clock-block').indexOf('weather')===0?'weather':'clock']++;
+  });
+  const fire=sel=>{const e=document.querySelector(sel);e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,clientX:5,clientY:5}));e.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,clientX:5,clientY:5}));e.dispatchEvent(new MouseEvent('click',{bubbles:true}));};
+  fire('#host .weather');if(window.zoneBubbles.weather!==1||window.zoneClicks.weather!==1)throw new Error('weather zone is intercepted as clock');
+  fire('#host [data-clock-block="clock-half"] text');if(window.zoneBubbles.clock!==0||window.zoneClicks.clock!==0)throw new Error('clock pointerup/click reaches forecast handler');
   if(window.picker!==0)throw new Error('running timer should expand instead of opening picker');
  });
  assert.strictEqual(await p.locator('#host .act-rim').count(),1);
  assert.strictEqual(await p.locator('.sv-inline .act-rim').count(),1);
  assert((await p.locator('.sv-inline [data-clock-date]').textContent()).includes('Чай'));
+ await realPanel(browser);
  console.log('activity_browser_check: OK (ticks, accordion/tabs, expand+scroll, plus, clock/weather, saver clocks)');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

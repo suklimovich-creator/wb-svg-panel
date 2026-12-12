@@ -90,9 +90,12 @@ function rimPath(w, h, r, sw){
 }
 function rimSvg(w, h, r, f, sw, done){
   var d = rimPath(w, h, r, sw);
-  return '<path d="' + d + '" class="rim-bg' + (done ? ' done' : '') + '" stroke-width="' + sw + '"/>' +
-    (f > .001 ? '<path d="' + d + '" class="rim-fg" stroke-width="' + sw +
-      '" pathLength="1000" stroke-dasharray="' + (f * 1000).toFixed(1) + ' 1000"/>' : '');
+  // Цвет и fill задаём и атрибутами: стили встроенного SVG не должны
+  // случайно перекрыть кромку на заставке в старом браузере.
+  return '<path d="' + d + '" class="rim-bg' + (done ? ' done' : '') + '" fill="none" stroke="' +
+    (done ? '#E5484D' : 'rgba(127,135,150,.25)') + '" stroke-width="' + sw + '"/>' +
+    (f > .001 ? '<path d="' + d + '" class="rim-fg" fill="none" stroke="#38C6B4" stroke-linecap="round" stroke-width="' + sw +
+      '" pathLength="1000" stroke-dasharray="' + (f * 1000).toFixed(1) + ' 1000" stroke-dashoffset="0"/>' : '');
 }
 function drawRims(root){
   if (!root) return;
@@ -127,6 +130,7 @@ function poll(){
     .catch(function(){ setTimeout(poll, 5000); });
 }
 function apply(j){
+  var oldLength = A.items.length;
   A.skew = j.now - Date.now() / 1000;
   A.rev = j.rev; A.items = j.items || []; A.max = j.max; A.count = j.count;
   // Новая тревога раскрывает раздел и свою строку; уже виденные (в том числе
@@ -140,6 +144,10 @@ function apply(j){
   });
   first = false;
   render();
+  // Число строк входит в геометрию SVG. Обычный ждущий запрос следит за
+  // приборами и не просыпается от локального таймера, поэтому при смене
+  // состава просим свежую разметку сразу, а не через период refresh.
+  if (oldLength !== A.items.length && isOpen() && typeof refresh === 'function') refresh(true);
 }
 
 var AC = null;
@@ -326,6 +334,9 @@ function clockTiles(){
     });
   });
 }
+// idle.js вызывает ту же отрисовку сразу после замены inline SVG заставки:
+// до ближайшего секундного тика рамка не должна исчезать.
+window.actClockTiles = clockTiles;
 
 /* ---------- установка таймера: барабаны ---------- */
 var PRESETS = [60, 180, 300, 600, 900, 1200, 1800, 3600];
@@ -454,6 +465,14 @@ function init(){
     if (Math.abs(e.clientX - d.x) > 10 || Math.abs(e.clientY - d.y) > 10 || Date.now() - d.t > 700) return;
     var t = running()[0];
     if (t) { openSection(); expanded = t.id; scrollTo = t.id; render(); } else openSetup();
+  }, true);
+  // pointerup и click — разные события. Остановки первого недостаточно:
+  // следом старый onclick плитки открывал прогноз поверх окна таймера.
+  host.addEventListener('click', function(e){
+    if (!inClock(e)) return;
+    down = null;
+    if (e.preventDefault) e.preventDefault();
+    e.stopPropagation();
   }, true);
   render();
   poll();

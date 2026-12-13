@@ -13,6 +13,7 @@
 """
 
 from .roles import ROLES
+from .state import SPRUT_CHARACTERISTIC
 
 
 def denied(meta):
@@ -166,8 +167,25 @@ class RawSource(Source):
             command = None
             if role.writable:
                 command = conf.get(command_field)
-            out[role.name] = Bound(role, topic, command,
-                                   state.meta.get(topic, {}) if state else {})
+            meta = state.meta.get(topic, {}) if state else {}
+            binding = Bound(role, topic, command, meta)
+            # У Sprut факт и задание положения — разные характеристики.
+            # Запрет на CurrentPosition сохраняется. Разрешение требуется
+            # именно для TargetPosition той же службы, указанной в YAML.
+            if (binding.command is None and state and isinstance(command, str)
+                    and conf.get("type") in ("curtain", "roller")
+                    and role.name in ("target", "left", "right")
+                    and meta.get("type") == "CurrentPosition"
+                    and isinstance(topic, str) and SPRUT_CHARACTERISTIC(topic)
+                    and command.endswith("/set")):
+                target = command[:-4]
+                dst = state.meta.get(target, {})
+                if (target != topic and SPRUT_CHARACTERISTIC(target)
+                        and topic.rpartition("/")[0] == target.rpartition("/")[0]
+                        and dst.get("type") == "TargetPosition" and not denied(dst)
+                        and str(dst.get("write", "")).strip().lower() in ("true", "1")):
+                    binding.command = command
+            out[role.name] = binding
         return out
 
 

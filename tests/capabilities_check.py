@@ -102,6 +102,30 @@ panels:
     state.meta["locked/K1"] = {"readonly": "true"}
     assert not registry.writable_of({"type": "switch", "source": "raw", "channel": "other",
         "command_topic": "/devices/locked/controls/K1/on"}, state)
+    # Sprut отдаёт запрет записи текущего положения независимо от цели.
+    from wbpanel.commands import build as build_cmd
+    base = "Sprut.hub-XXXXXXXX_1/accessories/341/13/"
+    current, target = base + "16", base + "15"
+    dest = target + "/set"
+    state.on_message(current + "/type", "CurrentPosition")
+    state.on_message(current + "/write", "false")
+    state.on_message(current, "100")
+    state.on_message(target + "/type", "TargetPosition")
+    for kind in ("roller", "curtain"):
+        cover = dict(type=kind, channel=current, command_topic=dest)
+        state.on_message(target + "/write", "true")
+        assert registry.writable_of(cover, state) == {dest}
+        tile = registry.build(cover, state)
+        cmd, _ = build_cmd(tile["zones"], tile["bound"], tile["data"], tile["pad"])
+        assert cmd["topic"] == dest and cmd["off"] == "0" and cmd["on"] == "100"
+        for other in (current + "/set", base + "17/set", dest.replace("/13/", "/12/")):
+            assert not registry.writable_of(dict(cover, command_topic=other), state)
+        state.meta[dest] = {"readonly": "true"}
+        assert not registry.writable_of(cover, state)
+        del state.meta[dest]
+        for flag in ("false", ""):
+            state.on_message(target + "/write", flag)
+            assert not registry.writable_of(cover, state)
     state.stamps["sw/K1"] = 0
     state.values["sw/K1"] = "1"
     assert web_api.mcp_catalog()["elements"][0]["state"]["power"]["reason"] == "stale"

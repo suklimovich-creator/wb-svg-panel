@@ -342,7 +342,6 @@ def check_switch_package(web, cfg):
     from elements.switch import metadata as pkg_meta
     from wbpanel import assemble, commands, registry, tiles_basic, web_screen
     from wbpanel.editor_bindings import binding_fields, properties
-    from wbpanel.editor_tile_fields import FIELDS
     from wbpanel.registry import REGISTRY
     from wbpanel.state import state
 
@@ -378,13 +377,6 @@ def check_switch_package(web, cfg):
     assert pkg_meta.ESP["type"] == "switch"
 
     # --- метаданные и редактор -------------------------------------------
-    assert "switch" not in FIELDS, \
-        "осталась вторая независимая запись switch в FIELDS"
-    assert sorted(FIELDS) == [
-        "ac", "agenda", "camera", "chart", "clock", "curtain", "dimmer",
-        "fancoil", "forecast", "header", "leak", "light", "link", "list",
-        "roller", "scene", "scenes", "thermostat", "today", "tv", "valve"], \
-        "остальные записи FIELDS изменились"
     props = properties({"type": "switch"})
     assert list(props) == [
         "title", "w", "h", "icon", "subtitle", "color", "show_status",
@@ -599,6 +591,52 @@ def check_svg_and_secrets(web, cfg):
     print("ок: SVG всех типов разбирается, секретов и приватных адресов нет")
 
 
+def check_packages():
+    import inspect
+    import example_sensor
+    from example_sensor.tile import ExampleSensor
+    from wbpanel import registry, web_screen
+    from wbpanel.state import state
+    from tools.element_inventory import _template_dispatch
+
+    macros = _template_dispatch()
+
+    def validate(kind, cls):
+        package = cls.element
+        meta = package.metadata
+        assert meta.KIND == kind and package.__name__.split(".")[-1] == kind
+        assert isinstance(meta.ROLES, tuple) and cls.roles is meta.ROLES
+        assert len(cls().schema()) == len(meta.ROLES), kind
+        assert isinstance(meta.EDITOR_BINDINGS, dict) and cls.editor_bindings is meta.EDITOR_BINDINGS
+        assert isinstance(meta.EDITOR_PROPERTIES, dict) and cls.editor_properties is meta.EDITOR_PROPERTIES
+        for key, field in meta.EDITOR_PROPERTIES.items():
+            assert isinstance(key, str) and isinstance(field, tuple) and len(field) >= 2, kind
+            assert all(isinstance(v, str) and v for v in field[:2]), kind
+        assert meta.SVG_TEMPLATE == macros.get(kind, "basic.tile_value"), kind
+        assert isinstance(meta.ESP["skip_without_state"], bool)
+        inspect.signature(package.adapter.esp_tile).bind(kind, {}, {}, "", 1, None)
+        if kind in CASES:
+            expected = CASES[kind]["esp"]
+            assert meta.ESP["type"] == ({"skip": None, "stub": "info"}.get(expected, expected[0])), kind
+
+    for kind, cls in registry.REGISTRY.items():
+        validate(kind, cls)
+    name = example_sensor.metadata.KIND
+    assert name not in registry.REGISTRY
+    validate(name, ExampleSensor)
+    registry.tile(name)(ExampleSensor)
+    try:
+        conf = {"type": name, "channel": "msw/Temperature", "unit": "°C"}
+        built = registry.build(conf, state)
+        assert not built["zones"] and built["data"]["unit"] == "°C"
+        result = web_screen.screen_tile(conf, 3)
+        assert result["type"] == "sensor" and "cmd" not in result
+        assert web_screen.screen_tile({"type": name}, 3) is None
+    finally:
+        del registry.REGISTRY[name]
+    print("ок: схема пакетов и изолированный пример EL-4")
+
+
 def main():
     web, _palette, cfg, _sent = env.setup(freeze_time=True, history=True)
     # камера в глобальном реестре - для SVG-плитки camera
@@ -606,6 +644,7 @@ def main():
     cfg.data["cameras"] = CAMERAS
     cameras.config = cfg
 
+    check_packages()
     check_types(web, cfg)
     check_states(web)
     check_switch_package(web, cfg)

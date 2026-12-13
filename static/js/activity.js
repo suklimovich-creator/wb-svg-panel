@@ -245,16 +245,16 @@ function position(){
 }
 
 /* Фактическая высота нужна серверу: SVG владеет раскладкой и должен сдвинуть
-   следующие разделы, а не обрезать HTML-список. Складываем сами строки и
-   кнопку «+», а не scrollHeight: последний зависит от уже заданной высоты
-   области и мог бы увеличивать её на каждом ответе. */
+   следующие разделы, а не обрезать HTML-список. Расстояние от начала первой строки
+   до конца кнопки учитывает дробные пиксели и фактические отступы.
+   Прокрутка сдвигает обе границы одинаково. */
 function measureHeight(){
-  if (!list || !isOpen()) return 0;
-  var children = list.children, h = 0;
-  for (var i = 0; i < children.length; i++) h += children[i].offsetHeight;
-  if (children.length > 1) h += 8 * (children.length - 1);
-  return Math.ceil(h + 2);
+  if (!list || !isOpen() || !list.firstElementChild) return 0;
+  var top = list.firstElementChild.getBoundingClientRect().top;
+  var bottom = list.lastElementChild.getBoundingClientRect().bottom;
+  return Math.min(4000, Math.ceil(bottom - top + 2));
 }
+var rowObserver;
 function syncHeight(){
   var h = measureHeight();
   if (h === actHeight) return;
@@ -272,6 +272,7 @@ function render(){
   head.innerHTML = '<span class="badge sev-' + A.max + '">' + A.count + '</span>' +
     chipHtml();
   list.classList.toggle('open', open);
+  if (rowObserver) rowObserver.disconnect();
   list.innerHTML = open ? (A.items.length ? A.items.map(rowHtml).join('') : '<div class="empty">Нет уведомлений</div>') +
     '<div class="aadd"><button class="add" data-a="new" aria-label="Новый таймер">+</button></div>' : '';
   themeLt();
@@ -291,6 +292,10 @@ function render(){
     cam.addEventListener('load', syncHeight);
     if (cam.complete) setTimeout(syncHeight, 0);
   });
+  if (open && window.ResizeObserver) {
+    if (!rowObserver) rowObserver = new ResizeObserver(syncHeight);
+    [].forEach.call(list.children, function(row){ rowObserver.observe(row, {box: 'border-box'}); });
+  }
   syncHeight();
 }
 function renderStrip(){
@@ -315,6 +320,7 @@ function tick(){
   });
   themeLt();
   position();   // панель могла перерисоваться (свёртка, вкладки)
+  if (!window.ResizeObserver && isOpen()) syncHeight();
   drawRims(head); drawRims(list);
   clockTiles();
   // Таймер вышел по часам страницы раньше, чем пришла ревизия, - спросим сами.

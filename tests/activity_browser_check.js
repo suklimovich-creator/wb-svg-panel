@@ -20,13 +20,14 @@ async function realPanel(browser){
    if(up)break;await new Promise(r=>setTimeout(r,250));
   }
   assert(up,'real activity server did not start');
+  if(process.env.NO_RESIZE_OBSERVER) await p.addInitScript(()=>{window.ResizeObserver=undefined;});
   await p.goto(base+'clock.html');
   await p.waitForSelector('#host [data-section="activities"]');
   await p.locator('#host [data-section="activities"]').click();
   await p.waitForSelector('#actlist.open');
-  async function geometry(items,svgHeight){
+  async function geometry(items){
    await p.waitForFunction(n=>document.querySelectorAll('#actlist .arow').length===n,items);
-   await p.waitForFunction(h=>{const a=document.querySelector('[data-act-area]');return a&&+a.getAttribute('height')===h;},svgHeight);
+   await p.waitForFunction(()=>{const a=document.querySelector('[data-act-area]');return a&&Math.abs(a.getBoundingClientRect().height-window.actPanelHeight())<=1;},null,{timeout:5000});
    const g=await p.evaluate(()=>{const l=document.getElementById('actlist'),a=l.querySelector('.aadd');
     return {client:l.clientHeight,scroll:l.scrollHeight,plus:a.getBoundingClientRect().bottom<=l.getBoundingClientRect().bottom+1};});
    assert(g.plus,'real SVG clips the plus button');assert(g.scroll<=g.client+1,'real SVG adds unnecessary scrollbar: '+JSON.stringify(g));
@@ -42,14 +43,20 @@ async function realPanel(browser){
     return {area:+a.getAttribute('height'),css:window.actPanelHeight(),listBottom:l.getBoundingClientRect().bottom,
       nextTop:next&&next.getBoundingClientRect().top,scroll:l.scrollHeight,client:l.clientHeight};});
   }
-  await geometry(0,206);
+  await geometry(0);
   await p.locator('#host [data-clock-block^="clock"] [data-clock-time]').first().click();
   await p.waitForSelector('#ov .tset');await p.waitForTimeout(250);
   assert.strictEqual(await p.locator('#ov .card svg').count(),0,'click after pointerup opened forecast over timer setup');
   await p.evaluate(()=>closeOv());
   async function post(url,body){await p.evaluate(async data=>{const r=await fetch(data.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data.body)});if(!r.ok)throw new Error('HTTP '+r.status);},{url:url,body:body});}
-  await post('api/timer',{name:'Чай',duration:300});await geometry(1,248);
-  await post('api/timer',{name:'Паста',duration:300});await geometry(2,404);
+  await post('api/timer',{name:'Чай',duration:300});await geometry(1);
+  // Позднее изменение метрик уже открытой строки без новой ревизии MQTT.
+  const single=(await layoutState()).area;
+  const metrics=await p.addStyleTag({content:'#actlist .arow.timer{padding-bottom:32.5px}'});
+  await expandedFit(single);
+  await metrics.evaluate(el=>el.remove());
+  await geometry(1);
+  await post('api/timer',{name:'Паста',duration:300});await geometry(2);
   // Раскрытая строка должна увеличить SVG и сдвинуть следующий раздел,
   // а не прокручиваться внутри прежнего data-act-area.
   const compact=await layoutState(), firstTimer=p.locator('#actlist .arow.timer').first();
@@ -60,14 +67,15 @@ async function realPanel(browser){
   assert(grown.listBottom<=grown.nextTop+1,'expanded list overlaps the next section: '+JSON.stringify(grown));
   await p.waitForTimeout(1100);assert.deepStrictEqual(await layoutState(),grown,'panel height keeps growing after SVG responses');
   await firstTimer.click();await p.waitForFunction(()=>!document.querySelector('#actlist .arow.exp'));
-  await geometry(2,404);const returned=await layoutState();
+  await geometry(2);const returned=await layoutState();
   assert(Math.abs(returned.nextTop-compact.nextTop)<=2,'collapsed timer did not restore the next section position');
   // Оба варианта с панели пользователя: идущий и завершившийся таймер.
-  await post('api/timer',{name:'Короткий',duration:2});await geometry(3,561);
+  await post('api/timer',{name:'Короткий',duration:2});await geometry(3);
+  const triple=(await layoutState()).area;
   const short=p.locator('#actlist .arow.timer').filter({hasText:'Короткий'}),shortId=await short.getAttribute('data-id');
-  await short.click();await p.waitForSelector('.arow.timer.exp');await expandedFit(561);
-  await p.waitForSelector('.arow.timer.done.exp');await expandedFit(561);
-  await post('api/timer/'+shortId,{op:'stop'});await geometry(2,404);
+  await short.click();await p.waitForSelector('.arow.timer.exp');await expandedFit(triple);
+  await p.waitForSelector('.arow.timer.done.exp');await expandedFit(triple);
+  await post('api/timer/'+shortId,{op:'stop'});await geometry(2);
   // Длинный текст и кадр камеры заранее серверу неизвестны. Картинка
   // загружается настоящим событием load, после которого высота пересчитывается.
   await p.route('**/cam/**',route=>route.fulfill({status:200,contentType:'image/png',
@@ -77,7 +85,7 @@ async function realPanel(browser){
    source:'Датчик на полу возле стиральной машины',camera:'front'});
   await p.waitForSelector('#actlist .arow[data-id="leak"].exp .cam');
   await p.waitForFunction(()=>{const c=document.querySelector('#actlist .cam');return c&&c.complete&&c.naturalWidth>0;});
-  await expandedFit(404);const camera=await layoutState();
+  await expandedFit(compact.area);const camera=await layoutState();
   assert(camera.listBottom<=camera.nextTop+1,'camera notification overlaps the next section: '+JSON.stringify(camera));
   assert(camera.scroll<=camera.client+1,'camera notification adds an internal scrollbar');
   await p.evaluate(()=>saverShow());await p.waitForSelector('#saver .sv-inline [data-clock-time]');

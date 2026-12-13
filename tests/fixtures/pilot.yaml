@@ -41,3 +41,31 @@ panels:
     sections:
       - title: Вместе
         from: [pilot, unsupported]
+  equipment:
+    title: Техника
+    cols: 2
+    interactive: true
+    tiles:
+      - {id: cool, type: ac, title: Климат, device: ac_cool}
+      - {id: screen, type: tv, title: Телевизор, device: tv_living}
+      - {id: fan, type: fancoil, title: Фанкойл, channel_switch: fc/power, channel_mode: fc/mode, channel_fan: fc/fan, channel_target: fc/tgt, channel_current: fc/cur, w: 2}
+      - {id: alarm, type: leak, title: Протечки}
+      - {id: tap, type: valve, valve: cold}
+      - {id: go, type: link, title: Свет, panel: pilot}
+  planner:
+    title: Планы
+    interactive: true
+    cols: 2
+    tiles:
+      - {id: day, type: today, list: shopping, w: 2, h: 2}
+      - {id: plan, type: agenda, w: 2}
+      - {id: buy, type: list, list: shopping, w: 2}
+lists:
+  shopping: {title: Покупки}
+water:
+  modules:
+    mwac: {alarm: mw/Leakage Mode, reset: mw/Leakage Mode Reset}
+  valves:
+    cold: {title: Холодная, channel: mw/Output K1, water: cold, module: mwac}
+  sensors:
+    kitchen: {title: Кухня, channel: mw/Input F3, closes: [cold], module: mwac}

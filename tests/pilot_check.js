@@ -37,7 +37,7 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   await p.click('#navmenu [data-renderer="v1"]');
   await p.waitForURL(base+'pilot.html');
   const kinds=new Set();
-  for(const [name,theme] of [['pilot','light'],['devices','autumn'],['other','dark'],['unsupported','light'],['combined','graphite']]){
+  for(const [name,theme] of [['pilot','light'],['devices','autumn'],['other','dark'],['unsupported','light'],['combined','graphite'],['equipment','autumn'],['planner','light']]){
     const url=base+name+'.html?theme='+theme;
     // Одинаковый ответ сервера исключает смену минуты на часах между кадрами.
     const svg=await (await fetch(base+name+'.svg?nav=1&theme='+theme)).text();
@@ -50,6 +50,27 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
       assert.strictEqual(await p.evaluate(()=>CONTROLS.renderer),mode);
       const tiles=await p.locator('#host [data-art]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-art')));
       tiles.forEach(t=>kinds.add(t));
+      if(mode==='v2'){
+        const failures=await p.evaluate(()=>Array.from(document.querySelectorAll('#host [data-art]')).filter(tile=>{
+          const before=tile.cloneNode(true), copy=v2Create(tile);
+          const fresh=before.cloneNode(true);
+          fresh.setAttribute('opacity','0.75');
+          const line=document.createElementNS(SVG_NS,'text');
+          line.textContent='обновление';
+          fresh.appendChild(line);
+          const first=copy.firstChild;
+          if(!v2Update(copy,fresh) || !copy.isEqualNode(fresh) || first!==copy.firstChild) return true;
+          if(!v2Update(copy,before) || !copy.isEqualNode(before)) return true;
+          fresh.setAttribute('data-topic','changed');
+          return v2Update(copy,fresh);
+        }).map(tile=>tile.getAttribute('data-art')));
+        assert.deepStrictEqual(failures,[]);
+      }
+      // CSS и SMIL имеют разные часы. Фиксируем одну фазу вращения и пульсации.
+      await p.locator('#host > svg').first().evaluate(svg=>{
+        svg.pauseAnimations();
+        svg.setCurrentTime(0.35);
+      });
       const shot=await p.locator('#host').screenshot({animations:'disabled',style:'#cols{visibility:hidden!important}',path:'/tmp/'+name+'-'+mode+'.png'});
       if(mode==='v1') original=shot;
       else if (!original.equals(shot)) {
@@ -66,7 +87,7 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
     await p.unroute('**/'+name+'.svg*');
     console.log('Совпадают',name,theme);
   }
-  for(const type of ['switch','dimmer','light','curtain','roller','scene','scenes','thermostat','value']) assert(kinds.has(type),type);
+  for(const type of ['switch','dimmer','light','curtain','roller','scene','scenes','thermostat','value','clock','forecast','chart','header','camera','ac','fancoil','tv','list','today','agenda','link','leak','valve']) assert(kinds.has(type),type);
   assert.deepStrictEqual(await (await fetch(base+'_log')).json(),[]);
   await p.goto(base+'pilot.html?renderer=v2');
   await p.waitForSelector('#host [data-art="switch"]');
@@ -83,6 +104,17 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   await p.locator('#host [data-art="dimmer"]').hover();
   await p.mouse.down();await p.waitForTimeout(780);await p.mouse.up();
   await p.waitForFunction(()=>getComputedStyle(document.getElementById('ov')).display!=='none');
+  await p.goto(base+'equipment.html?renderer=v2');
+  await p.waitForSelector('#host [data-art="fancoil"]');
+  await p.evaluate(()=>expand(document.querySelector('#host [data-art="fancoil"]')));
+  const keys=p.locator('#ov [data-z="key"]');
+  await keys.first().waitFor();
+  await p.waitForTimeout(700);
+  await keys.nth((await keys.count())-2).click();
+  await p.waitForTimeout(800);
+  const sent=await (await fetch(base+'_log')).json();
+  assert.strictEqual(sent.length,2);
+  assert.strictEqual(sent[1][0],'/devices/fc/controls/fan/on');
   assert.deepStrictEqual(errors,[]);
   console.log('OK V2');
  } finally {child.kill();if(browser)await browser.close();}

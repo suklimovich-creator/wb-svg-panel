@@ -1,9 +1,9 @@
 /* V2. Общий шаблон SVG задаёт геометрию, градиенты и шрифты. На клиенте
    сцена сохраняется между кадрами, включая привязки жестов и пультов.
-   Остальные типы проходят через обычную замену целой группы. */
-var V2_TYPES = ['switch','value','dimmer','light','thermostat','scene','scenes','curtain','roller'];
+   Тип задаёт реестр сервера через data-art. Вложенные кнопки и зоны
+   не являются самостоятельными плитками. */
 function v2Kind(el){
-  return el && el.nodeType === 1 && V2_TYPES.indexOf(el.getAttribute('data-art')) >= 0;
+  return !!(el && el.nodeType === 1 && el.localName === 'g' && el.getAttribute('data-art'));
 }
 function v2Attrs(dst, src){
   var i, a;
@@ -38,14 +38,20 @@ function v2Panel(root){
 }
 /* При смене топика или типа зоны нужна новая привязка. Не переносим
    обработчики со старого устройства на новое. */
+var V2_ZONES = ['data-kind','data-topic','data-pad','data-expand','data-zone','data-href','data-chart'];
+var V2_BINDINGS = V2_ZONES.concat(['data-art','data-i','data-list','data-tv-base','data-reset',
+  'data-ac-target','data-ac-mode','data-ac-fan','data-bright','data-temp','data-stop','data-mode-topic']);
 function v2SameControl(a,b){
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || a.namespaceURI !== b.namespaceURI) return false;
   if (a.nodeType !== 1) return true;
-  var keys=['data-art','data-kind','data-i','data-topic','data-pad','data-expand','data-zone','data-href','data-chart'];
+  var keys = a.hasAttribute('data-art') ? V2_BINDINGS : V2_ZONES;
+  if (a.hasAttribute('data-art') !== b.hasAttribute('data-art')) return false;
   for (var i=0;i<keys.length;i++) if (a.getAttribute(keys[i]) !== b.getAttribute(keys[i])) return false;
   return true;
 }
 function v2Paint(dst,src){
+  // У графиков и прогноза большие группы линий, у часов меняется лишь текст.
+  if (dst.isEqualNode && dst.isEqualNode(src)) return;
   if (src.nodeType !== 1) {
     if (dst.nodeValue !== src.nodeValue) dst.nodeValue=src.nodeValue;
     return;

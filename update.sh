@@ -46,7 +46,13 @@ fi
 NOW=$(git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD)
 
 echo "==> смотрю, что опубликовано"
-git fetch --tags --prune --quiet
+# Ограничиваем только получение данных, до переключения рабочей копии.
+if ! GIT_TERMINAL_PROMPT=0 timeout -k 5s 90s git -c http.lowSpeedLimit=128 \
+        -c http.lowSpeedTime=30 fetch --tags --prune --progress; then
+    echo "Не удалось получить версии за отведённое время или Git вернул ошибку."
+    echo "Проверьте доступ к репозиторию и повторите обновление. Установлена $NOW."
+    exit 1
+fi
 
 # Сортировка по версии, а не по алфавиту: иначе v0.10.0 окажется старше v0.9.0
 LATEST=$(git tag -l 'v*' --sort=-v:refname | head -1)

@@ -121,7 +121,13 @@ class Catalog:
                 title = field(doc, ("panels", name, "sections", i, "title"), sec.get("title"))
                 if title:
                     titles[title] = title
+        # /tile использует плоский порядок до раскладки, включая auto_header.
+        offset = 0
         for heading, tiles, _, _ in resolve_sections(panel, self.cfg.panels):
+            indices = {}
+            for i, tile in enumerate(tiles):
+                indices.setdefault(id(tile), []).append(offset + i)
+            offset += len(tiles)
             blocks = [[]]
             for conf in tiles:
                 if conf.get("auto_header"):
@@ -137,7 +143,7 @@ class Catalog:
                     cap = self.capability(conf, panel)
                     entry = self.items.get(uid, {})
                     kind = resolve_type(conf, self.state)
-                    items.append(dict(id=uid, unit=unit if unit and len(unit) <= 12 else None, type=kind if kind in REGISTRY else "unknown",
+                    items.append(dict(index=indices[id(conf)].pop(0), id=uid, unit=unit if unit and len(unit) <= 12 else None, type=kind if kind in REGISTRY else "unknown",
                         title=title, room=room, x=x, y=y, w=w, h=h,
                         supported=bool(cap), state=cap.read() if cap else {},
                         actions=entry.get("actions", {}) if interactive else {}))

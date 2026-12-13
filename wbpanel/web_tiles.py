@@ -74,10 +74,12 @@ def render_tile(panel_conf, conf, index, st, hist, *, candidate=None):
     # Пояснение к зонам графика на весь экран - по кнопке «i» (с 1.35).
     if request.args.get("info") == "1":
         conf = dict(conf, info=True)
-    edge = 0 if pad else PAD
+    # Встроенный SVG для V2 показывает плитку, без пульта и команд.
+    embedded = request.args.get("view") == "v2"
+    edge = 0 if pad or embedded else PAD
     tile = build_tile(conf, 0, edge, edge, width, height,
                       panel_conf, st, hist, interactive,
-                      cfg=(cfg if preview else None), preview=preview)
+                      cfg=(cfg if preview else None), preview=preview or embedded)
     scale = font_scale(height)
     svg = _template(panel_conf.get("template", "panel.svg.j2")).render(
         uid="t%d-" % index,

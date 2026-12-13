@@ -31,5 +31,13 @@ panels:
   unsupported:
     title: Проверка возврата
     tiles:
-      - {id: time, type: clock}
+      - {id: lamp2, type: switch, channel: sw/K2}
+      - {id: time, type: clock, view: clock}
       - {id: weather, type: forecast}
+      - {id: graph, type: chart, series: [{channel: msw/Temperature, unit: °C}], title: График, w: 2}
+      - {id: heading, type: header, title: Коридор, w: 2}
+      - {id: entrance, type: camera, title: Вход}
+  combined:
+    sections:
+      - title: Вместе
+        from: [pilot, unsupported]

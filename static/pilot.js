@@ -99,21 +99,59 @@
       if (level !== null) node(g,'rect',{x:pad,y:h-16,width:(w-2*pad)*level/100,height:6,rx:3,fill:accent});
     }
   }
+  // Для остальных типов берём обычную плитку как изолированное изображение.
+  // Не вставляем полученную разметку и обработчики в DOM панели.
+  var pending = [], active = 0, cycle = 0;
+  function pump(){
+    while (active < 3 && pending.length) pending.shift()();
+  }
+  function preview(svg,t){
+    var w = t.w*94-10, h = t.h*94-10;
+    var g = node(svg,'g',{'data-kind':t.type,'data-preview':t.index,
+      transform:'translate('+(t.x*94+5)+' '+(t.y*94+5)+')'});
+    var label = t.title || t.type;
+    node(g,'title',{},label);
+    node(g,'rect',{width:w,height:h,rx:14,fill:dark?'#242e3e':'#ffffff'});
+    var msg = node(g,'text',{x:w/2,y:h/2,'text-anchor':'middle',fill:muted,'font-size':14},'…');
+    var scale = Math.max(2,240/w,200/h);
+    var url = 'tile/'+encodeURIComponent(name)+'/'+t.index+'.svg?view=v2&w='+Math.round(w*scale)+
+      '&h='+Math.round(h*scale)+'&theme='+encodeURIComponent(theme || '');
+    var old = document.querySelector('#grid [data-preview="'+t.index+'"] image[data-ready]');
+    if (old && old.getAttribute('data-src') === url && old.parentNode.getAttribute('data-kind') === t.type) {
+      g.appendChild(old);
+    }
+    pending.push(function(){
+      active++;
+      var image = node(g,'image',{width:w,height:h,'data-src':url});
+      var timer = setTimeout(function(){finish(false);},10000);
+      function finish(ok){
+        if (!timer) return;
+        clearTimeout(timer);
+        timer = null;
+        image.onload = image.onerror = null;
+        if (ok) {
+          image.setAttribute('data-ready','1');
+          if (old && old.parentNode === g) g.removeChild(old);
+        } else {
+          g.removeChild(image);
+          if (old && old.parentNode === g) g.removeChild(old);
+          msg.textContent = label.slice(0,Math.max(1,Math.floor(w/10)));
+          node(g,'text',{x:w/2,y:h/2+15,'text-anchor':'middle',fill:muted,'font-size':11},'Нет данных');
+          g.setAttribute('data-error','1');
+        }
+        active--;
+        pump();
+      }
+      image.onload = function(){finish(true);};
+      image.onerror = function(){finish(false);};
+      image.setAttributeNS('http://www.w3.org/1999/xlink','href',url+'&t='+cycle);
+    });
+  }
   function draw(data){
     if (data.version !== 2 || data.panel !== name || !data.columns) throw Error('version');
     var fragment = document.createDocumentFragment(), count = 0;
-    var unsupported = [];
-    data.sections.forEach(function(s){
-      s.blocks.forEach(function(b){
-        b.tiles.forEach(function(t){
-          if ((!t.supported || kinds.indexOf(t.type)<0) && unsupported.indexOf(t.type)<0) unsupported.push(t.type);
-        });
-      });
-    });
-    if (unsupported.length) {
-      back.searchParams.set('kinds',unsupported.join(','));
-      throw Error('type');
-    }
+    var previews = 0;
+    cycle = Date.now();
     document.querySelector('h1').textContent = data.title || name;
     data.sections.forEach(function(s,index){
       if (s.title || data.sections.length > 1) {
@@ -124,16 +162,26 @@
       s.blocks.forEach(function(b){
         if (!b.tiles.length) return;
         var svg = node(fragment,'svg',{viewBox:'0 0 '+(data.columns*94)+' '+(b.rows*94)});
-        b.tiles.forEach(function(t){ tile(svg,t); count++; });
+        b.tiles.forEach(function(t){
+          if (t.supported && kinds.indexOf(t.type)>=0) tile(svg,t);
+          else {
+            if (typeof t.index !== 'number') throw Error('version');
+            preview(svg,t);
+            previews++;
+          }
+          count++;
+        });
       });
     });
     if (!count) throw Error('empty');
     var grid = document.getElementById('grid');
     grid.textContent = '';
     grid.appendChild(fragment);
-    document.getElementById('status').textContent = 'Обновлено в '+new Date().toLocaleTimeString('ru-RU');
+    pump();
+    document.getElementById('status').textContent = (previews ? 'Плиток SVG · '+previews+' · ' : '')+'Обновлено в '+new Date().toLocaleTimeString('ru-RU');
   }
   function refresh(){
+    if (active || pending.length) { setTimeout(refresh,500); return; }
     var req = new XMLHttpRequest();
     req.open('GET','api/v2/panels/'+encodeURIComponent(name)+(/^[2-9]$/.test(cols)?'?cols='+cols:''));
     req.timeout = 8000;

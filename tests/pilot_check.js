@@ -19,7 +19,7 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await p.goto(base+'pilot.html');
   await p.click('[data-nav="menu"]');
-  await p.waitForSelector('[data-renderer="v2"]');
+  await p.waitForSelector('#navmenu [data-renderer="v2"]');
   for (const [width,height] of [[390,844],[844,390],[320,520],[390,844]]){
     await p.setViewportSize({width,height});
     await p.waitForFunction(()=>{
@@ -29,54 +29,60 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
         m.querySelector('.mlink').getBoundingClientRect().bottom<=r.bottom;
     });
   }
-  await p.evaluate(()=>closeMenu());
-  const v1=await p.locator('#host').innerText();
-  await p.screenshot({path:'/tmp/pilot-v1.png'});
+  await p.click('#navmenu [data-renderer="v2"]');
+  await p.waitForURL(/renderer=v2/);
+  await p.waitForSelector('#host [data-art="switch"]');
+  assert(await p.evaluate(()=>CONTROLS.renderer==='v2'));
   await p.click('[data-nav="menu"]');
-  await p.click('[data-renderer="v2"]');
-  await p.waitForSelector('[data-kind="dimmer"]');
-  await p.screenshot({path:'/tmp/pilot-v2.png'});
-  const values=await p.locator('[data-reading]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-reading')));
-  assert(v1.includes('22.4 °C') && v1.includes('Лента') && v1.includes('Свет'));
-  await p.waitForTimeout(2200);
-  assert.strictEqual(await p.locator('[data-reading]').count(),3);
-  assert.deepStrictEqual(values,['Вкл','22,4 °C','70 %']);
-  await p.click('[data-kind="switch"]');
+  await p.click('#navmenu [data-renderer="v1"]');
+  await p.waitForURL(base+'pilot.html');
+  const kinds=new Set();
+  for(const [name,theme] of [['pilot','light'],['devices','autumn'],['other','dark'],['unsupported','light'],['combined','graphite']]){
+    const url=base+name+'.html?theme='+theme;
+    // Одинаковый ответ сервера исключает смену минуты на часах между кадрами.
+    const svg=await (await fetch(base+name+'.svg?nav=1&theme='+theme)).text();
+    await p.route('**/'+name+'.svg*',r=>r.fulfill({contentType:'image/svg+xml',body:svg}));
+    let original;
+    for(const mode of ['v1','v2']){
+      await p.goto(url+(mode==='v2'?'&renderer=v2':''));
+      await p.waitForSelector('#host [data-art]');
+      await p.evaluate(()=>document.fonts.ready);
+      assert.strictEqual(await p.evaluate(()=>CONTROLS.renderer),mode);
+      const tiles=await p.locator('#host [data-art]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-art')));
+      tiles.forEach(t=>kinds.add(t));
+      const shot=await p.locator('#host').screenshot({animations:'disabled',style:'#cols{visibility:hidden!important}',path:'/tmp/'+name+'-'+mode+'.png'});
+      if(mode==='v1') original=shot;
+      else if (!original.equals(shot)) {
+        // Chromium иногда округляет канал цвета сглаженного текста на единицу.
+        require('child_process').execFileSync('python3',['-c',[
+          'from PIL import Image,ImageChops',
+          'import sys',
+          'a,b=[Image.open("/tmp/"+sys.argv[1]+"-"+v+".png").convert("RGB") for v in ("v1","v2")]',
+          'assert a.size == b.size',
+          'assert max(hi for lo,hi in ImageChops.difference(a,b).getextrema()) <= 1'
+        ].join('\n'),name]);
+      }
+    }
+    await p.unroute('**/'+name+'.svg*');
+    console.log('Совпадают',name,theme);
+  }
+  for(const type of ['switch','dimmer','light','curtain','roller','scene','scenes','thermostat','value']) assert(kinds.has(type),type);
   assert.deepStrictEqual(await (await fetch(base+'_log')).json(),[]);
-  await p.click('#return');
-  await p.waitForSelector('#host [data-nav="menu"]');
-  await p.goto(base+'other.html?renderer=v2');
-  await p.waitForSelector('[data-kind="thermostat"]');
-  await p.goto(base+'devices.html?renderer=v2&theme=light&cols=3');
-  await p.waitForSelector('[data-kind="scenes"]');
-  assert.deepStrictEqual(await p.locator('h2').allTextContents(),['Окна','Свет']);
-  assert.strictEqual(await p.locator('h1').innerText(),'Устройства');
-  assert.strictEqual(await p.locator('[data-kind]').count(),5);
-  assert.strictEqual(await p.locator('[data-kind="roller"]').getAttribute('data-reading'),'60 %');
-  assert.strictEqual(await p.locator('[data-kind="curtain"]').getAttribute('data-reading'),'40 %');
-  assert((await p.locator('svg').first().getAttribute('viewBox')).startsWith('0 0 564 '));
-  await p.screenshot({path:'/tmp/dev104.png'});
-  await p.goto(base+'unsupported.html?renderer=v2');
-  await p.waitForSelector('[data-kind="clock"] image[data-ready]');
-  await p.waitForSelector('[data-kind="forecast"] image[data-ready]');
-  for (const kind of ["chart","header","camera"]) await p.waitForSelector('[data-kind="'+kind+'"] image[data-ready]');
-  assert.strictEqual(await p.locator('[data-kind="switch"]').count(),1);
-  assert.strictEqual(await p.locator('[data-kind="clock"]').getAttribute('data-preview'),'1');
-  assert(p.url().includes('renderer=v2'));
-  await p.goto(base+"combined.html?renderer=v2");
-  await p.waitForSelector('[data-kind="clock"][data-preview="5"] image[data-ready]');
-  await p.goto(base+"unsupported.html?renderer=v2");
-  await p.waitForSelector('[data-kind="forecast"] image[data-ready]');
-  await p.route('**/tile/unsupported/2.svg*',r=>r.fulfill({status:503,body:'offline'}));
-  await p.waitForSelector('[data-kind="forecast"][data-error]');
-  assert.strictEqual(await p.locator('[data-kind="clock"] image[data-ready]').count(),1);
-  assert(p.url().includes('renderer=v2'));
-  assert.deepStrictEqual(await (await fetch(base+'_log')).json(),[]);
-  await p.route('**/api/v2/panels/pilot*',r=>r.fulfill({status:503,body:'offline'}));
   await p.goto(base+'pilot.html?renderer=v2');
-  await p.waitForSelector('#host [data-nav="menu"]');
-  assert(!p.url().includes('renderer=v2'));
-  await p.waitForSelector('[role=status]:has-text("получить данные V2")');
+  await p.waitForSelector('#host [data-art="switch"]');
+  await p.waitForTimeout(650);
+  await p.evaluate(()=>{
+    window.beforeSwitch=document.querySelector('[data-art="switch"]');
+    window.beforeSensor=document.querySelector('[data-art="value"]');
+  });
+  await p.click('#host [data-art="switch"]');
+  await p.waitForFunction(()=>document.querySelector('[data-art="switch"]').getAttribute('data-state')==='0');
+  await p.waitForTimeout(1300);
+  assert.deepStrictEqual(await (await fetch(base+'_log')).json(),[['/devices/sw/controls/K1/on','0']]);
+  assert(await p.evaluate(()=>beforeSwitch.isConnected && beforeSensor.isConnected));
+  await p.locator('#host [data-art="dimmer"]').hover();
+  await p.mouse.down();await p.waitForTimeout(780);await p.mouse.up();
+  await p.waitForFunction(()=>getComputedStyle(document.getElementById('ov')).display!=='none');
   assert.deepStrictEqual(errors,[]);
   console.log('OK V2');
  } finally {child.kill();if(browser)await browser.close();}

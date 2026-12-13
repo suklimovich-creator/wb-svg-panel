@@ -344,6 +344,13 @@ function modeName(v){
   for (var i = 0; i < MODES.length; i++) if (MODES[i][0] === v) return MODES[i][1];
   return v;
 }
+function changeRenderer(mode){
+  if (mode === CONTROLS.renderer) { closeMenu(); return; }
+  var url = new URL(location.href);
+  ['fallback','kinds','v2theme','v2cols','renderer'].forEach(function(k){url.searchParams.delete(k);});
+  if (mode === 'v2') url.searchParams.set('renderer','v2');
+  location.assign(url.href);
+}
 function drawCols(){
   fixBack();
   var box = document.getElementById('cols'), html = '';
@@ -354,6 +361,8 @@ function drawCols(){
     // Вид разделов - только у панели с разделами.
     if (HAS_SECTIONS)
       html += '<b class="cur" data-open="mode">' + (MODE ? modeName(MODE) : 'вид') + ' ▾</b>';
+    if (CONTROLS.v2) html += '<b data-renderer="'+(CONTROLS.renderer==='v2'?'v1':'v2')+'">'+
+      (CONTROLS.renderer==='v2'?'В V1':'В V2')+'</b>';
   } else if (colsOpen === 'mode') {
     for (var m = 0; m < MODES.length; m++) {
       html += '<b data-m="' + MODES[m][0] + '"' + (MODES[m][0] === MODE ? ' class="on"' : '')
@@ -386,18 +395,8 @@ function drawCols(){
         return;
       }
       colsOpen = '';
-      if (this.hasAttribute('data-renderer')) {
-      if (this.getAttribute('data-renderer') === 'v2') {
-        var url = new URL(location.href);
-        url.searchParams.delete('fallback');
-        url.searchParams.set('renderer', 'v2');
-        url.searchParams.set('v2theme', rootTheme());
-        if (COLS) url.searchParams.set('v2cols', COLS);
-        location.assign(url.href);
-      } else closeMenu();
-      return;
-    }
-    if (this.hasAttribute('data-go')) {
+      if (this.hasAttribute('data-renderer')) return changeRenderer(this.getAttribute('data-renderer'));
+      if (this.hasAttribute('data-go')) {
         location.href = 'themes' + (THEME ? '?theme=' + THEME : ''); return;
       }
       if (this.hasAttribute('data-t')) saveTheme(this.getAttribute('data-t'));
@@ -565,7 +564,7 @@ function drawMenu(){
   var html = '<div class="mh">Плиток в ряд</div>' + row('num', cols, COLS, 'data-v')
            + '<div class="mh">Тема</div>' + row('', THEMES, THEME, 'data-t');
   if (CONTROLS.v2) html += '<div class="mh">Отображение панели</div>' +
-    row('', [['v1','V1'],['v2','V2 · просмотр']], 'v1', 'data-renderer');
+    row('', [['v1','V1'],['v2',INTERACTIVE ? 'V2 · управление' : 'V2 · просмотр']], CONTROLS.renderer, 'data-renderer');
   if (HAS_SECTIONS) html += '<div class="mh">Разделы</div>' + row('', MODES, MODE, 'data-m');
   html += '<div class="mh">Это устройство</div>'
         + row('', [['auto', 'авто' + (weakDevice() ? ' (облегчённо)' : '')],
@@ -592,17 +591,7 @@ function drawMenu(){
   var btns = m.querySelectorAll('[data-renderer],[data-v],[data-t],[data-m],[data-go],[data-lite],[data-live],[data-drag],[data-padclose],[data-saver]');
   for (var i = 0; i < btns.length; i++) btns[i].onclick = function(e){
     e.stopPropagation();
-    if (this.hasAttribute('data-renderer')) {
-      if (this.getAttribute('data-renderer') === 'v2') {
-        var url = new URL(location.href);
-        url.searchParams.delete('fallback');
-        url.searchParams.set('renderer', 'v2');
-        url.searchParams.set('v2theme', rootTheme());
-        if (COLS) url.searchParams.set('v2cols', COLS);
-        location.assign(url.href);
-      } else closeMenu();
-      return;
-    }
+    if (this.hasAttribute('data-renderer')) return changeRenderer(this.getAttribute('data-renderer'));
     if (this.hasAttribute('data-go')) { location.href = 'themes' + (THEME ? '?theme=' + THEME : ''); return; }
     if (this.hasAttribute('data-t')) saveTheme(this.getAttribute('data-t'));
     else if (this.hasAttribute('data-m')) { MODE = this.getAttribute('data-m'); saveFold(); }

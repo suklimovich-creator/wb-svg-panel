@@ -209,6 +209,18 @@ function sync(strs, nodesFor, cg){
   if (!need.length && same) { shownParts = strs; return true; }
   var fresh = nodesFor(need);
   if (!fresh) return false;
+  if (CONTROLS.renderer === 'v2' && same) {
+    var replacements = [];
+    replacements.local = fresh.local;
+    for (var v = 0; v < need.length; v++) {
+      var index = need[v];
+      if (v2Update(ck[index], fresh[v])) {
+        plan[index] = index;
+        delete holds[index];
+      } else replacements.push(fresh[v]);
+    }
+    fresh = replacements;
+  }
   var kept = {}, newHolds = {}, f = 0, added = [];
   for (var p = 0; p < plan.length; p++) if (plan[p] >= 0) kept[plan[p]] = true;
   for (var r = 0; r < ck.length; r++) if (!kept[r]) cg.removeChild(ck[r]);
@@ -218,7 +230,9 @@ function sync(strs, nodesFor, cg){
       if (holds[plan[q]]) newHolds[q] = holds[plan[q]];
       cursor = nextEl(ck[plan[q]]);
     } else {
-      var node = fresh.local ? fresh[f++] : document.importNode(fresh[f++], true);
+      var next = fresh[f++];
+      var node = CONTROLS.renderer === 'v2' && v2Kind(next) ? v2Create(next) :
+        (fresh.local ? next : document.importNode(next, true));
       cg.insertBefore(node, cursor);
       added.push(node);
     }
@@ -286,7 +300,7 @@ function full(svg, root, headRaw, at){
     if (!strs) TEXT_PARTS = false;
     shownParts = strs || partsOf(g);
     holds = {};
-    var node = document.importNode(root, true);
+    var node = CONTROLS.renderer === 'v2' ? v2Panel(root) : document.importNode(root, true);
     while (host.firstChild) host.removeChild(host.firstChild);
     host.appendChild(node);
   } else {
@@ -304,6 +318,17 @@ var SCROLL_QUIET = 400;
 function scrolling(){ return Date.now() - lastScroll < SCROLL_QUIET; }
 
 function applySvg(svg, seq, fresh){
+  if (CONTROLS.renderer !== 'v2') return paintPanel(svg,seq,fresh);
+  try { return paintPanel(svg,seq,fresh); }
+  catch (error) {
+    // Только повторный показ. Не повторяем запросы управления.
+    var back = new URL(location.href);
+    back.searchParams.delete('renderer');
+    back.searchParams.set('fallback','render');
+    location.replace(back.href);
+  }
+}
+function paintPanel(svg, seq, fresh){
   if (panelIncompatible || seq < shownSeq || seq < connectionSeq) return;
   if (fingerHeld() || scrolling()) {
     if (!pendingSvg || seq > pendingSvg.seq) pendingSvg = {svg: svg, seq: seq, fresh: fresh};

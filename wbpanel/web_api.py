@@ -258,6 +258,7 @@ def perform_action(uid, name, args):
 def panel_v2(name):
     web.config.reload()
     with web.config._lock:
-        if web.config.get("v2_enabled") is not True or name not in web.config.panels:
+        if web.config.get("v2_enabled", True) is not True or name not in web.config.panels:
             abort(404)
-        return _json(_catalog().panel(name))
+        cols = request.args.get("cols", type=int)
+        return _json(_catalog().panel(name, cols if cols and 2 <= cols <= 9 else None))

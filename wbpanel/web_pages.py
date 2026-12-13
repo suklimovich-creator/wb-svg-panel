@@ -307,10 +307,12 @@ def panel_html(name):
     interactive = bool(panel_conf.get("interactive",
                        web.config.get("interactive", False))) or showcase.is_demo(name)
 
-    preview = web.config.get("v2_enabled") is True and name in web.config.panels
+    preview = web.config.get("v2_enabled", True) is True and name in web.config.panels
     if preview and request.args.get("renderer") == "v2":
         return Response(web._template("pilot.html").render(
-            name=name, version=__version__, interval=max(2, every) * 1000),
+            name=name, version=__version__, themes=_page_themes(),
+            default_theme=web.panel_theme(panel_conf),
+            interval=max(2, every) * 1000),
             mimetype="text/html", headers={"Cache-Control": "no-store"})
 
     html_page = wrapper_html()

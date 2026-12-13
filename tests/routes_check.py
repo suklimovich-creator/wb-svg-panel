@@ -89,7 +89,7 @@ CASES = [
     ("POST", "/api/timer", {"name": "Чай", "duration": 60}, (200,), "Чай"),
     ("POST", "/api/timer", {"duration": 0}, (400,), ""),
     ("POST", "/api/timer/nope", {"op": "stop"}, (404,), ""),
-    ("GET", "/api/v2/panels/gal", None, (404,), ""),
+    ("GET", "/api/v2/panels/gal", None, (200,), ""),
     ("POST", "/api/publish", {"topic": "/devices/sw/controls/K1/on", "value": "1"}, (200,), "ok"),
     ("POST", "/api/publish", {"topic": "/devices/evil/controls/x/on", "value": "1"}, (403,), ""),
     ("POST", "/api/publish", {}, (400,), ""),

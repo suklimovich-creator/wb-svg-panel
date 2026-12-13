@@ -1,5 +1,4 @@
 schema: 3
-v2_enabled: true
 mcp_enabled: true
 rooms: {hall: Холл}
 http: {refresh: 2}
@@ -16,3 +15,21 @@ panels:
     title: Другая
     tiles:
       - {id: heat, type: thermostat, channel_target: heat/target, step: 0.5}
+  devices:
+    title: Устройства
+    cols: 2
+    sections:
+      - title: Окна
+        tiles:
+          - {id: curtain, type: curtain, channel: cu/pos, title: Шторы}
+          - {id: roman, type: roller, channel: ro/pos, title: Римская}
+      - title: Свет
+        tiles:
+          - {id: led, type: light, title: Лампа, channel_switch: led/CCT1, channel_brightness: led/CCT1 Brightness}
+          - {id: movie, type: scene, title: Кино, channel: scenes/movie}
+          - {id: group, type: scenes, title: Сценарии, items: [{title: Вечер, channel: scenes/evening}]}
+  unsupported:
+    title: Проверка возврата
+    tiles:
+      - {id: time, type: clock}
+      - {id: weather, type: forecast}

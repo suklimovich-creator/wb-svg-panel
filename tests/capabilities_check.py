@@ -47,7 +47,10 @@ panels:
     path.write_text(data)
     cfg = web.config = Config(str(path))
     url = "/api/v2/panels/"
+    assert client.get(url+"home").status_code == 200
+    path.write_text(data + "v2_enabled: false\n")
     assert client.get(url+"home").status_code == 404
+    assert b"pilot.js" not in client.get("/home.html?renderer=v2").data
     rejects(PermissionError, web_api.mcp_catalog)
     path.write_text(data + "mcp_enabled: true\nv2_enabled: true\n")
     state.on_message("/devices/sw/controls/K1", "offline")

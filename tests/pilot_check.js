@@ -20,6 +20,15 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   await p.goto(base+'pilot.html');
   await p.click('[data-nav="menu"]');
   await p.waitForSelector('[data-renderer="v2"]');
+  for (const [width,height] of [[390,844],[844,390],[320,520],[390,844]]){
+    await p.setViewportSize({width,height});
+    await p.waitForFunction(()=>{
+      const m=document.querySelector('#navmenu'),r=m.getBoundingClientRect();
+      m.scrollTop=m.scrollHeight;
+      return r.height>0 && r.bottom<=innerHeight && r.right<=innerWidth &&
+        m.querySelector('.mlink').getBoundingClientRect().bottom<=r.bottom;
+    });
+  }
   await p.evaluate(()=>closeMenu());
   const v1=await p.locator('#host').innerText();
   await p.screenshot({path:'/tmp/pilot-v1.png'});
@@ -37,12 +46,25 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   await p.click('#return');
   await p.waitForSelector('#host [data-nav="menu"]');
   await p.goto(base+'other.html?renderer=v2');
+  await p.waitForSelector('[data-kind="thermostat"]');
+  await p.goto(base+'devices.html?renderer=v2&theme=light&cols=3');
+  await p.waitForSelector('[data-kind="scenes"]');
+  assert.deepStrictEqual(await p.locator('h2').allTextContents(),['Окна','Свет']);
+  assert.strictEqual(await p.locator('h1').innerText(),'Устройства');
+  assert.strictEqual(await p.locator('[data-kind]').count(),5);
+  assert.strictEqual(await p.locator('[data-kind="roller"]').getAttribute('data-reading'),'60 %');
+  assert.strictEqual(await p.locator('[data-kind="curtain"]').getAttribute('data-reading'),'40 %');
+  assert((await p.locator('svg').first().getAttribute('viewBox')).startsWith('0 0 564 '));
+  await p.screenshot({path:'/tmp/dev104.png'});
+  await p.goto(base+'unsupported.html?renderer=v2');
+  await p.waitForSelector('[role=status]:has-text("clock, forecast")');
   await p.waitForSelector('#host [data-nav="menu"]');
   assert(!p.url().includes('renderer=v2'));
-  await p.route('**/api/v2/panels/pilot',r=>r.fulfill({status:503,body:'offline'}));
+  await p.route('**/api/v2/panels/pilot*',r=>r.fulfill({status:503,body:'offline'}));
   await p.goto(base+'pilot.html?renderer=v2');
   await p.waitForSelector('#host [data-nav="menu"]');
   assert(!p.url().includes('renderer=v2'));
+  await p.waitForSelector('[role=status]:has-text("получить данные V2")');
   assert.deepStrictEqual(errors,[]);
   console.log('OK V2');
  } finally {child.kill();if(browser)await browser.close();}

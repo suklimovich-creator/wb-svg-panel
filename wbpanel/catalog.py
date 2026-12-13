@@ -109,12 +109,19 @@ class Catalog:
         return dict(version=1, rooms=rooms, elements=list(self.items.values()),
                     diagnostics=self.diagnostics)
 
-    def panel(self, name):
+    def panel(self, name, columns=None):
         panel = self.cfg.panels[name]
         interactive = panel.get("interactive", self.cfg.get("interactive", False)) is True
-        cols = int(panel.get("cols", 4)) * 2
+        cols = int(columns or panel.get("cols", 4)) * 2
         sections = []
-        for _, tiles, _, _ in resolve_sections(panel, self.cfg.panels):
+        doc = self.cfg.documents
+        titles = {}
+        for i, sec in enumerate(panel.get("sections") or []):
+            if isinstance(sec, dict):
+                title = field(doc, ("panels", name, "sections", i, "title"), sec.get("title"))
+                if title:
+                    titles[title] = title
+        for heading, tiles, _, _ in resolve_sections(panel, self.cfg.panels):
             blocks = [[]]
             for conf in tiles:
                 if conf.get("auto_header"):
@@ -135,5 +142,6 @@ class Catalog:
                         supported=bool(cap), state=cap.read() if cap else {},
                         actions=entry.get("actions", {}) if interactive else {}))
                 section.append(dict(rows=rows, tiles=items))
-            sections.append(dict(blocks=section))
-        return dict(version=2, panel=name, columns=cols, sections=sections)
+            sections.append(dict(title=titles.get(heading) if isinstance(heading, str) else None, blocks=section))
+        return dict(version=2, panel=name, columns=cols, sections=sections,
+                    title=field(doc, ("panels", name, "title"), panel.get("title")))

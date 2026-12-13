@@ -391,6 +391,8 @@ function drawCols(){
         var url = new URL(location.href);
         url.searchParams.delete('fallback');
         url.searchParams.set('renderer', 'v2');
+        url.searchParams.set('v2theme', rootTheme());
+        if (COLS) url.searchParams.set('v2cols', COLS);
         location.assign(url.href);
       } else closeMenu();
       return;
@@ -513,18 +515,34 @@ function navTap(e){
   if (what === 'menu') { menuOpen ? closeMenu() : openMenu(this); }
   if (e && e.stopPropagation) e.stopPropagation();
 }
+var menuAnchor;
+function fitMenu(){
+  if (!menuOpen) return;
+  var m = document.getElementById('navmenu'), v = window.visualViewport;
+  var height = v ? v.height : window.innerHeight, start = v ? v.offsetTop : 0;
+  var r = menuAnchor && menuAnchor.getBoundingClientRect();
+  var top = Math.max(start+8, Math.min(r && r.height ? r.bottom+8 : start+64, start+height-180));
+  m.style.top = Math.round(top)+'px';
+  m.style.maxHeight = Math.max(0, Math.floor(start+height-top-10))+'px';
+  m.style.right = Math.max(8, Math.min(window.innerWidth-(r && r.width ? r.right : window.innerWidth),
+    window.innerWidth-Math.min(320,window.innerWidth-24)-8))+'px';
+}
+window.addEventListener('resize', fitMenu);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', fitMenu);
+  window.visualViewport.addEventListener('scroll', fitMenu);
+}
 function openMenu(anchor){
   menuOpen = true;
+  menuAnchor = anchor;
   var m = document.getElementById('navmenu');
-  var r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
-  if (r) {
-    m.style.top = Math.max(8, Math.round(r.bottom + 8)) + 'px';
-    m.style.right = Math.max(8, Math.round(window.innerWidth - r.right)) + 'px';
-  }
+  fitMenu();
   drawMenu();
   m.classList.add('open');
+  m.scrollTop = 0;
 }
 function closeMenu(){
+  menuAnchor = null;
   menuOpen = false;
   document.getElementById('navmenu').classList.remove('open');
 }
@@ -579,6 +597,8 @@ function drawMenu(){
         var url = new URL(location.href);
         url.searchParams.delete('fallback');
         url.searchParams.set('renderer', 'v2');
+        url.searchParams.set('v2theme', rootTheme());
+        if (COLS) url.searchParams.set('v2cols', COLS);
         location.assign(url.href);
       } else closeMenu();
       return;
@@ -850,16 +870,21 @@ function brightnessRaw(node, fraction, maximum){
   return Math.round(minimum + fraction * (maximum - minimum));
 }
 
-if (CONTROLS.v2 && /[?&]fallback=(type|api)(&|$)/.test(location.search)) {
+if (CONTROLS.v2 && /[?&]fallback=(type|api|empty|version|timeout|render)(&|$)/.test(location.search)) {
   var noticeV2 = document.createElement('div');
   noticeV2.setAttribute('role','status');
   noticeV2.style.cssText = 'position:fixed;bottom:15px;left:5%;right:5%;z-index:200;background:#242e3e;color:white;padding:12px;border-radius:12px;text-align:center';
-  noticeV2.textContent = /[?&]fallback=type(&|$)/.test(location.search) ?
-    'Открыта V1. В этой панели есть плитки, которые V2 пока не поддерживает.' :
-    'Данные V2 недоступны. Открыта V1.';
+  var paramsV2 = new URL(location.href).searchParams;
+  var kindsV2 = (paramsV2.get('kinds') || '').split(',').filter(function(k){return /^[a-z0-9_]{1,32}$/.test(k);});
+  var reasonsV2 = {type:'V2 пока не поддерживает эти плитки — '+(kindsV2.slice(0,23).join(', ') || 'неизвестный тип'),
+    api:'Не удалось получить данные V2', empty:'В панели нет плиток', version:'Версия данных несовместима с V2',
+    timeout:'Сервер V2 не ответил за 8 секунд', render:'Не удалось отобразить данные V2'};
+  noticeV2.textContent = 'Открыта V1. '+reasonsV2[paramsV2.get('fallback')]+'.';
+  noticeV2.style.overflowWrap = 'anywhere';
   document.body.appendChild(noticeV2);
   setTimeout(function(){ noticeV2.remove(); }, 6500);
   var cleanV2 = new URL(location.href);
   cleanV2.searchParams.delete('fallback');
+  cleanV2.searchParams.delete('kinds');
   history.replaceState(history.state, '', cleanV2.href);
 }

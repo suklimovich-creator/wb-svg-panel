@@ -328,7 +328,7 @@ def build_tile(conf, index, x, y, pw, ph, panel_conf, state, history, interactiv
     tile["attrs"] = cmd_attrs(tile)
 
     known = [s for s in snaps if s["known"]]
-    tile["offline"] = reads and ((not known) or any(s["error"] for s in snaps))
+    tile["offline"] = reads and (bool(tile.get("unavailable")) or (not known) or any(s["error"] for s in snaps))
     # Через сколько молчания канал считается протухшим. Пять минут годятся
     # для Modbus, который опрашивается непрерывно, но не для Zigbee: датчик
     # на батарейке отчитывается раз в полчаса и был бы вечно серым. Задаётся

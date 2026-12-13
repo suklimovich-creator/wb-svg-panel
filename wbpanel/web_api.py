@@ -219,3 +219,45 @@ def cam_stream(name):
     return Response(body(), mimetype=ctype, direct_passthrough=True,
                     headers={"Cache-Control": "no-store",
                              "X-Accel-Buffering": "no"})
+
+
+def _catalog():
+    from .catalog import Catalog
+    return Catalog(web.config, state, allowed_topics())
+
+
+def mcp_catalog():
+    """Внутренний вызов. Сетевой транспорт подключается отдельно."""
+    web.config.reload()
+    with web.config._lock:
+        if web.config.get("mcp_enabled") is not True:
+            raise PermissionError("disabled")
+        return _catalog().export()
+
+
+def perform_action(uid, name, args):
+    """Перепроверяем разрешения по текущему конфигу перед отправкой."""
+    web.config.reload()
+    with web.config._lock:
+        if web.config.get("mcp_enabled") is not True:
+            raise PermissionError("disabled")
+        catalog = _catalog()
+        if uid not in catalog.targets:
+            raise PermissionError("element")
+        topic, payload = catalog.targets[uid].command(name, args, catalog.allowed)
+        if not web.mqtt_client or not state.connected:
+            raise ConnectionError("disconnected")
+        result = web.mqtt_client.publish(topic, payload)
+        if getattr(result, "rc", 0):
+            raise ConnectionError("publish")
+        stats.inc("publish")
+        return {"status": "sent", "confirmed": False}
+
+
+@app.route("/api/v2/panels/<name>", methods=["GET"])
+def panel_v2(name):
+    web.config.reload()
+    with web.config._lock:
+        if web.config.get("v2_enabled") is not True or name not in web.config.panels:
+            abort(404)
+        return _json(_catalog().panel(name))

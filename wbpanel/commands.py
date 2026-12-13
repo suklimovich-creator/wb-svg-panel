@@ -143,6 +143,7 @@ CMD_ATTRS = [
     ("i", "data-i"), ("topic", "data-topic"), ("on", "data-on"),
     ("off", "data-off"), ("state", "data-state"), ("expand", "data-expand"),
     ("pad", "data-pad"), ("bright", "data-bright"), ("bright_max", "data-bright-max"),
+    ("bright_min", "data-bright-min"),
     ("pos", "data-pos"), ("stop", "data-stop"), ("stop_value", "data-stop-value"),
     ("moving", "data-moving"), ("target", "data-target"), ("up", "data-up"),
     ("down", "data-down"), ("step", "data-step"), ("min", "data-min"),

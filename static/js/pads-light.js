@@ -309,7 +309,7 @@ function padSphere(node){
   var timer = null;
   function send(){
     var bmax = parseFloat(node.getAttribute('data-bright-max') || '100');
-    var jobs = [pub(node.getAttribute('data-bright'), Math.round(lvl * bmax))];
+    var jobs = [pub(node.getAttribute('data-bright'), brightnessRaw(node, lvl, bmax))];
     var tTopic = node.getAttribute('data-temp');
     if (tTopic){
       var unit = node.getAttribute('data-temp-unit');
@@ -423,7 +423,7 @@ function padXY(node){
   }
   function send(){
     var bmax = parseFloat(node.getAttribute('data-bright-max')||'100');
-    var bright = Math.round((1-y)*bmax);
+    var bright = brightnessRaw(node, (1-y), bmax);
     var jobs = [pub(node.getAttribute('data-bright'), bright)];
     var tTopic = node.getAttribute('data-temp');
     if(tTopic){

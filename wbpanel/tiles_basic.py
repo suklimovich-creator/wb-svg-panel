@@ -22,6 +22,7 @@ from elements import link as link_element
 from .geometry import _fmt
 from .registry import Tile, Zone, tile
 from .state import is_on
+from .semantics import unavailable
 from .skeuo import diode_box, switch_layout
 from .tiles import command_topic
 from .state import to_float
@@ -39,14 +40,15 @@ class Switch(Tile):
     roles = element.metadata.ROLES
 
     def prepare(self, ctx):
-        raw = (ctx.raw("value") or "").strip()
-        on = is_on(raw)
+        snap = ctx._snap("value")
+        reason = unavailable(snap)
+        on = False if reason else is_on(snap["raw"])
 
         # invert - для нормально замкнутых контактов: реле обесточено, а
         # нагрузка включена. Единица в канале означает «выключено».
         # Инвертируем только известное значение: нет данных - значит нет
         # данных, а не «включено».
-        if ctx.opt("invert") and raw != "":
+        if ctx.opt("invert") and not reason:
             on = not on
 
         # С 1.17 выключатель - клавиша с диодом-ночником (look: classic -
@@ -57,7 +59,8 @@ class Switch(Tile):
             key["led"] = diode_box(key["kx"], key["ky"], key["kw"], key["kh"], key["horiz"])
         return {
             "on": on,
-            "status": ctx.opt("on_text", "Вкл") if on else ctx.opt("off_text", "Выкл"),
+            "unavailable": reason,
+            "status": "—" if reason else (ctx.opt("on_text", "Вкл") if on else ctx.opt("off_text", "Выкл")),
             "icon": ctx.opt("icon", "toggle"),
             "short": ctx.opt("badge", ""),
             "key": key,

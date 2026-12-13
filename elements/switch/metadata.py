@@ -57,3 +57,6 @@ ESP = {
     # Необязательные поля: invert добавляется только при conf["invert"].
     "optional": ("invert",),
 }
+
+STATES = {"power": ("value", "power")}
+ACTIONS = {"set_power": ("value", "on", "boolean")}

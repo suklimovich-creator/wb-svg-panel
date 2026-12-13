@@ -824,3 +824,8 @@ function pub(topic, value){
     if(!r.ok) return r.json().then(function(j){ throw new Error(j.error||r.status); });
   });
 }
+
+function brightnessRaw(node, fraction, maximum){
+  var minimum = parseFloat(node.getAttribute('data-bright-min') || '0');
+  return Math.round(minimum + fraction * (maximum - minimum));
+}

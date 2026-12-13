@@ -1,10 +1,13 @@
 def esp_tile(kind, conf, bound, title, w, config):
     from wbpanel.web_screen import (_c, _light_pad, _limits, _t)
-    lo, hi = _limits(bound, "bright", 0, 100)
+    from wbpanel.semantics import brightness
+    lo, hi = brightness(conf, bound)
     out = {"type": "dimmer", "title": title, "w": w,
            "state": _t(bound, "switch"), "state_cmd": _c(bound, "switch"),
            "level": _t(bound, "bright"), "level_cmd": _c(bound, "bright"),
            "max": hi}
+    if lo:
+        out["min"] = lo
     if kind == "light":
         out["light"] = True
     if kind == "light" and _t(bound, "temp"):

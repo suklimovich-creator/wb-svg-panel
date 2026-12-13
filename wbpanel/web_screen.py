@@ -286,10 +286,13 @@ def _light_pad(conf, bound):
     level, level_cmd = _t(bound, "bright"), _c(bound, "bright")
     if not level or not level_cmd:
         return None
-    _lo, hi = _limits(bound, "bright", 0, 100)
+    from wbpanel.semantics import brightness
+    lo, hi = brightness(conf, bound)
     pad = {"kind": "light", "state": _t(bound, "switch"),
            "state_cmd": _c(bound, "switch"),
            "level": level, "level_cmd": level_cmd, "max": hi}
+    if lo:
+        pad["min"] = lo
     if _t(bound, "temp"):
         # Цвета - от кельвинов конфига, даже когда канал в процентах
         # (как в Light.prepare: cold - холодный край, k_max).

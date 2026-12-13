@@ -1,0 +1,129 @@
+"""Каталог из текущей конфигурации. Хранить между запросами нельзя."""
+from urllib.parse import quote
+
+from .assemble import resolve_sections
+from .capabilities import Capability
+from .const import STALE_AFTER
+from .editor_model import tile_lists
+from .geometry import layout
+from .registry import REGISTRY, resolve_type
+
+
+def public(value):
+    if not isinstance(value, str) or any(t in value for t in ("://", "${", "@", "/")):
+        return None
+    return value.strip() or None
+
+
+def field(doc, path, value):
+    # Скрываем также подстановки в заголовках, ссылках на библиотеку и ID.
+    for i in range(len(path) + 1):
+        node = doc.nodes.get(path[:i])
+        if node and (node.tag == "!secret" or
+                     isinstance(node.value, str) and "${" in node.value):
+            return None
+    return public(value)
+
+
+def sources(cfg):
+    doc = cfg.documents
+    for path, _, tiles in tile_lists(cfg.panels, legacy=True):
+        for i, conf in enumerate(tiles):
+            loc = path + (i,)
+            raw = doc.data_at(loc)
+            ref = field(doc, loc + ("element",), raw.get("element"))
+            stable = field(doc, loc + ("id",), raw.get("id"))
+            base = ("elements", ref) if ref else loc
+            uid = None
+            if ref:
+                uid = "library:" + ref
+            elif stable and "element" not in raw:
+                uid = "inline:%s:%s" % (quote(path[1], safe=""), quote(stable, safe=""))
+            original = doc.data_at(base)
+            room = field(doc, base + ("room",), original.get("room"))
+            aliases = original.get("aliases", [])
+            aliases = [field(doc, base + ("aliases", j), v)
+                       for j, v in enumerate(aliases)] if isinstance(aliases, list) else []
+            title = field(doc, base + ("title",), original.get("title"))
+            shown = field(doc, loc + ("title",), raw["title"]) if "title" in raw else title
+            yield id(conf), (uid, title, shown, room, list(filter(None, aliases)))
+
+
+class Catalog:
+    def __init__(self, cfg, state, allowed):
+        self.cfg, self.state, self.allowed = cfg, state, allowed
+        self.source = dict(sources(cfg))
+        self.items, self.targets, self.diagnostics = {}, {}, []
+        fingerprints = {}
+        for panel, definition in cfg.panels.items():
+            interactive = definition.get("interactive", cfg.get("interactive", False)) is True
+            for _, tiles, _, _ in resolve_sections(definition, cfg.panels):
+                for conf in tiles:
+                    if conf.get("auto_header"):
+                        continue
+                    uid, title, _, room, aliases = self.source[id(conf)]
+                    cap = self.capability(conf, definition)
+                    if not cap:
+                        continue
+                    if not uid:
+                        self.diagnostics.append({"panel": panel, "reason": "missing_id"})
+                        continue
+                    signature = (cap.meta.KIND, sorted((r, b.key, b.command) for r, b in cap.bound.items()),
+                                 {k: v for k, v in conf.items() if k not in ("title", "w", "h")})
+                    entry = self.items.setdefault(uid, dict(id=uid, type=cap.meta.KIND, title=title,
+                        aliases=aliases, room=room, panels=[], state=cap.read(), actions={}))
+                    if panel not in entry["panels"]:
+                        entry["panels"].append(panel)
+                    if fingerprints.setdefault(uid, signature) != signature:
+                        entry.update(conflict=True, actions={}, state={})
+                        self.targets.pop(uid, None)
+                    if interactive and not entry.get("conflict"):
+                        entry["actions"] = cap.actions(allowed)
+                        self.targets[uid] = cap
+
+    def capability(self, conf, panel):
+        cls = REGISTRY.get(resolve_type(conf, self.state))
+        if cls and hasattr(cls.element.metadata, "STATES"):
+            return Capability(conf, self.state, panel.get("stale_after",
+                              self.cfg.get("stale_after", STALE_AFTER)))
+
+    def export(self):
+        rooms = {}
+        for key, value in (self.cfg.get("rooms") or {}).items():
+            path = ("rooms", key)
+            if isinstance(value, dict):
+                path += ("title",)
+                value = value.get("title")
+            if public(key) and field(self.cfg.documents, path, value):
+                rooms[key] = value
+        return dict(version=1, rooms=rooms, elements=list(self.items.values()),
+                    diagnostics=self.diagnostics)
+
+    def panel(self, name):
+        panel = self.cfg.panels[name]
+        interactive = panel.get("interactive", self.cfg.get("interactive", False)) is True
+        cols = int(panel.get("cols", 4)) * 2
+        sections = []
+        for _, tiles, _, _ in resolve_sections(panel, self.cfg.panels):
+            blocks = [[]]
+            for conf in tiles:
+                if conf.get("auto_header"):
+                    blocks.append([])
+                else:
+                    blocks[-1].append(conf)
+            section = []
+            for block in blocks:
+                placed, rows = layout(block, cols)
+                items = []
+                for conf, y, x, w, h in placed:
+                    uid, _, title, room, _ = self.source[id(conf)]
+                    cap = self.capability(conf, panel)
+                    entry = self.items.get(uid, {})
+                    kind = resolve_type(conf, self.state)
+                    items.append(dict(id=uid, type=kind if kind in REGISTRY else "unknown",
+                        title=title, room=room, x=x, y=y, w=w, h=h,
+                        supported=bool(cap), state=cap.read() if cap else {},
+                        actions=entry.get("actions", {}) if interactive else {}))
+                section.append(dict(rows=rows, tiles=items))
+            sections.append(dict(blocks=section))
+        return dict(version=2, panel=name, columns=cols, sections=sections)

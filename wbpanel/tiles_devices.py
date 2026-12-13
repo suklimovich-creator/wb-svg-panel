@@ -22,23 +22,18 @@ from .geometry import _fmt, field_color, text_width
 from .registry import Tile, Zone, tile
 from .tiles import DIAL_START, DIAL_SWEEP, HEAT_MODE, HEAT_NOW, build_dial
 from .state import to_float
+from .semantics import brightness, number, pad_bounds
 from .skeuo import dimmer_layout, knob_dial, sphere_tile
 from .sky import drapes, roman, scene, weather_now
 from . import palette
 
 
-def _percent(ctx, role, default_max=100.0):
-    """
-    Величина в процентах от своего максимума.
-
-    Максимум канал сообщает сам: у диммера Wiren Board шкала 0..100, у
-    ленты бывает 0..255, и зашивать это в конфиг не нужно.
-    """
-    value = ctx.number(role)
+def _percent(ctx, role):
+    value = number(ctx._snap(role))
     if value is None:
         return None
-    top = to_float(ctx.meta(role, "max"), default_max) or default_max
-    return max(0.0, min(100.0, value / top * 100.0))
+    low, high = brightness(ctx.conf, ctx.bound)
+    return max(0.0, min(100.0, (value - low) / (high - low) * 100.0))
 
 
 @tile("light")
@@ -134,7 +129,7 @@ class Light(Tile):
                 Zone("temp", "pad", "temp")]
 
     def pad(self, ctx, data):
-        out = {"bright_max": str(to_float(ctx.meta("bright", "max"), 100.0) or 100.0)}
+        out = {**pad_bounds(ctx)}
         if ctx.opt("look") == "classic":
             out["look"] = "classic"
         else:
@@ -218,7 +213,7 @@ class Dimmer(Tile):
     def pad(self, ctx, data):
         # Уровень - и у выключенного (1.52): диммер помнит яркость, с ней и
         # включится; пульт и жест на плитке начинают с неё, а не с нуля.
-        out = {"bright_max": str(to_float(ctx.meta("bright", "max"), 100.0) or 100.0),
+        out = {**pad_bounds(ctx),
                "level": "%.3f" % (data.get("level") or 0.0)}
         if ctx.opt("look") == "classic":
             out["look"] = "classic"
@@ -429,9 +424,9 @@ class Thermostat(Tile):
         current = ctx.number("current")
         target = ctx.number("target")
 
-        working = ctx.number("state")
+        working = number(ctx._snap("state"))
         working = int(working) if working is not None else None
-        mode = ctx.number("mode")
+        mode = number(ctx._snap("mode"))
         mode = int(mode) if mode is not None else None
 
         if mode == 0:
@@ -489,7 +484,7 @@ class Thermostat(Tile):
             "deg_dx": round(deg_dx, 1),
             "deg_size": round(big * 0.60, 1),
             "on": working == 1,
-            "enabled": mode != 0,
+            "enabled": None if mode is None else mode != 0,
             "target": ("%s°" % target_num) if target is not None else "--",
             "current": ("%s°" % _fmt(current, 1)) if current is not None else "",
             "short": ("%s°" % _fmt(current, 1)) if current is not None else "",

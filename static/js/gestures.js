@@ -56,7 +56,7 @@ function tdModel(node){
             at: function(dx, dy){ this.v = tdClamp(l0 - dy / span, 0, 1); },
             send: function(){ var v = this.v;
               return tdPowerOn(node).then(function(){
-                return pub(node.getAttribute('data-bright'), Math.round(v * bmax)); }); }};
+                return pub(node.getAttribute('data-bright'), brightnessRaw(node, v, bmax)); }); }};
   }
   if (kind === 'light') {
     var lv0 = 1 - tdNum(node, 'data-dot-y', .5), x0 = tdNum(node, 'data-dot-x', .5);
@@ -73,7 +73,7 @@ function tdModel(node){
             send: function(){
               var v = this.v, x = this.x, xs = this.x0;
               return tdPowerOn(node).then(function(){
-                var jobs = [pub(node.getAttribute('data-bright'), Math.round(v * lmax))];
+                var jobs = [pub(node.getAttribute('data-bright'), brightnessRaw(node, v, lmax))];
                 if (tTopic && x !== xs) {
                   var unit = node.getAttribute('data-temp-unit'), tmax = tdNum(node, 'data-temp-max', 100);
                   var lo = tdNum(node, 'data-temp-lo', 2700), hi = tdNum(node, 'data-temp-hi', 6500);

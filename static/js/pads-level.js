@@ -64,7 +64,7 @@ function padLevel(node){
   function send(){
     var bmax = parseFloat(node.getAttribute('data-bright-max') || '100');
     return power.ensureOn()
-      .then(function(){ return pub(node.getAttribute('data-bright'), Math.round(lvl * bmax)); })
+      .then(function(){ return pub(node.getAttribute('data-bright'), brightnessRaw(node, lvl, bmax)); })
       .catch(function(e){ flash('Не удалось: ' + e.message); });
   }
   var srow = el('div', 'vals'), sMinus = hbtn('', '', null), sPlus = hbtn('', '', null), sNum = el('div');
@@ -113,7 +113,7 @@ function padLevelFlat(node){
   function send(){
     var bmax = parseFloat(node.getAttribute('data-bright-max')||'100');
     return power.ensureOn()
-      .then(function(){ return pub(node.getAttribute('data-bright'), Math.round(lvl*bmax)); })
+      .then(function(){ return pub(node.getAttribute('data-bright'), brightnessRaw(node, lvl, bmax)); })
       .catch(function(e){ flash('Не удалось: '+e.message); });
   }
 

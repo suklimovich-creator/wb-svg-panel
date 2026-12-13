@@ -10,3 +10,7 @@ EDITOR_PROPERTIES = {**SCALE, 'look': LOOK, 'target_min': ('Минимальна
                    'command_mode_off': ('Команда выключения режима', 'text')}
 SVG_TEMPLATE = "devices.tile_thermostat"
 ESP = {'type': 'info', 'skip_without_state': False}
+
+STATES = {"mode": ("mode", "number"), "current": ("current", "temperature"),
+          "target": ("target", "temperature"), "working": ("state", "number")}
+ACTIONS = {"set_target": ("target", "temperature", "temperature")}

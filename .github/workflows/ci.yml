@@ -86,6 +86,7 @@ jobs:
         run: |
           python tools/element_inventory.py --check-doc docs/ELEMENTS_INVENTORY.md
           python tests/element_contract_check.py
+          python tests/capabilities_check.py
 
       - name: Миграция и ревизии редактора плиток
         run: |

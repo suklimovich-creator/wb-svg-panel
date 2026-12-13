@@ -15,6 +15,11 @@
 from .roles import ROLES
 
 
+def denied(meta):
+    return (str(meta.get("readonly", "")).strip().lower() in ("true", "1")
+            or str(meta.get("write", "")).strip().lower() in ("false", "0"))
+
+
 class Bound(object):
     """
     Роль, привязанная к топику. Кроме адреса несёт то, что устройство
@@ -31,8 +36,9 @@ class Bound(object):
         # состояния, привод либо едет, либо нет, и об этом говорит другая
         # роль.
         self.key = key
-        self.command = command
         self.meta = meta or {}
+        # Отрицательное разрешение сильнее явного command_topic.
+        self.command = None if denied(self.meta) else command
         self.auto = auto            # разобрано автоматически, а не задано
 
     @property
@@ -65,7 +71,9 @@ class Bound(object):
                 return float(self.meta.get(key))
             except (TypeError, ValueError):
                 return None
-        return num("min") or num("minValue"), num("max") or num("maxValue")
+        lo, hi = num("min"), num("max")
+        return (lo if lo is not None else num("minValue"),
+                hi if hi is not None else num("maxValue"))
 
     def title(self, lang="ru"):
         t = self.meta.get("title")
@@ -257,4 +265,17 @@ def pick_source(conf):
 
 def bind(conf, roles, state, tile=None):
     """conf + роли -> {имя роли: Bound}"""
-    return pick_source(conf).resolve(conf, roles, state, tile)
+    bindings = pick_source(conf).resolve(conf, roles, state, tile)
+    # Явная команда также может адресовать другой канал WB или Sprut.
+    for b in bindings.values():
+        if not state or not b.command:
+            continue
+        target = str(b.command)
+        parts = target.split("/")
+        if len(parts) == 6 and parts[:2] == ["", "devices"] and parts[3] == "controls" and parts[5] == "on":
+            target = parts[2] + "/" + parts[4]
+        elif target.endswith("/set"):
+            target = target[:-4]
+        if denied(state.meta.get(target, {})) or denied(state.meta.get(b.command, {})):
+            b.command = None
+    return bindings

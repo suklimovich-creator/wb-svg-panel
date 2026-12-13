@@ -13,6 +13,11 @@
 
 import time
 
+from elements import light as light_element
+from elements import dimmer as dimmer_element
+from elements import curtain as curtain_element
+from elements import roller as roller_element
+from elements import thermostat as thermostat_element
 from .geometry import _fmt, field_color, text_width
 from .registry import Tile, Zone, tile
 from .tiles import DIAL_START, DIAL_SWEEP, HEAT_MODE, HEAT_NOW, build_dial
@@ -47,7 +52,10 @@ class Light(Tile):
       оранжевая рамка - включено
     """
 
-    roles = ("switch", "bright", "temp")
+    element = light_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     fields = {"switch": "channel_switch", "bright": "channel_brightness",
               "temp": "channel_temp"}
     commands = {"switch": "command_topic",
@@ -163,7 +171,10 @@ class Dimmer(Tile):
     заливка одним цветом.
     """
 
-    roles = ("switch", "bright")
+    element = dimmer_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     fields = {"switch": "channel", "bright": "channel_brightness"}
     commands = {"switch": "command_topic",
                 "bright": "command_topic_brightness"}
@@ -238,7 +249,10 @@ class Curtain(Tile):
     рисуются по одному каналу положения.
     """
 
-    roles = ("target", "left", "right", "state", "stop")
+    element = curtain_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     fields = {"target": "channel", "left": "channel_left",
               "right": "channel_right", "state": "channel_state",
               "stop": "channel_stop"}
@@ -319,7 +333,10 @@ class Roller(Tile):
     channel_left с channel_right в этой геометрии нечему соответствовать.
     """
 
-    roles = ("target", "goal", "state", "stop")
+    element = roller_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     fields = {"target": "channel", "goal": "channel_goal",
               "state": "channel_state", "stop": "channel_stop"}
     commands = {"target": "command_topic", "stop": "command_topic_stop"}
@@ -402,7 +419,10 @@ class Thermostat(Tile):
     термостат, который сейчас не греет, не должен выглядеть активным.
     """
 
-    roles = ("current", "target", "state", "mode")
+    element = thermostat_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     commands = {"target": "command_topic", "mode": "command_topic_mode"}
 
     def prepare(self, ctx):

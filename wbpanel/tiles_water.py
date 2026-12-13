@@ -31,6 +31,8 @@
 кран перекрыт. Подключили наоборот - invert: true у крана.
 """
 
+from elements import valve as valve_element
+from elements import leak as leak_element
 from .const import CELL
 from .geometry import text_width
 from .registry import Tile, Zone, tile
@@ -118,7 +120,10 @@ class Leak(Tile):
     срабатывания, тем, что каждый перекрывает, и кнопкой сброса.
     """
 
-    roles = ("alarm", "reset")
+    element = leak_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     # Датчик шлёт значение, только когда намок или высох: молчание - норма.
     quiet = True
 
@@ -204,7 +209,10 @@ class Valve(Tile):
     «Открыть воду». Промахом по экрану воду не перекрыть.
     """
 
-    roles = ("value", "alarm")
+    element = valve_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     # Выход крана меняется только по команде или при протечке.
     quiet = True
 

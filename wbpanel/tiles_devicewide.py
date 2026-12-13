@@ -18,6 +18,11 @@ import re
 import datetime
 import time
 
+from elements import ac as ac_element
+from elements import tv as tv_element
+from elements import chart as chart_element
+from elements import forecast as forecast_element
+from elements import clock as clock_element
 from . import air
 from .const import BAND, log
 from .geometry import (CHAR_W, _fmt, cct_color, edge_anchor, field_color,
@@ -816,7 +821,10 @@ class Chart(Tile):
     Зато нужна история - единственная плитка, которой она нужна.
     """
 
-    roles = ()
+    element = chart_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
 
     @staticmethod
     def channels(conf):
@@ -841,10 +849,12 @@ class Chart(Tile):
 @tile("forecast")
 class Forecast(Tile):
     """Погода: одно виртуальное устройство, два десятка каналов."""
-    editor_properties = {'device': ('Устройство погоды', 'text'), 'hours': ('Число часов', 'integer', 1, 24)}
+    element = forecast_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
 
 
-    roles = ()
 
     @staticmethod
     def channels(conf):
@@ -975,8 +985,10 @@ def _weather_fill(w, h, data, x0=0.0):
 @tile("clock")
 class Clock(Forecast):
     """Крупные часы и текущая погода; раскрытие показывает прогноз."""
-    editor_properties = {**Forecast.editor_properties, 'view': ('Режим часов', 'choice', 'clock', 'weather', 'clock_weather'),
-                         'timer_picker': ('Установка таймера', 'choice', 'drums', 'dial', 'rings', 'tape')}
+    element = clock_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
 
 
     def prepare(self, ctx):
@@ -1051,7 +1063,10 @@ class Clock(Forecast):
 class Ac(Tile):
     """Кондиционер: то же устройство целиком, плюс словари режимов."""
 
-    roles = ()
+    element = ac_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
 
     @staticmethod
     def channels(conf):
@@ -1229,7 +1244,10 @@ class Tv(Tile):
     телевизор посреди фильма.
     """
 
-    roles = ()
+    element = tv_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
 
     @staticmethod
     def channels(conf):

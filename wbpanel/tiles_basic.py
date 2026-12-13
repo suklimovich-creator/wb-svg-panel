@@ -13,6 +13,12 @@ tiles.py: наружу форма данных та же, панель не ме
 import time
 from urllib.parse import quote
 
+from elements import value as value_element
+from elements import scene as scene_element
+from elements import scenes as scenes_element
+from elements import header as header_element
+from elements import camera as camera_element
+from elements import link as link_element
 from .geometry import _fmt
 from .registry import Tile, Zone, tile
 from .state import is_on
@@ -22,14 +28,15 @@ from .state import to_float
 
 # Метаданные пилотного элемента (EL-2): подписи редактора, поля формы и
 # роли. Поведение - prepare/zones - остаётся в классе ниже.
-from elements.switch import metadata as switch_meta
+from elements import switch as switch_element
 
 
 @tile("switch")
 class Switch(Tile):
-    editor_bindings = switch_meta.EDITOR_BINDINGS
-    editor_properties = switch_meta.EDITOR_PROPERTIES
-    roles = switch_meta.ROLES
+    element = switch_element
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
+    roles = element.metadata.ROLES
 
     def prepare(self, ctx):
         raw = (ctx.raw("value") or "").strip()
@@ -80,7 +87,10 @@ class Scene(Tile):
     переключает.
     """
 
-    roles = ("value",)
+    element = scene_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
 
     #: Каким словом канал говорит «включено». Виртуальные устройства
     #: wb-rules отдают true/false, модули Wiren Board - 1/0. Гадать не
@@ -133,7 +143,10 @@ class Scenes(Tile):
             - {title: "Спать",     icon: moon,  channel: "lightingScenes/bedtime"}
     """
 
-    roles = ()
+    element = scenes_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
 
     @staticmethod
     def _items(conf):
@@ -193,9 +206,10 @@ class Scenes(Tile):
 
 @tile("value")
 class Value(Tile):
-    editor_properties = {"channel": ("Канал показания", "channel"), "unit": ("Единица измерения", "text"),
-                         "digits": ("Знаков после запятой", "integer", 0, 10)}
-    roles = ("value",)
+    element = value_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
 
     def prepare(self, ctx):
         return {
@@ -219,7 +233,10 @@ class Header(Tile):
     свои условия - это отдельный словарь, а не роли плитки.
     """
 
-    roles = ()
+    element = header_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     reads = False
 
     @staticmethod
@@ -277,7 +294,10 @@ class Camera(Tile):
     стоит неподвижно ровно столько, сколько задумано.
     """
 
-    roles = ()
+    element = camera_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     reads = False
 
     def prepare(self, ctx):
@@ -339,7 +359,10 @@ class Link(Tile):
     Роль value не нужна, поэтому схема пуста: контракт не требует каналов
     там, где их нет.
     """
-    roles = ()
+    element = link_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     reads = False
 
     def prepare(self, ctx):

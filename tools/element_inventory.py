@@ -7,9 +7,8 @@
 ручной копии списка): класс, файл, наследование, локальные и унаследованные
 методы, роли с фактическими именами полей конфига и команд, признаки
 reads/quiet, редакторские метаданные, зоны нажатий (по AST исходников с
-пометкой вычисляемых мест), поддержку ESP JSON (по веткам
-web_screen.screen_tile, а для типов с пакетом elements/<тип>/ - по его
-метаданным) и SVG-представление (по диспетчеру panel.svg.j2). Пакеты
+пометкой вычисляемых мест), поддержку ESP JSON (по метаданным
+пакета elements/<тип>/) и SVG-представление (по диспетчеру panel.svg.j2). Пакеты
 elements/<тип>/ (EL-2) отражаются в отчёте полем package; это отчёт о
 существующих файлах, а не сканирование для исполнения.
 
@@ -178,103 +177,6 @@ def _extract_zones(cls_node):
     return out
 
 
-def _screen_kinds(trees):
-    """Какие типы обрабатывает web_screen.screen_tile и что им отвечает.
-
-    Разбор по AST: ветки `kind == "..."` / `kind in (...)`. Возвращает
-    {тип: {"handled": True, "returns": [...], "may_skip": bool}},
-    где returns - литералы поля "type" результата либо ["info"] для ветки,
-    которая возвращает только заглушку _info.
-    """
-    tree = trees.get("web_screen")
-    if tree is None:
-        return {}
-    func = next((n for n in tree.body
-                 if isinstance(n, ast.FunctionDef) and n.name == "screen_tile"),
-                None)
-    if func is None:
-        return {}
-    branches = {}
-    for node in func.body:
-        if not isinstance(node, ast.If):
-            continue
-        test = node.test
-        if not (isinstance(test, ast.Compare)
-                and isinstance(test.left, ast.Name) and test.left.id == "kind"):
-            continue
-        kinds = set()
-        for comp in test.comparators:
-            v = _const(comp)
-            if isinstance(v, str):
-                kinds.add(v)
-            elif isinstance(v, list):
-                kinds.update(x for x in v if isinstance(x, str))
-        if not kinds:
-            continue
-        found = set()
-        helpers = set()
-        info_pad = False
-        for sub in ast.walk(node):
-            if isinstance(sub, ast.Dict):
-                for k2, v2 in zip(sub.keys, sub.values):
-                    if _const(k2) != "type":
-                        continue
-                    v = _const(v2)
-                    if isinstance(v, str):
-                        found.add(v)
-                    elif isinstance(v2, ast.IfExp):
-                        # {"type": "clock" if kind == "clock" else "weather"}
-                        for side in (v2.body, v2.orelse):
-                            s = _const(side)
-                            if isinstance(s, str):
-                                found.add(s)
-            if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name):
-                if sub.func.id == "_info":
-                    # _info(..., pad=pad) - это представление info с пультом,
-                    # а не пустая заглушка: pad вычисляется веткой.
-                    for kw in sub.keywords:
-                        if kw.arg == "pad" and not (
-                                isinstance(kw.value, ast.Constant)
-                                and kw.value.value is None):
-                            info_pad = True
-                elif sub.func.id.startswith("_"):
-                    helpers.add(sub.func.id)
-        returns_none = any(
-            isinstance(s, ast.Return) and s.value is not None
-            and isinstance(s.value, ast.Constant) and s.value.value is None
-            for s in ast.walk(node))
-        returns_info = any(
-            isinstance(s, ast.Return) and isinstance(s.value, ast.Call)
-            and getattr(s.value.func, "id", "") == "_info"
-            for s in ast.walk(node))
-        for k in sorted(kinds):
-            returns = sorted(found)
-            if not returns and returns_info:
-                returns = ["info+pad" if info_pad else "info"]
-            branches[k] = {
-                "handled": True,
-                "returns": returns,
-                "helpers": sorted(h for h in helpers if h not in ("_info",)),
-                "may_skip": returns_none,
-            }
-    return branches
-
-
-def _editor_fields(trees):
-    """Ключи FIELDS из editor_tile_fields.py (типы с формой свойств)."""
-    tree = trees.get("editor_tile_fields")
-    if tree is None:
-        return set()
-    for node in tree.body:
-        if (isinstance(node, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id == "FIELDS"
-                        for t in node.targets)
-                and isinstance(node.value, ast.Dict)):
-            return {k.value for k in node.value.keys
-                    if isinstance(k, ast.Constant) and isinstance(k.value, str)}
-    return set()
-
-
 def _element_packages():
     """Каталоги elements/<тип>/ (EL-2): {тип: [файлы .py]}.
 
@@ -321,8 +223,6 @@ def inventory():
     from wbpanel.registry import REGISTRY, Tile
 
     trees = _module_trees()
-    screen = _screen_kinds(trees)
-    editor = _editor_fields(trees)
     templates = _template_dispatch()
     packages = _element_packages()
 
@@ -344,11 +244,11 @@ def inventory():
             "editor": {
                 "bindings": dict(getattr(cls, "editor_bindings", {}) or {}),
                 "properties": bool(getattr(cls, "editor_properties", None)),
-                "fields_form": kind in editor,
+                "fields_form": bool(getattr(cls, "editor_properties", None)),
             },
             "template_macro": templates.get(kind,
                                             "basic.tile_value (по умолчанию)"),
-            "esp": screen.get(kind, {"handled": False}),
+            "esp": {"handled": False},
             "zones": None,
             "methods": {},
         }
@@ -358,12 +258,12 @@ def inventory():
         if kind in packages:
             entry["package"] = {"dir": "elements/%s" % kind,
                                 "files": packages[kind]}
-            meta = importlib.import_module("elements.%s.metadata" % kind)
+            meta = cls.element.metadata
             esp_meta = getattr(meta, "ESP", None) or {}
-            if esp_meta.get("type"):
+            if "type" in esp_meta:
                 entry["esp"] = {
                     "handled": True,
-                    "returns": [esp_meta["type"]],
+                    "returns": [esp_meta["type"]] if esp_meta["type"] else [],
                     "adapter": "elements/%s/adapter.py" % kind,
                     "may_skip": bool(esp_meta.get("skip_without_state")),
                 }

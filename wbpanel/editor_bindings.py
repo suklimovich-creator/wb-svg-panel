@@ -10,7 +10,7 @@ from .assemble import _from_names
 from .editor_drafts import Changeset
 from .editor_model import tile_lists
 from .editor_operations import MAP, STR, NODE_LOADER, OperationError, _node_at, _placement, _serialize, list_at, set_fields
-from .editor_tile_fields import COMMON, FIELDS
+from .editor_tile_fields import COMMON
 from .registry import REGISTRY, resolve_type
 
 
@@ -30,7 +30,6 @@ def properties(definition):
             fields[tile.field_of(role)] = (role.label, 'channel')
             if role.writable and kind != 'value':
                 fields[tile.command_of(role)] = ('Топик команды · ' + role.label, 'topic')
-        fields.update(FIELDS.get(kind, {}))
         fields.update(getattr(cls, 'editor_properties', {}))
     elif definition.get('service'):
         fields['service'] = ('Служба Sprut.hub', 'topic')

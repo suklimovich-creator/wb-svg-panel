@@ -20,6 +20,7 @@
 
 import datetime as dt
 
+from elements import agenda as agenda_element
 from .calendars import WEEKDAYS, MONTHS, calendars, day_label
 from .const import CELL
 from .geometry import text_width
@@ -147,7 +148,10 @@ def summary(ev_today, now, tz):
 
 @tile("agenda")
 class Agenda(Tile):
-    roles = ()
+    element = agenda_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     # Из MQTT ничего не читает: события приносит фоновый поток.
     reads = False
 

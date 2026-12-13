@@ -23,6 +23,7 @@
 
 import datetime as dt
 
+from elements import today as today_element
 from .calendars import WEEKDAYS, MONTHS, calendars
 from .const import CELL
 from .registry import Tile, Zone, tile
@@ -47,7 +48,10 @@ def _cal_names(spec, registry=calendars):
 
 @tile("today")
 class Today(Tile):
-    roles = ()
+    element = today_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     reads = False
 
     def check(self, conf, bound):

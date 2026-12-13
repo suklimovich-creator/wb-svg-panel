@@ -25,17 +25,11 @@ right.
 **Типы редактора: те же 23.** Редактор отдаёт странице
 `element_types: sorted(REGISTRY)` (`wbpanel/editor_service.py`), то есть
 библиотека не ограничена подмножеством. Формы свойств строятся из ролей и
-классовых метаданных (`editor_bindings`, `editor_properties`) плюс
-по-типовая таблица `FIELDS` в `wbpanel/editor_tile_fields.py` (21 запись;
-`value` покрыт классовым `editor_properties`, `switch` — пакетом
-`elements/switch/`, см. раздел 5). Историческое «22 типа
-библиотеки» в ROADMAP относится к версии 1.89.0; сейчас редактор знает все
-23, что фиксирует `tests/element_contract_check.py` (у каждого типа есть
-форма свойств с общими полями; `header` единственный без переключателя
-«Показывать на ESP32»).
+метаданных пакета элемента. Общие поля находятся в wbpanel/editor_tile_fields.py,
+повторяющиеся группы — в elements/fields.py. Все 23 пакета используют один
+REGISTRY. [Шаблон и проверки](ELEMENT_TEMPLATE.md).
 
-**ESP JSON (`/api/screen/<имя>`): 23 типа четырёх видов** — перебор веток
-`web_screen.screen_tile` (`wbpanel/web_screen.py`):
+**ESP JSON (`/api/screen/<имя>`): 23 типа четырёх видов** — адаптеры пакетов вызываются из `web_screen.screen_tile`.
 
 | Представление | Типы |
 |---|---|
@@ -133,7 +127,7 @@ config.yaml (+ !include, !secret, ${имя} из secrets.yaml)   wbpanel/yamlx.p
 - **Тонкие адаптеры:** `tiles.from_registry` (результат build → словарь
   шаблона), `commands.cmd_attrs` (команда → data-атрибуты),
   `web_screen.topic_of/_bound` (Bound → MQTT-топики экрана).
-- **Дублирование знаний (наблюдения для EL-2):**
+- **Дублирование знаний (исторический срез до EL-2, пункты 1 и 2 устранены в EL-3):**
   1. `editor_tile_fields.FIELDS` — второй перечень полей типов после
      классовых `fields`/`commands`/`editor_properties`.
   2. `web_screen.screen_tile` — ручной перебор по именам типов (16 веток);
@@ -283,7 +277,7 @@ config.yaml (+ !include, !secret, ${имя} из secrets.yaml)   wbpanel/yamlx.p
   stale по замороженному времени (в тестах время остановлено), live-тiles
   и жесты (JS), `screen: false` на уровне типа, конфликт `col`/`row`.
 
-## 5. Пилот EL-2: пакет `elements/switch/` (выполнен в 1.99.0)
+## 5. История перехода. Пилот EL-2: пакет `elements/switch/` (выполнен в 1.99.0)
 
 Выбор между `value` и `switch` — оба минимальны; взят **`switch`**:
 

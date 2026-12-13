@@ -21,6 +21,7 @@
       font: 15          # кегль пунктов, по умолчанию 15 (и в окне - с 1.57)
 """
 
+from elements import list as list_element
 from .const import CELL
 from .geometry import text_width
 from .registry import Tile, Zone, tile
@@ -44,7 +45,10 @@ def _fit(text, width, size):
 
 @tile("list")
 class TodoList(Tile):
-    roles = ()
+    element = list_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
     # Из MQTT плитка ничего не читает: данные в файле демона. Отметка «нет
     # данных» к ней неприменима.
     reads = False

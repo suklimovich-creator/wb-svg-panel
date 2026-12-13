@@ -83,6 +83,7 @@ max 65535, и шкалу по нему не построить. Сам приб�
 
 import math
 
+from elements import fancoil as fancoil_element
 from .geometry import _fmt, text_width
 from .registry import Tile, Zone, tile
 from .tiles import DIAL_START, DIAL_SWEEP, dial_arc, dial_point
@@ -491,7 +492,10 @@ def build_pad(w, h, lo, hi, smin, smax, current, target, power, tone, level, key
 class Fancoil(Tile):
     """Фанкойл: циферблат термостата плюс колонка режима, скорости и клапана."""
 
-    roles = ("switch", "mode", "fan", "fan_state", "target", "current", "state")
+    element = fancoil_element
+    roles = element.metadata.ROLES
+    editor_bindings = element.metadata.EDITOR_BINDINGS
+    editor_properties = element.metadata.EDITOR_PROPERTIES
 
     def tables(self, ctx):
         return (table(ctx.opt("modes"), FANCOIL_MODES),

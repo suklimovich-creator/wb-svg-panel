@@ -27,6 +27,9 @@ def validate(schema, args):
                 delta = Decimal(str(value)) - Decimal(str(rule["minimum"]))
                 if delta % Decimal(str(rule["step"])):
                     raise ValueError("step")
+        elif rule["type"] == "string":
+            if not isinstance(value, str):
+                raise ValueError("string")
         else:
             raise ValueError("type")
         if "enum" in rule and value not in rule["enum"]:
@@ -47,14 +50,36 @@ def check_device(binding, payload):
 
 
 class Capability:
-    def __init__(self, conf, state, stale_after):
+    def __init__(self, conf, state, stale_after, scenes=()):
         cls = REGISTRY[resolve_type(conf, state)]
         self.meta = cls.element.metadata
         self.conf = cls.expand(conf)
         obj = cls()
         self.bound = bind(self.conf, obj.schema(), state, obj)
         self.state = state
+        self.scenes = {}
+        for title, item in scenes:
+            # Одинаковые названия не должны выбирать случайную кнопку.
+            self.scenes[title] = (None if title in self.scenes else
+                                  Capability(dict(item, type="scene"), state, stale_after))
+        if self.meta.KIND == "curtain" and "left" in self.bound:
+            self.bound["target"] = self.bound["left"]
         self.age = float(conf.get("stale_after", stale_after))
+
+    def color_limits(self):
+        lo = float(self.conf.get("temp_min", 2700))
+        hi = float(self.conf.get("temp_max", 6500))
+        if not (0 < lo < hi and math.isfinite(hi)):
+            raise ValueError("color range")
+        return lo, hi
+
+    def color_scale(self):
+        if str(self.conf.get("temp_unit", "kelvin")).lower() == "percent":
+            top = float(self.bound["temp"].limits[1] or 100)
+            if not math.isfinite(top) or top <= 0:
+                raise ValueError("color scale")
+            return top
+        return None
 
     def read(self):
         result = {}
@@ -76,6 +101,11 @@ class Capability:
                     value = number(snap)
                     if value is None:
                         reason = "invalid"
+                    elif kind == "position" and self.conf.get("inverted"):
+                        value = 100 - value
+                    elif kind == "kelvin" and self.color_scale():
+                        lo, hi = self.color_limits()
+                        value = round(lo + (hi - lo) * max(0, min(1, value / self.color_scale())))
                     elif kind == "percent":
                         lo, hi = brightness(self.conf, self.bound)
                         value = round(max(0, min(100, 100 * (value - lo) / (hi - lo))), 3)
@@ -86,11 +116,33 @@ class Capability:
         result = {}
         for name, (role, param, kind) in self.meta.ACTIONS.items():
             b = self.bound.get(role)
-            if not b or not b.command or b.command not in allowed:
+            can_write = bool(b and b.command and b.command in allowed)
+            if kind == "choice":
+                choices = [key for key, cap in self.scenes.items()
+                           if cap and cap.actions(allowed)]
+                if not choices:
+                    continue
+                rule = {"type": "string", "enum": choices}
+            elif kind == "cover":
+                choices = ["open", "close"] if can_write else []
+                stop = self.bound.get("stop")
+                if stop and stop.command and stop.command in allowed:
+                    choices.append("stop")
+                if not choices:
+                    continue
+                rule = {"type": "string", "enum": choices}
+            elif not can_write:
                 continue
-            if kind == "boolean":
+            elif kind == "trigger":
+                result[name] = {"type": "object", "properties": {}, "required": [],
+                                "additionalProperties": False}
+                continue
+            elif kind == "kelvin":
+                lo, hi = self.color_limits()
+                rule = {"type": "number", "minimum": lo, "maximum": hi, "unit": "K"}
+            elif kind == "boolean":
                 rule = {"type": "boolean"}
-            elif kind == "percent":
+            elif kind in ("percent", "position"):
                 rule = {"type": "number", "minimum": 0, "maximum": 100, "unit": "%"}
             elif kind == "temperature":
                 ctx = Ctx(self.conf, self.bound, self.state)
@@ -114,12 +166,25 @@ class Capability:
             raise PermissionError("action")
         validate(schema, args)
         role, param, kind = self.meta.ACTIONS[name]
-        b = self.bound[role]
-        value = args[param]
-        if kind == "boolean":
+        value = args[param] if param else None
+        if kind == "choice":
+            return self.scenes[value].command(name, {}, allowed)
+        b = self.bound["stop" if kind == "cover" and value == "stop" else role]
+        if kind == "trigger":
+            from .tiles_basic import Scene
+            payload = Scene()._form(Ctx(self.conf, self.bound, self.state))
+        elif kind == "cover":
+            default = {"open": "100", "close": "0", "stop": "2"}
+            payload = str(self.conf.get("command_" + value, default[value]))
+        elif kind == "boolean":
             on = value ^ bool(role == "value" and self.conf.get("invert"))
             payload = str(self.conf.get("command_on" if on else "command_off", "1" if on else "0"))
         else:
+            if kind == "position" and self.conf.get("inverted"):
+                value = 100 - value
+            if kind == "kelvin" and self.color_scale():
+                lo, hi = self.color_limits()
+                value = math.floor((value - lo) * self.color_scale() / (hi - lo) + 0.5)
             value = Decimal(str(value))
             if kind == "percent":
                 lo, hi = map(lambda x: Decimal(str(x)), brightness(self.conf, self.bound))

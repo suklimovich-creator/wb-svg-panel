@@ -149,6 +149,7 @@ def index():
  <a href="docs"><b>Как собирать панели</b></a> ·
  <a href="channels">Список каналов</a> ·
  <a href="check">Проверка конфига</a> ·
+ <a href="integrations/mcp">Диагностика MCP</a> ·
  <a href="editor"><b>Редактор панелей</b></a> ·
  <a href="themes">Темы</a> ·
  <a href="healthz">healthz</a> ·
@@ -605,3 +606,21 @@ def healthz():
                 "template_dirs": TEMPLATE_DIRS}
     return Response(json.dumps(body, ensure_ascii=False),
                     mimetype="application/json")
+
+
+@app.route("/integrations/mcp")
+def mcp_diagnostics():
+    from .mcp_transport import status
+    from .web_api import mcp_catalog
+    web.config.reload()
+    enabled = web.config.get("mcp_enabled") is True
+    catalog = None
+    failed = False
+    if enabled and web.config.get("mcp_diagnostics") is True:
+        try:
+            catalog = mcp_catalog()
+        except Exception:
+            failed = True
+    body = web._template("mcp.html").render(enabled=enabled, runtime=status(),
+        connected=state.connected, catalog=catalog, failed=failed, version=__version__)
+    return Response(body, headers={"Cache-Control": "no-store"})

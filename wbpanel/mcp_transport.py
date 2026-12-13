@@ -1,9 +1,8 @@
 """Локальный MCP на отдельном порту с общим состоянием основного демона."""
 import hmac
 import os
-import sys
+import inspect
 from typing import Any
-import threading
 from contextlib import contextmanager
 
 from .const import log
@@ -15,14 +14,19 @@ def authorization(token):
     return ("Bearer " + token).encode("ascii")
 
 
-def application(token, writable=False):
-    from mcp.server.fastmcp import FastMCP
-    from pydantic import StrictBool, StrictFloat, StrictStr
-    from starlette.responses import Response
+def application(token, writable=False, port=8099):
+    from vendor.py_http_mcp_server import McpServer
     from .web_api import mcp_catalog, perform_action
     expected = authorization(token)
-    server = FastMCP("wb-svg-panel", stateless_http=True, json_response=True,
-                     log_level="WARNING", max_request_body_size=65536)
+
+    def authorized(request):
+        return hmac.compare_digest((request.header("Authorization") or "").encode(), expected)
+
+    server = McpServer(require_authorization=True, authenticator=authorized,
+                       stateless_mode=True, enable_tasks_extension=False,
+                       enable_http_logging=False, max_request_body_bytes=65536,
+                       allowed_origins={"http://127.0.0.1:%s" % port},
+                       cache_scope="private")
 
     def invoke(fn, *args):
         try:
@@ -63,69 +67,103 @@ def application(token, writable=False):
 
     if writable:
         @server.tool()
-        def set_power(uid: StrictStr, on: StrictBool) -> dict[str, Any]:
+        def set_power(uid: str, on: bool) -> dict[str, Any]:
             """Установить питание. sent не подтверждает физическое переключение."""
             return invoke(perform_action, uid, "set_power", {"on": on})
 
         @server.tool()
-        def set_brightness(uid: StrictStr, percent: StrictFloat) -> dict[str, Any]:
+        def set_brightness(uid: str, percent: float) -> dict[str, Any]:
             """Задать яркость 0…100 % без отдельного включения."""
             return invoke(perform_action, uid, "set_brightness", {"percent": percent})
 
         @server.tool()
-        def set_target(uid: StrictStr, temperature: StrictFloat) -> dict[str, Any]:
+        def set_target(uid: str, temperature: float) -> dict[str, Any]:
             """Задать уставку термостата в °C с учётом допустимого шага."""
             return invoke(perform_action, uid, "set_target", {"temperature": temperature})
 
-    app = server.streamable_http_app()
+        @server.tool()
+        def set_color_temperature(uid: str, kelvin: float) -> dict[str, Any]:
+            """Цветовая температура света в кельвинах."""
+            return invoke(perform_action, uid, "set_color_temperature", {"kelvin": kelvin})
 
-    async def secured(scope, receive, send):
-        if scope["type"] == "http":
-            auth = [v for k, v in scope["headers"] if k == b"authorization"]
-            if len(auth) != 1 or not hmac.compare_digest(auth[0], expected):
-                return await Response(status_code=401, headers={"WWW-Authenticate": "Bearer"})(
-                    scope, receive, send)
-        return await app(scope, receive, send)
+        @server.tool()
+        def run_scene(uid: str, scene: str = "") -> dict[str, Any]:
+            """Запустить сцену один раз. Для набора укажите имя из enum."""
+            return invoke(perform_action, uid, "run_scene", {"scene": scene} if scene else {})
 
-    return secured
+        @server.tool()
+        def set_position(uid: str, percent: float) -> dict[str, Any]:
+            """Степень открытия шторы от 0 до 100 %."""
+            return invoke(perform_action, uid, "set_position", {"percent": percent})
+
+        @server.tool()
+        def move_cover(uid: str, direction: str) -> dict[str, Any]:
+            """Команда приводу open, close или stop согласно каталогу."""
+            return invoke(perform_action, uid, "move_cover", {"direction": direction})
+
+    functions = [list_rooms, find_elements, get_states]
+    if writable:
+        functions += [set_power, set_brightness, set_target, set_color_temperature,
+                      run_scene, set_position, move_cover]
+    tools = {fn.__name__: fn for fn in functions}
+
+    # Стандартный binder приводит 1 к True. Проверяем исходный JSON до вызова.
+    @server.method("tools/call")
+    def call(params):
+        try:
+            fn = tools[params["name"]]
+            args = params.get("arguments", {})
+            if not isinstance(args, dict):
+                raise TypeError
+            for key, value in inspect.signature(fn).bind(**args).arguments.items():
+                tp = fn.__annotations__[key]
+                if tp == list[str]:
+                    valid = isinstance(value, list) and all(type(v) is str for v in value)
+                elif tp is float:
+                    valid = type(value) in (float, int)
+                else:
+                    valid = type(value) is tp
+                if not valid:
+                    raise TypeError
+            return server.processor.format_tool_result(fn(**args))
+        except (KeyError, TypeError):
+            message = "Неизвестный инструмент или неверные аргументы"
+        except ValueError as exc:
+            message = str(exc)
+        return {"content": [{"type": "text", "text": message}], "isError": True}
+
+    return server
+
+
+_status = {"running": False, "write": False, "port": None, "error": False}
+
+
+def status():
+    return dict(_status)
 
 
 @contextmanager
 def listener(cfg):
-    """Отказ дополнительного порта или отсутствие SDK не останавливают V1."""
+    """Отказ дополнительного порта не останавливает V1."""
+    _status.update(running=False, write=False, port=None, error=False)
     if cfg.get("mcp_enabled") is not True:
-        yield None
-        return
-    if sys.version_info < (3, 10):
-        log.warning("MCP отключён: SDK требует Python 3.10+. Веб-панель продолжает работу.")
         yield None
         return
     try:
         port = int(cfg.get("mcp_port", 8099))
         if not 1 <= port <= 65535:
             raise ValueError("port")
-        credential = os.environ.get("WB_MCP_TOKEN", "")
         writable = os.environ.get("WB_MCP_WRITE") == "1"
-        import uvicorn
-        app = application(credential, writable)
-        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port,
-            log_config=None, access_log=False, proxy_headers=False, ws="none",
-            loop="asyncio", timeout_graceful_shutdown=3))
-
-        def serve():
-            try:
-                server.run()
-            except (Exception, SystemExit) as exc:
-                log.error("Остановлен MCP на порту %d (%s)", port, type(exc).__name__)
-
-        worker = threading.Thread(target=serve, daemon=True, name="wb-mcp")
-        worker.start()
+        server = application(os.environ.get("WB_MCP_TOKEN", ""), writable, port)
+        http = server.start(host="127.0.0.1", port=port)
     except Exception as err:
-        log.error("MCP не запущен (%s). Проверьте SDK, порт и WB_MCP_TOKEN", type(err).__name__)
+        _status["error"] = True
+        log.error("MCP не запущен (%s). Проверьте порт и WB_MCP_TOKEN", type(err).__name__)
         yield None
         return
+    _status.update(running=True, write=writable, port=port)
     try:
-        yield server
+        yield http
     finally:
-        server.should_exit = True
-        worker.join(timeout=5)
+        _status.update(running=False, write=False, port=None)
+        server.stop()

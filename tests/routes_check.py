@@ -76,6 +76,7 @@ CASES = [
     ("POST", "/api/theme/draft", "не json", (400,), ""),
     ("GET", "/channels", None, (200,), ""),
     ("GET", "/check", None, (200,), ""),
+    ("GET", "/integrations/mcp", None, (200,), "MCP"),
     ("GET", "/stats", None, (200,), ""),
     ("GET", "/api/list/shopping", None, (200,), "open"),
     ("POST", "/api/list/shopping", {"op": "add", "text": "проверка"}, (200,), "проверка"),
@@ -122,7 +123,7 @@ CASES = [
 ]
 
 #: Адреса, которые проверяются выше (правила Flask).
-COVERED = {"/", "/healthz", "/manifest.webmanifest", "/icon.svg", "/docs",
+COVERED = {"/integrations/mcp", "/", "/healthz", "/manifest.webmanifest", "/icon.svg", "/docs",
            "/<name>.html", "/<name>.svg", "/tile/<name>/<int:index>.svg", "/chart.svg",
            "/themes", "/api/theme/draft", "/channels", "/check", "/stats",
            "/api/list/<name>", "/api/publish", "/cam/<name>.jpg", "/cam/<name>.mjpeg",

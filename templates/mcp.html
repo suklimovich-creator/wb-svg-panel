@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Диагностика MCP</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;background:#101b28;color:#edf4fd;max-width:980px;margin:auto;padding:20px}
+a,strong{color:#74dece}section,article{background:#1b2b3d;padding:16px;margin:12px 0;border-radius:12px;overflow-wrap:anywhere}
+h2,h3{margin:0}small{color:#bad0e6}input{font:inherit;padding:9px;width:100%;box-sizing:border-box;border-radius:8px}
+</style>
+<a href="../">← Панели</a> · <a href="">Обновить</a>
+<h1>Диагностика MCP</h1>
+<section>Панель {{version}} · MQTT {{'подключён' if connected else 'отключён'}}<br>
+<strong>{% if runtime.error %}Ошибка запуска. Проверьте токен и порт в журнале службы.
+{% elif runtime.running %}127.0.0.1:{{runtime.port}}/mcp · {{'управление разрешено' if runtime.write and enabled else 'только чтение' if enabled else 'доступ отключён'}}
+{% else %}Сервер остановлен{% endif %}</strong>
+{% if enabled != runtime.running %}<p>После изменения конфигурации перезапустите службу панели.</p>{% endif %}
+{% if not enabled %}<p>MCP отключён в конфигурации.</p>{% endif %}</section>
+{% if failed %}Не удалось собрать каталог. Проверьте конфигурацию.
+{% elif catalog %}
+<h2>Каталог · {{catalog.elements|length}}</h2>
+{% for d in catalog.diagnostics %}<p>{{d.panel}} · {{'не указан id' if d.reason == 'missing_id' else d.reason}}</p>{% endfor %}
+<input type="search" aria-label="Поиск" placeholder="Комната, название, тип или псевдоним" id="search">
+{% for e in catalog.elements %}
+<article><h3>{{e.title or e.id}}</h3>
+<small>{{e.id}} · {{e.type}} · {{catalog.rooms.get(e.room, e.room) or 'без комнаты'}} · {{e.aliases|join(', ')}}</small>
+{% if e.conflict %}<p>Конфликт описаний. Управление заблокировано.</p>{% endif %}
+{% for k,v in e.state.items() %}<div>{{k}} · {{v}}</div>{% endfor %}
+<strong>{{(e.actions|join(', ') or 'Только чтение') if runtime.running and runtime.write else 'Только чтение'}}</strong></article>
+{% endfor %}
+<script>
+document.getElementById('search').oninput=function(){
+ var a=document.getElementsByTagName('article'),i;
+ for(i=0;i<a.length;i++){a[i].hidden=a[i].textContent.toLowerCase().indexOf(this.value.toLowerCase())<0;}
+};
+</script>
+{% elif enabled %}Для показа каталога всем посетителям панели включите mcp_diagnostics в config.yaml.{% endif %}
+</html>

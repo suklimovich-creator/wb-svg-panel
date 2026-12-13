@@ -379,7 +379,7 @@ def check_switch_package(web, cfg):
     # --- метаданные и редактор -------------------------------------------
     props = properties({"type": "switch"})
     assert list(props) == [
-        "title", "w", "h", "icon", "subtitle", "color", "show_status",
+        "room", "aliases", "title", "w", "h", "icon", "subtitle", "color", "show_status",
         "stale_after", "screen", "source", "service", "channel",
         "command_topic", "command_on", "command_off", "invert", "look",
         "badge", "on_text", "off_text"], \

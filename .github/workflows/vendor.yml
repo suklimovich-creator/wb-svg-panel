@@ -1,0 +1,28 @@
+name: Проверка встроенного MCP
+on:
+  schedule:
+    - cron: '25 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: vendor-mcp
+jobs:
+  upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: python3 tools/check_vendor_updates.py --online
+      - if: steps.check.outputs.latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          CURRENT: ${{ steps.check.outputs.current }}
+        run: |
+          set -eo pipefail
+          title="MCP · доступна py-http-mcp-server $LATEST"
+          matches=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" --jq '.[].title' | awk -v t="$title" '$0==t {n++} END {print n+0}')
+          if [ "$matches" = 0 ]; then
+            gh issue create --title "$title" --body "Встроена $CURRENT. Сравнить https://pypi.org/project/py-http-mcp-server/$LATEST/ с vendor/py_http_mcp_server/UPSTREAM.json. Проверить MIT, SHA-256, Python 3.9 и клиент SDK. Автоустановка отключена."
+          fi

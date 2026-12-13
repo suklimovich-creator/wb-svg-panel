@@ -11,6 +11,7 @@
 set -e
 
 SRC="$(cd "$(dirname "$0")" && pwd)"
+python3 "$SRC/tools/check_vendor_updates.py"
 
 EN8080=/etc/nginx/sites-enabled/wb-svg-panel
 

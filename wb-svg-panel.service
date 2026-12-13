@@ -26,6 +26,7 @@ StandardError=journal
 ExecStartPre=+/bin/mkdir -p /mnt/data/wb-svg-panel/data
 ReadWritePaths=/mnt/data/wb-svg-panel
 ReadOnlyPaths=-/mnt/data/wb-svg-panel/.git -/mnt/data/wb-svg-panel/.github
+ReadOnlyPaths=-/mnt/data/wb-svg-panel/vendor
 ReadOnlyPaths=/mnt/data/wb-svg-panel/wbpanel /mnt/data/wb-svg-panel/templates /mnt/data/wb-svg-panel/static
 ReadOnlyPaths=-/mnt/data/wb-svg-panel/themes -/mnt/data/wb-svg-panel/docs -/mnt/data/wb-svg-panel/tools -/mnt/data/wb-svg-panel/tests -/mnt/data/wb-svg-panel/extras
 ReadOnlyPaths=/mnt/data/wb-svg-panel/panel.py /mnt/data/wb-svg-panel/install.sh /mnt/data/wb-svg-panel/update.sh

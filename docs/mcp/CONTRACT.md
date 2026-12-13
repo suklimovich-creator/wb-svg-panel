@@ -30,6 +30,18 @@ ACTIONS задаёт имя действия, роль записи, имя и �
 | dimmer | power, brightness | set_power(on), set_brightness(percent) |
 | thermostat | current, target, mode, working (код фактической работы) | set_target(temperature) |
 | value | числовое value | нет |
+| light | power, brightness, color_temperature | set_power(on), set_brightness(percent), set_color_temperature(kelvin) |
+| scene | нет | run_scene() |
+| scenes | нет | run_scene(scene), уникальный id или название из enum |
+| curtain, roller | position, motion | set_position(percent), move_cover(direction) |
+
+С 1.103.0 каждый вызов управления принимает uid. Для набора сцен запрашивайте
+разрешённые варианты через find_elements при включённой записи. Для движения
+допустимы open, close и stop согласно enum. Остановка требует отдельной привязки.
+Для раздельных штор используется левый канал при его наличии. Одна команда
+публикует одно сообщение. Положение учитывает inverted. Для light с temp_unit
+percent температура в K переводится в шкалу канала. Разрешение записи в MCP
+задаётся при старте, независимо от V2.
 
 В состоянии каждого поля есть value, kind и reason. При отсутствии значения
 возвращается null с причиной missing, disconnected, error, unavailable, stale

@@ -1,0 +1,101 @@
+"""Проверка на системном Python, без SDK и реального MQTT."""
+import gc
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import sys
+import tempfile
+import tracemalloc
+
+sys.path.insert(0, str(Path(__file__).parent / "fixtures"))
+import env
+
+tmp = tempfile.TemporaryDirectory()
+path = Path(tmp.name) / "config.yaml"
+path.write_text("""schema: 3
+mcp_enabled: true
+panels:
+  p:
+    interactive: true
+    tiles:
+      - {type: light, id: lamp, title: '<i>test</i>', aliases: [sofa], channel_switch: led/K, channel_brightness: led/B, channel_temp: led/T, temp_unit: percent}
+      - {type: scene, id: 'off', channel: scenes/off_all}
+      - {type: scenes, id: group, items: [{title: cinema, channel: scenes/cinema}]}
+      - {type: roller, id: roller, channel: ro/pos, inverted: true}
+      - {type: curtain, id: curtain, channel: cu/pos}
+""")
+web, _, cfg, sent = env.setup(str(path), freeze_time=False)
+from wbpanel.mcp_transport import listener, status
+from tools.mcp_probe import probe, rpc
+
+client = web.app.test_client()
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    os.environ["WB_MCP_PORT"] = str(port)
+    cfg.data["mcp_port"] = port
+    os.environ.pop("WB_MCP_TOKEN", None)
+    with listener(cfg) as srv:
+        assert srv is None and status()["error"]
+    os.environ["WB_MCP_TOKEN"] = secrets.token_hex(32)
+    sock.listen()
+    with listener(cfg) as srv:
+        assert srv is None and status()["error"]
+        assert client.get("/healthz").status_code == 200
+
+
+def call(name, key, **args):
+    return rpc("tools/call", dict(name=name, arguments=dict(uid="inline:p:" + key, **args)))
+
+
+os.environ.pop("WB_MCP_WRITE", None)
+with listener(cfg) as srv:
+    assert srv
+    assert "run_scene" not in probe()
+    assert rpc("tools/list", origin="https://invalid.example") == 403
+    assert call("run_scene", "off")["isError"] and not sent
+    assert b"sofa" not in client.get("/integrations/mcp").data
+    cfg.data["mcp_diagnostics"] = True
+    page = client.get("/integrations/mcp").data
+    assert b"sofa" in page and b"<i>test" not in page
+    assert b"/devices/" not in page and os.environ["WB_MCP_TOKEN"].encode() not in page
+    if os.getenv("MCP_CLIENT_PYTHON"):
+        subprocess.run([os.environ["MCP_CLIENT_PYTHON"], "tools/mcp_check.py"], check=True)
+    tracemalloc.start()
+    for i in range(60):
+        rpc("tools/call", {"name": "find_elements"})
+        if i == 9:
+            gc.collect()
+            baseline = tracemalloc.get_traced_memory()[0]
+    gc.collect()
+    delta = tracemalloc.get_traced_memory()[0] - baseline
+    tracemalloc.stop()
+    print("Reconnect delta (bytes)", delta)
+    assert delta < 1024 * 1024
+
+os.environ["WB_MCP_WRITE"] = "1"
+with listener(cfg):
+    assert "run_scene" in probe()
+    for name, key, args in [
+        ("run_scene", "group", dict(scene="unknown")),
+        ("set_power", "lamp", dict(on=1)),
+        ("set_color_temperature", "lamp", dict(kelvin=2600)),
+        ("set_position", "roller", dict(percent=True)),
+        ("move_cover", "curtain", dict(direction="stop"))]:
+        assert call(name, key, **args)["isError"]
+    assert not sent
+    for name, key, args, device, value in [
+        ("run_scene", "off", {}, "scenes/off_all", "1"),
+        ("run_scene", "group", dict(scene="cinema"), "scenes/cinema", "1"),
+        ("set_color_temperature", "lamp", dict(kelvin=4600), "led/T", "50"),
+        ("set_position", "roller", dict(percent=20), "ro/pos", "80"),
+        ("move_cover", "curtain", dict(direction="open"), "cu/pos", "100")]:
+        result = call(name, key, **args)
+        assert not result.get("isError"), (name, result)
+        assert sent.pop() == ["/devices/" + device.replace("/", "/controls/") + "/on", value]
+    cfg.data["mcp_enabled"] = False
+    assert call("run_scene", "off")["isError"] and not sent
+assert not status()["running"]
+print("OK WB MCP")

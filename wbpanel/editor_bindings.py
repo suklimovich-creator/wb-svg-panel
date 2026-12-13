@@ -97,6 +97,8 @@ def validate_structure(key, value):
                          and all(isinstance(t, dict) for t in row.get('thresholds', [])))
                 if not valid:
                     break
+    elif key == 'aliases':
+        valid = valid and all(isinstance(row, str) and row.strip() for row in rows)
     elif key == 'location':
         valid = isinstance(value, dict) and all(number(value.get(k)) and abs(value[k]) <= limit
                                                 for k, limit in [('lat', 90), ('lon', 180)])

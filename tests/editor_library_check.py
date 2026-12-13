@@ -224,6 +224,7 @@ def all_properties(root):
     path = root / 'config.yaml'
     path.write_text('schema: 2\nelements: !include elements.yaml\npanels: {home: {tiles: []}}\n')
     source = root / 'elements.yaml'
+    edits["switch"].update(room="hall", aliases=["Люстра", "Свет"])
     original = yaml.safe_dump({kind: {'type': kind} for kind in edits}) + (
         'private: {type: chart, series: [{channel: !secret nested}]}\n'
         'external: {type: scenes, items: [!include scene.yaml]}\n')
@@ -244,6 +245,7 @@ def all_properties(root):
         response = client.get('/api/editor/drafts/%s/element.svg?element=%s' % (key, name))
         assert response.status_code == 200 and b'<svg' in response.data, name
     for name, fields in [('private', {'series': []}), ('external', {'items': []}),
+                         ("switch", {"aliases": [1]}),
                          ('switch', {'invert': 'false'}), ('light', {'command_topic': 'dev/#'}),
                          ('thermostat', {'step': 0}), ('chart', {'series': ['bad']}),
                          ('scenes', {'items': [{'channel': 'dev/x', 'level': 'bad'}]}),

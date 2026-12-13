@@ -75,7 +75,8 @@ scan "конкретные адреса в домашней сети" \
 
 scan "похоже на пароль или токен" \
      '(password|passwd|token|api[_-]?key|secret)[[:space:]]*[:=][[:space:]]*["'"'"']?[A-Za-z0-9._@!$%-]{6,}' \
-     "вынесите в config.yaml (он в .gitignore) или в переменные окружения"
+     "вынесите в config.yaml (он в .gitignore) или в переменные окружения" \
+     '^vendor/py_http_mcp_server/[a-z_]+\.py:[0-9]+: +((is_token = _is_cancellation_annotation\(annotation\)|is_cancellation_token=is_token,|cancellation_token: CancellationToken = field\(default_factory=CancellationToken, repr=False\)|token = (_current_request\.set\(request\)|CancellationToken\(\)|task\.cancellation_token|self\._in_flight\.get\(\(self\._session_key\(\), str\(request_id\)\)\)))|def [a-z_]+\([][a-zA-Z_:, =]+token: (Optional\[CancellationToken\] = None|CancellationToken, kind: str)\) -> [][a-zA-Z,: ]+):?$'
 
 scan "закрытая ссылка календаря" \
      'private-[0-9a-f]{16,}' \

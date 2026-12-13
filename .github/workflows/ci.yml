@@ -150,3 +150,22 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Браузерные проверки
         run: node tests/browser_check.js
+
+  mcp:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.9', '3.10', '3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: |
+          pip install flask paho-mqtt pyyaml jinja2 pillow
+          python tools/check_vendor_updates.py
+          python tests/mcp_wb_check.py
+      - if: matrix.python == '3.13'
+        run: |
+          pip install -r requirements-mcp.txt
+          python tests/mcp_transport_check.py

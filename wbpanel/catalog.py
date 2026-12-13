@@ -47,7 +47,16 @@ def sources(cfg):
             title = field(doc, base + ("title",), original.get("title"))
             shown = field(doc, loc + ("title",), raw["title"]) if "title" in raw else title
             unit = field(doc, base + ("unit",), original.get("unit"))
-            yield id(conf), (uid, title, shown, room, list(filter(None, aliases)), unit)
+            scenes = []
+            if conf.get("type") == "scenes":
+                for j, item in enumerate(conf.get("items") or []):
+                    if not isinstance(item, dict) or not item.get("channel"):
+                        continue
+                    key = "id" if item.get("id") else "title"
+                    label = field(doc, base + ("items", j, key), item.get(key))
+                    if label:
+                        scenes.append((label, item))
+            yield id(conf), (uid, title, shown, room, list(filter(None, aliases)), unit, scenes)
 
 
 class Catalog:
@@ -62,7 +71,7 @@ class Catalog:
                 for conf in tiles:
                     if conf.get("auto_header"):
                         continue
-                    uid, title, _, room, aliases, _ = self.source[id(conf)]
+                    uid, title, _, room, aliases, _, _ = self.source[id(conf)]
                     cap = self.capability(conf, definition)
                     if not cap:
                         continue
@@ -86,7 +95,7 @@ class Catalog:
         cls = REGISTRY.get(resolve_type(conf, self.state))
         if cls and hasattr(cls.element.metadata, "STATES"):
             return Capability(conf, self.state, panel.get("stale_after",
-                              self.cfg.get("stale_after", STALE_AFTER)))
+                              self.cfg.get("stale_after", STALE_AFTER)), self.source[id(conf)][-1])
 
     def export(self):
         rooms = {}
@@ -117,7 +126,7 @@ class Catalog:
                 placed, rows = layout(block, cols)
                 items = []
                 for conf, y, x, w, h in placed:
-                    uid, _, title, room, _, unit = self.source[id(conf)]
+                    uid, _, title, room, _, unit, _ = self.source[id(conf)]
                     cap = self.capability(conf, panel)
                     entry = self.items.get(uid, {})
                     kind = resolve_type(conf, self.state)

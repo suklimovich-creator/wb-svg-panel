@@ -113,6 +113,11 @@ fi
 echo
 echo "==> ставлю $TARGET"
 git checkout --quiet "$TARGET"
+if [ -f tools/check_vendor_updates.py ] && ! python3 tools/check_vendor_updates.py; then
+    git checkout --quiet "$NOW"
+    echo "Проверка MCP не прошла, возвращена прежняя версия"
+    exit 1
+fi
 
 # Полная переустановка нужна, только если поменялось окружение: юнит,
 # конфиги nginx или сам установщик. В остальных случаях хватает рестарта.

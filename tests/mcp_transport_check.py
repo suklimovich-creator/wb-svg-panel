@@ -58,11 +58,7 @@ async def run(write):
 for write in (False, True):
     os.environ["WB_MCP_WRITE"] = str(int(write))
     with listener(cfg) as srv:
-        for i in range(100):
-            if srv.started:
-                break
-            time.sleep(.05)
-        assert srv.started
+        assert srv and srv.port == port
         asyncio.run(check())
         asyncio.run(run(write))
 print("OK MCP-7")

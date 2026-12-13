@@ -1,0 +1,18 @@
+schema: 3
+v2_enabled: true
+mcp_enabled: true
+rooms: {hall: Холл}
+http: {refresh: 2}
+panels:
+  pilot:
+    title: Пилот
+    cols: 2
+    interactive: true
+    tiles:
+      - {id: lamp, type: switch, room: hall, title: Свет, channel: sw/K1}
+      - {id: sensor, type: value, title: Температура, channel: msw/Temperature, unit: °C}
+      - {id: light, type: dimmer, title: Лента, channel: led/CCT1, channel_brightness: led/CCT1 Brightness, w: 2}
+  other:
+    title: Другая
+    tiles:
+      - {id: heat, type: thermostat, channel_target: heat/target, step: 0.5}

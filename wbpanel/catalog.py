@@ -46,7 +46,8 @@ def sources(cfg):
                        for j, v in enumerate(aliases)] if isinstance(aliases, list) else []
             title = field(doc, base + ("title",), original.get("title"))
             shown = field(doc, loc + ("title",), raw["title"]) if "title" in raw else title
-            yield id(conf), (uid, title, shown, room, list(filter(None, aliases)))
+            unit = field(doc, base + ("unit",), original.get("unit"))
+            yield id(conf), (uid, title, shown, room, list(filter(None, aliases)), unit)
 
 
 class Catalog:
@@ -61,7 +62,7 @@ class Catalog:
                 for conf in tiles:
                     if conf.get("auto_header"):
                         continue
-                    uid, title, _, room, aliases = self.source[id(conf)]
+                    uid, title, _, room, aliases, _ = self.source[id(conf)]
                     cap = self.capability(conf, definition)
                     if not cap:
                         continue
@@ -116,11 +117,11 @@ class Catalog:
                 placed, rows = layout(block, cols)
                 items = []
                 for conf, y, x, w, h in placed:
-                    uid, _, title, room, _ = self.source[id(conf)]
+                    uid, _, title, room, _, unit = self.source[id(conf)]
                     cap = self.capability(conf, panel)
                     entry = self.items.get(uid, {})
                     kind = resolve_type(conf, self.state)
-                    items.append(dict(id=uid, type=kind if kind in REGISTRY else "unknown",
+                    items.append(dict(id=uid, unit=unit if unit and len(unit) <= 12 else None, type=kind if kind in REGISTRY else "unknown",
                         title=title, room=room, x=x, y=y, w=w, h=h,
                         supported=bool(cap), state=cap.read() if cap else {},
                         actions=entry.get("actions", {}) if interactive else {}))

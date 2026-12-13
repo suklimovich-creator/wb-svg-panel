@@ -386,7 +386,16 @@ function drawCols(){
         return;
       }
       colsOpen = '';
-      if (this.hasAttribute('data-go')) {
+      if (this.hasAttribute('data-renderer')) {
+      if (this.getAttribute('data-renderer') === 'v2') {
+        var url = new URL(location.href);
+        url.searchParams.delete('fallback');
+        url.searchParams.set('renderer', 'v2');
+        location.assign(url.href);
+      } else closeMenu();
+      return;
+    }
+    if (this.hasAttribute('data-go')) {
         location.href = 'themes' + (THEME ? '?theme=' + THEME : ''); return;
       }
       if (this.hasAttribute('data-t')) saveTheme(this.getAttribute('data-t'));
@@ -537,6 +546,8 @@ function drawMenu(){
   var cols = [['', 'авто']].concat(['2','3','4','5','6','7','8','9'].map(function(v){ return [v, v]; }));
   var html = '<div class="mh">Плиток в ряд</div>' + row('num', cols, COLS, 'data-v')
            + '<div class="mh">Тема</div>' + row('', THEMES, THEME, 'data-t');
+  if (CONTROLS.v2) html += '<div class="mh">Отображение панели</div>' +
+    row('', [['v1','V1'],['v2','V2 · просмотр']], 'v1', 'data-renderer');
   if (HAS_SECTIONS) html += '<div class="mh">Разделы</div>' + row('', MODES, MODE, 'data-m');
   html += '<div class="mh">Это устройство</div>'
         + row('', [['auto', 'авто' + (weakDevice() ? ' (облегчённо)' : '')],
@@ -560,9 +571,18 @@ function drawMenu(){
            : '');
   html += '<a class="mlink" data-go="themes">все темы на витрине…</a>';
   m.innerHTML = html;
-  var btns = m.querySelectorAll('[data-v],[data-t],[data-m],[data-go],[data-lite],[data-live],[data-drag],[data-padclose],[data-saver]');
+  var btns = m.querySelectorAll('[data-renderer],[data-v],[data-t],[data-m],[data-go],[data-lite],[data-live],[data-drag],[data-padclose],[data-saver]');
   for (var i = 0; i < btns.length; i++) btns[i].onclick = function(e){
     e.stopPropagation();
+    if (this.hasAttribute('data-renderer')) {
+      if (this.getAttribute('data-renderer') === 'v2') {
+        var url = new URL(location.href);
+        url.searchParams.delete('fallback');
+        url.searchParams.set('renderer', 'v2');
+        location.assign(url.href);
+      } else closeMenu();
+      return;
+    }
     if (this.hasAttribute('data-go')) { location.href = 'themes' + (THEME ? '?theme=' + THEME : ''); return; }
     if (this.hasAttribute('data-t')) saveTheme(this.getAttribute('data-t'));
     else if (this.hasAttribute('data-m')) { MODE = this.getAttribute('data-m'); saveFold(); }
@@ -828,4 +848,18 @@ function pub(topic, value){
 function brightnessRaw(node, fraction, maximum){
   var minimum = parseFloat(node.getAttribute('data-bright-min') || '0');
   return Math.round(minimum + fraction * (maximum - minimum));
+}
+
+if (CONTROLS.v2 && /[?&]fallback=(type|api)(&|$)/.test(location.search)) {
+  var noticeV2 = document.createElement('div');
+  noticeV2.setAttribute('role','status');
+  noticeV2.style.cssText = 'position:fixed;bottom:15px;left:5%;right:5%;z-index:200;background:#242e3e;color:white;padding:12px;border-radius:12px;text-align:center';
+  noticeV2.textContent = /[?&]fallback=type(&|$)/.test(location.search) ?
+    'Открыта V1. В этой панели есть плитки, которые V2 пока не поддерживает.' :
+    'Данные V2 недоступны. Открыта V1.';
+  document.body.appendChild(noticeV2);
+  setTimeout(function(){ noticeV2.remove(); }, 6500);
+  var cleanV2 = new URL(location.href);
+  cleanV2.searchParams.delete('fallback');
+  history.replaceState(history.state, '', cleanV2.href);
 }

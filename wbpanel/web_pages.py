@@ -306,6 +306,12 @@ def panel_html(name):
     interactive = bool(panel_conf.get("interactive",
                        web.config.get("interactive", False))) or showcase.is_demo(name)
 
+    preview = web.config.get("v2_enabled") is True and name in web.config.panels
+    if preview and request.args.get("renderer") == "v2":
+        return Response(web._template("pilot.html").render(
+            name=name, version=__version__, interval=max(2, every) * 1000),
+            mimetype="text/html", headers={"Cache-Control": "no-store"})
+
     html_page = wrapper_html()
     palette.refresh(0)
     for mark, value in (
@@ -316,6 +322,7 @@ def panel_html(name):
             # Ручки (1.51): отклик сразу и жесты на плитках - у панели или
             # общие; устройство может выбрать своё в меню шестерёнки.
             ("__CONTROLS__", json.dumps({
+                "v2": preview,
                 "section_mode": section_mode(panel_conf),
                 "live": bool(panel_conf.get("live_controls", web.config.get("live_controls", False))),
                 "drag": bool(panel_conf.get("tile_gestures", web.config.get("tile_gestures", False))),

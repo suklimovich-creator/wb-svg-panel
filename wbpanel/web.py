@@ -477,12 +477,14 @@ def main():
     port = int(http.get("port", 8088))
     log.info("HTTP слушает http://%s:%s/  (панели: %s)",
              host, port, ", ".join(sorted(config.panels)) or "нет")
-    try:
-        from waitress import serve
-        serve(app, host=host, port=port,
-              threads=int(http.get("threads", 16)), _quiet=True)
-    except ImportError:
-        app.run(host=host, port=port, threaded=True)
+    from .mcp_transport import listener
+    with listener(config):
+        try:
+            from waitress import serve
+            serve(app, host=host, port=port,
+                  threads=int(http.get("threads", 16)), _quiet=True)
+        except ImportError:
+            app.run(host=host, port=port, threaded=True)
 
 
 # Маршруты по модулям (с 1.46). Импорт в самом низу: модули берут отсюда

@@ -8,7 +8,29 @@ h2,h3{margin:0}small{color:#bad0e6}input{font:inherit;padding:9px;width:100%;box
 </style>
 <a href="../">← Панели</a> · <a href="">Обновить</a>
 <h1>Диагностика MCP</h1>
-<section>Панель {{version}} · MQTT {{'подключён' if connected else 'отключён'}}<br>
+<style>
+button,select{font:inherit;background:#28425b;color:white;border:0;border-radius:8px;margin:6px 0;padding:10px;max-width:100%}
+button{background:#74dece;color:#101b28;cursor:pointer}button:disabled{opacity:.55}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}#issued{color:#ffd697}
+</style>
+<section><h2>Настройки и проверка</h2>
+<p>Используйте HTTPS или локальный SSH-туннель. Отдельный ключ WB_MCP_ADMIN задаётся в службе панели.</p>
+<input type="password" id="admin" autocomplete="off" placeholder="Ключ администратора" aria-label="Ключ администратора">
+<button id="connect">Войти</button>
+<div id="controls" hidden>
+<select id="mode" aria-label="Доступ"><option value="off">Отключён</option><option value="read">Чтение</option><option value="write">Чтение и управление</option></select>
+<button id="save">Применить</button> <button id="rotate">Сменить токен</button>
+<pre id="issued"></pre>
+<div id="test" hidden>
+<h3>Проверка через MCP</h3>
+<button id="load">Обновить каталог</button>
+<select id="device" aria-label="Элемент"></select>
+<select id="action" aria-label="Действие"></select>
+<form id="send"><div id="args"></div><button>Выполнить</button></form>
+<small>Команды реальные. sent означает отправку. Для проверки выберите «Прочитать состояние».</small>
+</div></div><pre role="status" id="result"></pre></section>
+<script src="../static/mcp.js?v={{version}}" defer></script>
+<section id="initial">Панель {{version}} · MQTT {{'подключён' if connected else 'отключён'}}<br>
 <strong>{% if runtime.error %}Ошибка запуска. Проверьте токен и порт в журнале службы.
 {% elif runtime.running %}127.0.0.1:{{runtime.port}}/mcp · {{'управление разрешено' if runtime.write and enabled else 'только чтение' if enabled else 'доступ отключён'}}
 {% else %}Сервер остановлен{% endif %}</strong>

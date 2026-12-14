@@ -1,0 +1,85 @@
+(function(){
+ 'use strict';
+ function el(id){return document.getElementById(id);}
+ var items=[],busy=false;
+ function option(field,text,value){field.add(new Option(text,value));}
+ function request(data,done){
+   if(busy)return;
+   busy=true;
+   el('result').textContent='Запрос…';
+   var xhr=new XMLHttpRequest();
+   xhr.open('POST',location.pathname);
+   xhr.timeout=15000;
+   xhr.setRequestHeader('Content-Type','application/json');
+   xhr.setRequestHeader('X-WB-Editor','1');
+   xhr.setRequestHeader('X-MCP-Admin',el('admin').value.trim());
+   xhr.onloadend=function(){
+     busy=false;
+     var r;
+     try{r=JSON.parse(xhr.responseText);}catch(e){r={error:'Нет ответа. Проверьте состояние перед повтором.'};}
+     el('result').textContent=r.error||JSON.stringify(r.result||r.runtime,null,2);
+     if(xhr.status===200&&!r.error)done(r);
+   };
+   xhr.send(JSON.stringify(data));
+ }
+ function runtime(r){
+   var s=r.runtime;
+   el('initial').hidden=true;
+   el('controls').hidden=false;
+   el('mode').value=s.running?(s.write?'write':'read'):'off';
+   el('test').hidden=!s.running;
+   el('issued').textContent=r.issued?'Скопируйте токен сейчас, он показан один раз\n'+r.issued:'';
+   items=[];el('device').options.length=0;choose();
+   if(s.running)load();
+ }
+ el('admin').oninput=function(){el('controls').hidden=true;el('issued').textContent=el('result').textContent='';};
+ el('connect').onclick=function(){request({op:'status'},runtime);};
+ function save(rotate){
+   var mode=el('mode').value;
+   if(confirm('Доступ «'+el('mode').selectedOptions[0].text+'». Смена режима или токена отзовёт старый ключ. Применить?'))
+     request({op:'save',rotate:rotate,mode:mode},runtime);
+ }
+ el('save').onclick=function(){save(false);};
+ el('rotate').onclick=function(){save(true);};
+ function load(){
+   request({name:'find_elements'},function(r){
+     items=r.result.elements;
+     el('device').options.length=0;
+     items.forEach(function(e,i){option(el('device'),[e.room,e.title,e.id].filter(Boolean).join(' · '),i);});
+     choose();
+     el('result').textContent='Элементов в MCP — '+items.length;
+   });
+ }
+ el('load').onclick=load;
+ function current(){return items[el('device').selectedIndex];}
+ function choose(){
+   var e=current(),a=el('action');
+   a.options.length=0;
+   el('send').hidden=!e;
+   if(!e)return;
+   option(a,'Прочитать состояние','get_states');
+   Object.keys(e.actions).forEach(function(k){option(a,k,k);});
+   fields();
+ }
+ function fields(){
+   var a=current().actions[el('action').value],root=el('args');
+   root.textContent='';
+   Object.keys(a?a.properties:{}).forEach(function(k){
+     var p=a.properties[k],choices=p.type==='boolean'?[true,false]:p.enum;
+     var x=document.createElement(choices?'select':'input');
+     if(choices)choices.forEach(function(v){option(x,String(v),JSON.stringify(v));});
+     else{x.type='number';x.min=p.minimum;x.max=p.maximum;x.step=p.step||'any';x.required=true;}
+     x.name=k;
+     root.appendChild(document.createTextNode(k+' '+(p.unit||'')+' '));
+     root.appendChild(x);
+   });
+ }
+ el('device').onchange=choose;el('action').onchange=fields;
+ el('send').onsubmit=function(event){
+   event.preventDefault();
+   var e=current(),name=el('action').value,write=name!=='get_states',args=write?{uid:e.id}:{ids:[e.id]};
+   Array.prototype.forEach.call(el('args').children,function(x){args[x.name]=x.type==='number'?Number(x.value):JSON.parse(x.value);});
+   if(!write||confirm('Отправить '+name+' '+JSON.stringify(args)+'?'))
+     request({name:name,args:args,confirm:write},function(){el('action').selectedIndex=0;fields();});
+ };
+}());

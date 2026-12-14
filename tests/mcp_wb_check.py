@@ -99,3 +99,38 @@ with listener(cfg):
     assert call("run_scene", "off")["isError"] and not sent
 assert not status()["running"]
 print("OK WB MCP")
+
+os.environ["WB_MCP_ADMIN"] = secrets.token_hex(32)
+headers = {"X-WB-Editor": "1", "X-MCP-Admin": os.environ["WB_MCP_ADMIN"]}
+
+
+def post(**data):
+    return client.post("/integrations/mcp", headers=headers, json=data)
+
+
+cfg.data["mcp_enabled"] = True
+with listener(cfg):
+    assert client.post("/integrations/mcp", json={}).status_code == 403
+    headers["Origin"] = "https://invalid.example"
+    assert post(op="status").status_code == 403
+    del headers["Origin"]
+    read = post(op="save", mode="read")
+    assert read.json["issued"] and not status()["write"]
+    assert rpc("tools/list") == 401
+    assert post(name="find_elements").json["result"]["elements"]
+    cmd = dict(name="run_scene", args=dict(uid="inline:p:off"))
+    assert post(**cmd, confirm=True).status_code == 400
+    key = post(op="save", mode="write").json["issued"]
+    assert post(**cmd).status_code == 400 and not sent
+    assert post(**cmd, confirm=True).json["result"]["status"] == "sent"
+    assert len(sent) == 1
+with listener(cfg):
+    assert status()["write"] and key.encode() not in client.get("/integrations/mcp").data
+    from unittest.mock import patch
+    with patch.object(Path, "replace", side_effect=OSError):
+        assert post(op="save", mode="off").status_code == 400
+    assert status()["write"]
+    assert post(op="save", mode="off").status_code == 200
+with listener(cfg):
+    assert not status()["running"]
+print("MCP admin OK")

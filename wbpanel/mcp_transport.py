@@ -3,9 +3,7 @@ import hmac
 import os
 import inspect
 from typing import Any
-from contextlib import contextmanager
 
-from .const import log
 
 
 def authorization(token):
@@ -135,35 +133,4 @@ def application(token, writable=False, port=8099):
     return server
 
 
-_status = {"running": False, "write": False, "port": None, "error": False}
-
-
-def status():
-    return dict(_status)
-
-
-@contextmanager
-def listener(cfg):
-    """Отказ дополнительного порта не останавливает V1."""
-    _status.update(running=False, write=False, port=None, error=False)
-    if cfg.get("mcp_enabled") is not True:
-        yield None
-        return
-    try:
-        port = int(cfg.get("mcp_port", 8099))
-        if not 1 <= port <= 65535:
-            raise ValueError("port")
-        writable = os.environ.get("WB_MCP_WRITE") == "1"
-        server = application(os.environ.get("WB_MCP_TOKEN", ""), writable, port)
-        http = server.start(host="127.0.0.1", port=port)
-    except Exception as err:
-        _status["error"] = True
-        log.error("MCP не запущен (%s). Проверьте порт и WB_MCP_TOKEN", type(err).__name__)
-        yield None
-        return
-    _status.update(running=True, write=writable, port=port)
-    try:
-        yield http
-    finally:
-        _status.update(running=False, write=False, port=None)
-        server.stop()
+from .mcp_admin import listener, status  # noqa: E402,F401

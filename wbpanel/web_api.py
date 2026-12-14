@@ -226,11 +226,14 @@ def _catalog():
     return Catalog(web.config, state, allowed_topics())
 
 
+from .mcp_admin import enabled as mcp_enabled
+
+
 def mcp_catalog():
     """Внутренний вызов. Сетевой транспорт подключается отдельно."""
     web.config.reload()
     with web.config._lock:
-        if web.config.get("mcp_enabled") is not True:
+        if not mcp_enabled(web.config):
             raise PermissionError("disabled")
         return _catalog().export()
 
@@ -239,7 +242,7 @@ def perform_action(uid, name, args):
     """Перепроверяем разрешения по текущему конфигу перед отправкой."""
     web.config.reload()
     with web.config._lock:
-        if web.config.get("mcp_enabled") is not True:
+        if not mcp_enabled(web.config):
             raise PermissionError("disabled")
         catalog = _catalog()
         if uid not in catalog.targets:

@@ -604,12 +604,16 @@ def healthz():
                     mimetype="application/json")
 
 
-@app.route("/integrations/mcp")
+@app.route("/integrations/mcp", methods=["GET", "POST"])
 def mcp_diagnostics():
-    from .mcp_transport import status
+    from .mcp_admin import status, manage, enabled as is_enabled
+    if request.method == "POST":
+        response = app.make_response(manage())
+        response.headers["Cache-Control"] = "no-store"
+        return response
     from .web_api import mcp_catalog
     web.config.reload()
-    enabled = web.config.get("mcp_enabled") is True
+    enabled = is_enabled(web.config)
     catalog = None
     failed = False
     if enabled and web.config.get("mcp_diagnostics") is True:

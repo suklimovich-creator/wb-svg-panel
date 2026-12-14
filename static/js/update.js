@@ -342,6 +342,7 @@ function paintPanel(svg, seq, fresh){
   for (var h in holds) if (holds.hasOwnProperty(h)) { holding = true; break; }
   if (svg === shownSvg && !holding && host.querySelector('svg')) {
     shownSeq = seq;
+    if (PERF) perfTabDone(seq, 0);
     if (fresh) connectionState('', seq);
     host.classList.remove('wait'); err.style.display = 'none';
     return;
@@ -366,7 +367,6 @@ function paintPanel(svg, seq, fresh){
   shownSvg = svg;
   if (fresh) connectionState('', seq);
   document.body.classList.remove('panel-starting');
-  dockBar();
   if (!DEMO) navScale();
   if (!startupScrollDone) {
     startupScrollDone = true;
@@ -383,6 +383,7 @@ function paintPanel(svg, seq, fresh){
   pageBg(root);
   dockBar();
   host.dispatchEvent(new Event('panelbound'));
+  if (SECT_MODE === 'tabs' && fresh) warmTabs(svg);
   glassScroll();
   if (!DEMO) setTimeout(navScale, 0);
   host.classList.remove('wait');
@@ -497,12 +498,22 @@ function unpackFrame(t, key, base){
     return base.blocks[x];
   }).join(blockMark);
 }
-function takeSvg(r, base){
+function takeSvg(r, base, background){
   return r.text().then(function(t){
+    if (background) {
+      // Не заменяем голову и кадр видимой вкладки данными фоновой.
+      if (r.headers.get('X-Panel-Lean') === '1') {
+        if (!base || base.mark !== r.headers.get('X-Panel-Head')) throw new Error('Вкладка');
+        var height = r.headers.get('X-Panel-Height');
+        t = (height ? withHeight(base.text,height) : base.text) + t;
+      }
+      return completeSvg(t);
+    }
     if (PERF) perfNet(t.length, r.headers && r.headers.get && r.headers.get('X-Panel-Lean') === '1');
     var mark = r.headers && r.headers.get ? r.headers.get('X-Panel-Head') : null;
     var frame = mark && r.headers.get('X-Panel-Frame');
     var delta = mark && r.headers.get('X-Panel-Delta');
+    if (PERF && delta) perfS.deltas++;
     if (r.headers && r.headers.get && r.headers.get('X-Panel-Lean') === '1') {
       if (HEAD && HEAD.mark === mark) {
         var h = r.headers.get('X-Panel-Height');
@@ -520,7 +531,7 @@ function takeSvg(r, base){
     lastFrame = at > 0 && frame ? {key:frame, blocks:t.slice(at).split(blockMark)} : null;
     return t;
   }).catch(function(error){
-    if (CONTROLS.renderer === 'v2') { HEAD = lastFrame = VER = null; }
+    if (!background && CONTROLS.renderer === 'v2') { HEAD = lastFrame = VER = null; }
     throw error;
   });
 }
@@ -688,7 +699,9 @@ function videoAwake(){
   if (p && p.catch) p.catch(function(){ /* нужен жест пользователя */ });
   // если браузер потребовал жест - запустим при первом касании
   document.addEventListener('touchstart', function once(){
-    v.play(); document.removeEventListener('touchstart', once);
+    var retry = v.play();
+    if (retry && retry.catch) retry.catch(function(){});
+    document.removeEventListener('touchstart', once);
   });
 }
 keepAwake();
@@ -752,6 +765,20 @@ schedule(800);
    догоняют. Только текст ответа, без разбора, - слабому планшету это
    ничего не стоит; раз в PREFETCH_MS, пока страница на экране. */
 var PREFETCH_MS = 90000, prefetchBusy = false;
+var warmLayout = '', warmTimer;
+function tabQuery(key){
+  var keep = OPENED;
+  OPENED = key;
+  try { return Q(); } finally { OPENED = keep; }
+}
+function warmTabs(svg){
+  var layout = tabQuery(''), active = host.querySelector('[data-tab="1"][data-folded="0"]');
+  if (!OPENED && active) remember(tabQuery(active.getAttribute('data-section')), svg);
+  if (warmLayout === layout) return;
+  warmLayout = layout;
+  clearTimeout(warmTimer);
+  warmTimer = setTimeout(prefetchTabs, 180);
+}
 function prefetchTabs(){
   if (panelBlocked || prefetchBusy || SECT_MODE !== 'tabs' || STILL) return;
   if (typeof saverOn !== 'undefined' && saverOn) return;
@@ -759,22 +786,24 @@ function prefetchTabs(){
   var nodes = host.querySelectorAll('[data-tab="1"][data-section]'), keys = [];
   for (var i = 0; i < nodes.length; i++) {
     var k = nodes[i].getAttribute('data-section');
-    if (k && k !== OPENED && keys.indexOf(k) < 0) keys.push(k);
+    if (k && k !== OPENED && nodes[i].getAttribute('data-folded') === '1' && keys.indexOf(k) < 0)
+      keys.push(k);
   }
+  if (keys[0] === 'activities') keys.push(keys.shift());
   prefetchBusy = true;
   (function next(){
     var key = keys.shift();
-    if (!key || SECT_MODE !== 'tabs') { prefetchBusy = false; return; }
-    var keep = OPENED;
-    OPENED = key; var q = Q(); OPENED = keep;
+    if (!key || SECT_MODE !== 'tabs' || panelBlocked || document.hidden ||
+        (typeof saverOn !== 'undefined' && saverOn)) { prefetchBusy = false; return; }
+    if (key === OPENED) { next(); return; }
+    var q = tabQuery(key), head = HEAD;
     var hit = svgCache[q];
     if (hit && Date.now() - hit.at < PREFETCH_MS / 2) { next(); return; }
-    fetch(svgUrl(q), {cache: 'no-store'})
-      .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return takeSvg(r); })
-      .then(function(svg){ if (svg.indexOf('<svg') >= 0) remember(q, svg); })
+    panelRequest(svgUrl(q), {cache:'no-store'}, function(r){ return takeSvg(r,head,true); }, 10000)
+      .then(function(svg){ if (svgCache[q] === hit && q !== Q()) remember(q, svg); })
       .then(null, function(){})
-      .then(function(){ setTimeout(next, 400); });
+      .then(function(){ setTimeout(next, 150); });
   })();
 }
-setTimeout(prefetchTabs, 4000);
+
 setInterval(prefetchTabs, PREFETCH_MS);

@@ -67,12 +67,15 @@ const assert = require('assert');
     }));
     // Preserve the last complete screensaver on a failed refresh.
     await p.evaluate(()=>{CONTROLS.saver_panel='acc';saverShow();});
-    await p.waitForFunction(()=>saverEl.querySelector('.sv-panel').getAttribute('src'));
-    const src=await p.locator('.sv-panel').getAttribute('src');
+    const frame=p.locator('.sv-inline svg:visible, .sv-panel[src]:visible').first();
+    await frame.waitFor();
+    const previous=await frame.elementHandle();
+    const src=await previous.getAttribute('src');
     fault='broken';await p.evaluate(()=>saverPanel());
     await p.waitForFunction(()=>!!SAVER_ERR);
-    assert.equal(await p.locator('.sv-panel').getAttribute('src'),src);
-    assert(await p.locator('.sv-panel').isVisible());
+    assert(await previous.evaluate(el=>el.isConnected));
+    assert.equal(await previous.getAttribute('src'),src);
+    assert(await previous.isVisible());
     fault='';await p.evaluate(()=>saverHide());
     // Compatible upgrades keep fresh data, controls and fullscreen alive.
     for (const f of ['editor','compatible']) {
@@ -129,6 +132,31 @@ const assert = require('assert');
     await controls.waitForFunction(()=>saverOn);
     await controls.unrouteAll({behavior:'ignoreErrors'});
     await controls.close();
+    // Prefetched tabs must display while the network is stalled.
+    const tabs=await ctx.newPage();
+    await tabs.goto(base+'tabs.html?renderer=v2&perf=1');
+    await tabs.waitForFunction(()=>['ac_light','ac_dark','scn'].every(k=>svgCache[tabQuery(k)]));
+    let resume;
+    const stall=new Promise(r=>{resume=r;});
+    await tabs.route('**/tabs.svg?*',async route=>{await stall;await route.continue();});
+    try {
+      const current=await tabs.evaluate(()=>{
+        function select(key){
+          toggleSection(document.querySelector('#tabdock [data-section="'+key+'"]'));
+          return document.querySelector('#tabdock [data-folded="0"]').getAttribute('data-section');
+        }
+        const keys=[select('ac_dark'),select('ac_light')];
+        delete svgCache[tabQuery('scn')];
+        select('scn');
+        keys.push(select('ac_light'));
+        return [keys,perfS.hits,OPENED];
+      });
+      assert.deepStrictEqual(current,[['ac_dark','ac_light','ac_light'],3,'ac_light']);
+    } finally {resume();}
+    await tabs.waitForFunction(()=>!inflight);
+    assert.equal(await tabs.locator('#tabdock [data-folded="0"]').getAttribute('data-section'),'ac_light');
+    await tabs.unrouteAll({behavior:'ignoreErrors'});
+    await tabs.close();
     // Server version changes must not reload, including overlay close.
     fault='version';await p.evaluate(()=>refresh(true));
     await p.waitForFunction(()=>panelIncompatible && panelBlocked);

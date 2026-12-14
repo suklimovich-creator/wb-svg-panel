@@ -263,7 +263,10 @@ function toggleSection(node){
   if (node.getAttribute('data-tab')) {
     // Вкладка: открытая остаётся открытой - пустого экрана под рядом
     // вкладок не бывает.
-    if (node.getAttribute('data-folded') !== '1') return;
+    if (node.getAttribute('data-folded') !== '1' &&
+        (!OPENED || OPENED === key || !host.classList.contains('wait'))) return;
+    // Отложенный при прокрутке кадр уже не соответствует выбранной комнате.
+    pendingSvg = null;
     OPENED = key;
   } else if (SECT_MODE === 'accordion') {
     // В гармошке раскрыт ровно один раздел. Нажатие на свёрнутый
@@ -306,7 +309,7 @@ function Q(){
   // Раскрытая строка активностей меняет высоту всей панели. Высоту знает
   // только HTML-список; включаем её в адрес и ключ кэша вместе со свёрткой.
   var acth = typeof window.actPanelHeight === 'function' ? window.actPanelHeight() : 0;
-  if (acth) parts.push('acth=' + acth);
+  if (acth && ((MODE || SECT_MODE) !== 'tabs' || OPENED === 'activities' || !OPENED)) parts.push('acth=' + acth);
   if (LITE) parts.push('lite=1');
   if (COLS) parts.push('cols=' + COLS);
   if (THEME) parts.push('theme=' + THEME);
@@ -632,7 +635,7 @@ function menuOutside(e){
    Снимок экрана с этой плашкой - всё, что нужно для разбора. */
 var PERF = /[?&]perf=1/.test(location.search);
 var perfS = {apply: [], patched: 0, full: 0, bytes: 0, lean: 0, frames: [], why: {},
-             tabs: [], tabWait: [], taps: 0, missed: {}};
+             tabs: [], tabWait: [], deltas: 0, hits: 0, taps: 0, missed: {}};
 /* Вкладки (1.60, для п.9 и 20 бэклога): от нажатия до новой вкладки на
    экране - всего и из них ожидание ответа; нажатия, которые панель не
    приняла, и почему (защита после окна, прокрутка перед касанием). */
@@ -641,6 +644,7 @@ function perfTabStart(cached){ if (PERF) perfTab = {t0: perfNow(), seq: reqSeq +
 function perfTabDone(seq, applyMs){
   if (!PERF || !perfTab || seq < perfTab.seq) return;
   var all = perfNow() - perfTab.t0;
+  if (perfTab.cached) perfS.hits++;
   perfS.tabs.push(all); perfS.tabWait.push(Math.max(0, all - applyMs));
   if (perfS.tabs.length > 30) { perfS.tabs.shift(); perfS.tabWait.shift(); }
   perfTab = null; perfDraw();
@@ -709,7 +713,8 @@ function perfDraw(){
     + ' · тема ' + (rootTheme() || '?')
     + '\nобновление: разбор+вставка ' + perfStat(perfS.apply) + ' (медиана / худшее)'
     + '\n  точечно ' + perfS.patched + ' (со сдвигом ' + perfMerged + (TEXT_PARTS ? (HTML_PARTS ? '' : ', части XML') : ', через разбор') + '), целиком ' + perfS.full + perfWhyText()
-    + ', без головы ' + perfS.lean
+    + ', без головы ' + perfS.lean + ', дельт ' + perfS.deltas
+    + ', вкладок из кэша ' + perfS.hits
     + ', последнее ' + Math.round(perfS.bytes / 1024) + ' КБ'
     + '\nпрокрутка: кадр ' + perfStat(perfS.frames) + (perfS.frames.length ? '' : ' — полистайте панель')
     + '\nвкладка: ' + (perfS.tabs.length ? perfStat(perfS.tabs) + ', из них ждали ответ ' + perfStat(perfS.tabWait)

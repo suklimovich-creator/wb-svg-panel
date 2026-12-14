@@ -38,7 +38,7 @@ const editor = fs.readFileSync(path.join(ROOT, 'templates/editor.html'), 'utf8')
 const editorOrder = [];
 editor.replace(/<script src="\{\{ root \}\}static\/js\/([\w-]+)\.js/g,
   function (_, name) { editorOrder.push(name); });
-if (editorOrder.join() !== 'topic-picker,editor') {
+if (editorOrder.join() !== 'topic-picker,renderer,editor') {
   bad++;
   console.log('Неверный порядок файлов JS редактора: ' + editorOrder.join(', '));
 }

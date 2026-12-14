@@ -629,6 +629,19 @@
                 return;
             }
             if (!isPanel && !padOpen) { return; }
+            var warning = '';
+            if (isPanel && byId('preview-renderer').value === 'v2') {
+                try {
+                    if (!v2Supported()) { throw new Error('SVG'); }
+                    var root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
+                    if (root.localName !== 'svg') { throw new Error('SVG'); }
+                    // Как в панели, но без bind. Итог остаётся изолированным в img.
+                    svg = new XMLSerializer().serializeToString(v2Panel(root));
+                } catch (failure) {
+                    byId('preview-renderer').value = 'v1';
+                    warning = 'V2 недоступна в этом браузере. Показана V1.';
+                }
+            }
             // Decode away from the document: the previous preview keeps its height until ready.
             var ready = new Image();
             ready.onload = function () {
@@ -636,7 +649,7 @@
                 target.src = ready.src;
                 target.hidden = false;
                 if (isPanel) { byId('layout').hidden = true; byId('refresh-preview').hidden = true; }
-                feedback.textContent = '';
+                feedback.textContent = warning;
             };
             ready.onerror = function () {
                 if (token !== (isPanel ? previewToken : padToken)) { return; }
@@ -927,6 +940,7 @@
         if (busy || !leaveEdits()) { event.preventDefault(); return; }
         remember();
     };
+    byId('preview-renderer').onchange = function () { refreshPreview(true); };
     byId('theme').onchange = function () { refreshPreview(true); };
     byId('cols').onchange = function () { refreshPreview(true); };
     byId('refresh-preview').onclick = function () { refreshPreview(true); };

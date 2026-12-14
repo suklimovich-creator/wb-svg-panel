@@ -2,6 +2,22 @@
    сцена сохраняется между кадрами, включая привязки жестов и пультов.
    Тип задаёт реестр сервера через data-art. Вложенные кнопки и зоны
    не являются самостоятельными плитками. */
+function v2Supported(){
+  try {
+    var probe = document.createElementNS('http://www.w3.org/2000/svg','g');
+    probe.setAttributeNS(null,'data-ok','1');
+    return !!(window.DOMParser && window.XMLSerializer && document.importNode &&
+      probe.hasAttributeNS(null,'data-ok') && probe.removeAttributeNS);
+  } catch (e) { return false; }
+}
+if (typeof CONTROLS !== 'undefined' && CONTROLS.renderer === 'v2' && !v2Supported()) {
+  CONTROLS.renderer = 'v1';
+  var v2Warning = document.createElement('div');
+  v2Warning.textContent = 'Открыта V1. В этом браузере нет нужных функций SVG для V2.';
+  v2Warning.style.cssText = 'position:fixed;bottom:10%;left:5%;right:5%;z-index:9999;background:#242e3e;color:white;padding:12px';
+  document.body.appendChild(v2Warning);
+  setTimeout(function(){ if (v2Warning.parentNode) v2Warning.parentNode.removeChild(v2Warning); },6500);
+}
 function v2Kind(el){
   return !!(el && el.nodeType === 1 && el.localName === 'g' && el.getAttribute('data-art'));
 }
@@ -25,7 +41,7 @@ function v2Create(src){
   return dst;
 }
 function v2Panel(root){
-  var group = mainOf(root), svg = document.importNode(root,false);
+  var group = root.querySelector('[data-main="1"]'), svg = document.importNode(root,false);
   for (var c=root.firstChild; c; c=c.nextSibling) {
     if (c !== group) svg.appendChild(document.importNode(c,true));
     else {

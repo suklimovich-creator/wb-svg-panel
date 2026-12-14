@@ -82,12 +82,21 @@ async function until(fn) {
       }
     };
     w.eval(fs.readFileSync(root + '/static/js/topic-picker.js', 'utf8'));
+    w.eval(fs.readFileSync(root + '/static/js/renderer.js', 'utf8'));
+    let created=0;
+    const build=w.v2Panel;
+    w.v2Panel=function(source){created++;return build(source);};
     w.eval(fs.readFileSync(root + '/static/js/editor.js', 'utf8'));
     await until(() => !el('workspace').hidden && !el('panels').disabled);
     function choose(id, value) { el(id).value = value; el(id).dispatchEvent(new w.Event('change')); }
     function submit(id) { el(id).dispatchEvent(new w.Event('submit', {cancelable: true})); }
     function selectedTile() { d.querySelector('#instances button').click(); }
     assert(el('library-link').href.endsWith('/editor/library'));
+    choose('preview-renderer','v2');
+    await until(()=>created > 0);
+    assert.strictEqual(el('preview-image').tagName, 'IMG');
+    assert.strictEqual(d.querySelector('.preview svg'),null);
+    choose('preview-renderer','v1');
     selectedTile();
     assert(el('binding-title').textContent.includes('Общая'));
     assert(el('binding-scope').textContent.includes('a, b, summary'));

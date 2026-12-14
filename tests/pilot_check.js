@@ -89,7 +89,7 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   }
   for(const type of ['switch','dimmer','light','curtain','roller','scene','scenes','thermostat','value','clock','forecast','chart','header','camera','ac','fancoil','tv','list','today','agenda','link','leak','valve']) assert(kinds.has(type),type);
   assert.deepStrictEqual(await (await fetch(base+'_log')).json(),[]);
-  await p.goto(base+'pilot.html?renderer=v2');
+  await p.goto(base+'pilot.html?renderer=v2&perf=1');
   await p.waitForSelector('#host [data-art="switch"]');
   await p.waitForTimeout(650);
   await p.evaluate(()=>{
@@ -100,6 +100,7 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   await p.waitForFunction(()=>document.querySelector('[data-art="switch"]').getAttribute('data-state')==='0');
   await p.waitForTimeout(1300);
   assert.deepStrictEqual(await (await fetch(base+'_log')).json(),[['/devices/sw/controls/K1/on','0']]);
+  await p.waitForFunction(()=>perfS.deltas>0);
   assert(await p.evaluate(()=>beforeSwitch.isConnected && beforeSensor.isConnected));
   await p.locator('#host [data-art="dimmer"]').hover();
   await p.mouse.down();await p.waitForTimeout(780);await p.mouse.up();
@@ -115,6 +116,15 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   const sent=await (await fetch(base+'_log')).json();
   assert.strictEqual(sent.length,2);
   assert.strictEqual(sent[1][0],'/devices/fc/controls/fan/on');
+  await p.route('**/renderer.js?*',async route=>{
+    const response=await route.fetch();
+    const body=(await response.text()).replace('function v2Supported(){','function v2Supported(){ return false;');
+    await route.fulfill({response,body});
+  });
+  await p.goto(base+'pilot.html?renderer=v2');
+  await p.waitForSelector('#host [data-art="switch"]');
+  assert.strictEqual(await p.evaluate(()=>CONTROLS.renderer),'v1');
+  assert.strictEqual((await (await fetch(base+'_log')).json()).length,2);
   assert.deepStrictEqual(errors,[]);
   console.log('OK V2');
  } finally {child.kill();if(browser)await browser.close();}

@@ -25,6 +25,11 @@ panels:
       - {type: scenes, id: group, items: [{title: cinema, channel: scenes/cinema}]}
       - {type: roller, id: roller, channel: ro/pos, inverted: true}
       - {type: curtain, id: curtain, channel: cu/pos}
+      - {type: ac, id: cool, device: cool}
+      - {type: tv, id: tv, device: screen}
+      - {type: leak, id: water, channel: water/wet}
+      - {type: valve, id: tap, channel: water/tap, invert: true}
+      - {type: fancoil, id: fan, channel_switch: fc/power, channel_fan: fc/fan, channel_mode: fc/mode, channel_target: fc/target}
 """)
 web, _, cfg, sent = env.setup(str(path), freeze_time=False)
 from wbpanel.mcp_transport import listener, status
@@ -46,8 +51,8 @@ with socket.socket() as sock:
         assert client.get("/healthz").status_code == 200
 
 
-def call(name, key, **args):
-    return rpc("tools/call", dict(name=name, arguments=dict(uid="inline:p:" + key, **args)))
+def call(name, tile_id, **args):
+    return rpc("tools/call", dict(name=name, arguments=dict(uid="inline:p:" + tile_id, **args)))
 
 
 os.environ.pop("WB_MCP_WRITE", None)
@@ -79,6 +84,11 @@ os.environ["WB_MCP_WRITE"] = "1"
 with listener(cfg):
     assert "run_scene" in probe()
     for name, key, args in [
+        ("set_mode", "cool", dict(mode="bad")),
+        ("set_target", "cool", dict(temperature=15)),
+        ("press_key", "tv", dict(key="../power")),
+        ("set_power", "tap", dict(on=True)),
+        ("set_power", "water", dict(on=False)),
         ("run_scene", "group", dict(scene="unknown")),
         ("set_power", "lamp", dict(on=1)),
         ("set_color_temperature", "lamp", dict(kelvin=2600)),
@@ -87,6 +97,11 @@ with listener(cfg):
         assert call(name, key, **args)["isError"]
     assert not sent
     for name, key, args, device, value in [
+        ("set_mode", "cool", dict(mode="heat"), "cool/mode", "heat"),
+        ("set_target", "cool", dict(temperature=22), "cool/target_temp", "22"),
+        ("set_fan", "fan", dict(fan="2"), "fc/fan", "2"),
+        ("press_key", "tv", dict(key="mute"), "screen/mute", "1"),
+        ("close_valve", "tap", {}, "water/tap", "1"),
         ("run_scene", "off", {}, "scenes/off_all", "1"),
         ("run_scene", "group", dict(scene="cinema"), "scenes/cinema", "1"),
         ("set_color_temperature", "lamp", dict(kelvin=4600), "led/T", "50"),

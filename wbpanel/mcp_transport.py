@@ -99,10 +99,30 @@ def application(token, writable=False, port=8099):
             """Команда приводу open, close или stop согласно каталогу."""
             return invoke(perform_action, uid, "move_cover", {"direction": direction})
 
+        @server.tool()
+        def set_mode(uid: str, mode: str) -> dict[str, Any]:
+            """Режим климата из enum устройства."""
+            return invoke(perform_action, uid, "set_mode", {"mode": mode})
+
+        @server.tool()
+        def set_fan(uid: str, fan: str) -> dict[str, Any]:
+            """Скорость вентилятора из enum устройства."""
+            return invoke(perform_action, uid, "set_fan", {"fan": fan})
+
+        @server.tool()
+        def press_key(uid: str, key: str) -> dict[str, Any]:
+            """Однократное нажатие кнопки ТВ из enum."""
+            return invoke(perform_action, uid, "press_key", {"key": key})
+
+        @server.tool()
+        def close_valve(uid: str) -> dict[str, Any]:
+            """Перекрыть воду. Открытие и сброс тревоги недоступны."""
+            return invoke(perform_action, uid, "close_valve", {})
+
     functions = [list_rooms, find_elements, get_states]
     if writable:
         functions += [set_power, set_brightness, set_target, set_color_temperature,
-                      run_scene, set_position, move_cover]
+                      run_scene, set_position, move_cover, set_mode, set_fan, press_key, close_valve]
     tools = {fn.__name__: fn for fn in functions}
 
     # Стандартный binder приводит 1 к True. Проверяем исходный JSON до вызова.

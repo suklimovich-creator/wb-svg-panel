@@ -6,7 +6,8 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from .registry import Ctx, REGISTRY, resolve_type
 from .semantics import brightness, number, unavailable
-from .sources import bind
+from .sources import bind, Bound, denied
+from .roles import Role
 from .state import is_on
 
 
@@ -57,6 +58,27 @@ class Capability:
         obj = cls()
         self.bound = bind(self.conf, obj.schema(), state, obj)
         self.state = state
+        self.options = {}
+        if self.meta.KIND in ("ac", "tv"):
+            from .tiles import AC_MODE_RU, AC_FAN_RU
+            from .tiles_devicewide import TV_KEYS
+            dev = self.conf.get("device")
+            if dev:
+                writes = obj.writes(self.conf)
+                keys = [r for r, _ in self.meta.STATES.values()]
+                if self.meta.KIND == "tv":
+                    keys.extend(TV_KEYS)
+                    self.options["key"] = TV_KEYS
+                else:
+                    self.options.update(mode=AC_MODE_RU, fan_mode=AC_FAN_RU)
+                for name in keys:
+                    key = "%s/%s" % (dev, name)
+                    topic = "/devices/%s/controls/%s/on" % (dev, name)
+                    cmd = topic if topic in writes and not denied(state.meta.get(topic, {})) else None
+                    self.bound[name] = Bound(Role(name), key, cmd, state.meta.get(key))
+        elif self.meta.KIND == "fancoil":
+            modes, fans, _ = obj.tables(Ctx(self.conf, self.bound, state))
+            self.options.update(mode=dict(modes), fan=dict(fans))
         self.scenes = {}
         for title, item in scenes:
             # Одинаковые названия не должны выбирать случайную кнопку.
@@ -91,7 +113,13 @@ class Capability:
                 reason = "stale"
             value = None
             if not reason:
-                if kind == "power":
+                if kind == "option":
+                    raw = str(snap["raw"]).strip()
+                    if raw in self.options.get(role, ()):
+                        value = raw
+                    else:
+                        reason = "invalid"
+                elif kind == "power":
                     raw = str(snap["raw"]).strip().lower()
                     if raw in ("1", "true", "on", "yes", "open", "0", "false", "off", "no", "closed"):
                         value = is_on(raw) ^ bool(self.conf.get("invert") and role == "value")
@@ -110,6 +138,19 @@ class Capability:
                         lo, hi = brightness(self.conf, self.bound)
                         value = round(max(0, min(100, 100 * (value - lo) / (hi - lo))), 3)
             result[name] = {"value": value, "reason": reason, "kind": kind}
+        if self.meta.KIND == "leak" and self.state.connected:
+            from .tiles_water import _sensors, water
+            snaps = []
+            water.leak(self.state, _sensors(self.conf), snaps)
+            alarm = self.bound.get("alarm")
+            if alarm and alarm.key:
+                snaps.append(self.state.snapshot(alarm.key))
+            if snaps:
+                reason = next((unavailable(s) for s in snaps if unavailable(s)), None)
+                if not reason and any(time.time() - s["ts"] > self.age for s in snaps):
+                    reason = "stale"
+                wet = any(is_on(s["raw"]) for s in snaps if not unavailable(s))
+                result["alarm"].update(value=wet if wet or not reason else None, reason=reason)
         return result
 
     def actions(self, allowed):
@@ -117,7 +158,12 @@ class Capability:
         for name, (role, param, kind) in self.meta.ACTIONS.items():
             b = self.bound.get(role)
             can_write = bool(b and b.command and b.command in allowed)
-            if kind == "choice":
+            if kind == "key":
+                choices = [k for k in self.options.get(role, ()) if self.bound[k].command in allowed]
+                if not choices:
+                    continue
+                rule = {"type": "string", "enum": choices}
+            elif kind == "choice":
                 choices = [key for key, cap in self.scenes.items()
                            if cap and cap.actions(allowed)]
                 if not choices:
@@ -133,7 +179,18 @@ class Capability:
                 rule = {"type": "string", "enum": choices}
             elif not can_write:
                 continue
-            elif kind == "trigger":
+            elif kind == "option":
+                choices = []
+                for item in self.options.get(role, ()):
+                    try:
+                        check_device(b, item)
+                        choices.append(item)
+                    except ValueError:
+                        continue
+                if not choices:
+                    continue
+                rule = {"type": "string", "enum": choices}
+            elif kind in ("trigger", "close"):
                 result[name] = {"type": "object", "properties": {}, "required": [],
                                 "additionalProperties": False}
                 continue
@@ -146,11 +203,14 @@ class Capability:
                 rule = {"type": "number", "minimum": 0, "maximum": 100, "unit": "%"}
             elif kind == "temperature":
                 ctx = Ctx(self.conf, self.bound, self.state)
-                lo, hi = ctx.limits(role, 5, 35)
+                if self.meta.KIND in ("ac", "fancoil"):
+                    lo, hi = float(ctx.opt("temp_min", 16)), float(ctx.opt("temp_max", 30))
+                else:
+                    lo, hi = ctx.limits(role, 5, 35)
                 lower, upper = b.limits
                 lo = max(lo, lower) if lower is not None else lo
                 hi = min(hi, upper) if upper is not None else hi
-                step = ctx.step(role)
+                step = ctx.step(role, 1 if self.meta.KIND == "ac" else 0.5)
                 if not all(map(math.isfinite, (lo, hi, step))) or hi <= lo or step <= 0:
                     continue
                 rule = {"type": "number", "minimum": lo, "maximum": hi, "step": step, "unit": "°C"}
@@ -169,8 +229,15 @@ class Capability:
         value = args[param] if param else None
         if kind == "choice":
             return self.scenes[value].command(name, {}, allowed)
-        b = self.bound["stop" if kind == "cover" and value == "stop" else role]
-        if kind == "trigger":
+        b = self.bound[value if kind == "key" else "stop" if kind == "cover" and value == "stop" else role]
+        if kind == "key":
+            payload = "1"
+        elif kind == "option":
+            payload = value
+        elif kind == "close":
+            from .tiles_water import Valve
+            payload = Valve().pad(Ctx(self.conf, self.bound, self.state), {})["off"]
+        elif kind == "trigger":
             from .tiles_basic import Scene
             payload = Scene()._form(Ctx(self.conf, self.bound, self.state))
         elif kind == "cover":

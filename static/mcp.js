@@ -6,6 +6,7 @@
  function request(data,done){
    if(busy)return;
    busy=true;
+   el('shot').removeAttribute('src');el('shot').hidden=true;
    el('result').textContent='Запрос…';
    var xhr=new XMLHttpRequest();
    xhr.open('POST',location.pathname);
@@ -18,7 +19,10 @@
      var r;
      try{r=JSON.parse(xhr.responseText);}catch(e){r={error:'Нет ответа. Проверьте состояние перед повтором.'};}
      el('result').textContent=r.error||JSON.stringify(r.result||r.runtime,null,2);
-     if(xhr.status===200&&!r.error)done(r);
+     if(xhr.status===200&&!r.error){
+       if(r.jpeg){el('shot').src='data:image/jpeg;base64,'+r.jpeg;el('shot').hidden=false;}
+       done(r);
+     }
    };
    xhr.send(JSON.stringify(data));
  }
@@ -58,6 +62,7 @@
    el('send').hidden=!e;
    if(!e)return;
    option(a,'Прочитать состояние','get_states');
+   (e.reads||[]).forEach(function(k){option(a,k,k);});
    Object.keys(e.actions).forEach(function(k){option(a,k,k);});
    fields();
  }
@@ -68,6 +73,10 @@
      var p=a.properties[k],choices=p.type==='boolean'?[true,false]:p.enum;
      var x=document.createElement(choices?'select':'input');
      if(choices)choices.forEach(function(v){option(x,String(v),JSON.stringify(v));});
+     else if(p.type==='string'){
+       x.type='text';x.required=true;x.maxLength=p.maxLength||64;
+       x.placeholder=p.group?'ID из get_list · '+p.group:'Текст пункта';
+     }
      else{x.type='number';x.min=p.minimum;x.max=p.maximum;x.step=p.step||'any';x.required=true;}
      x.name=k;
      root.appendChild(document.createTextNode(k+' '+(p.unit||'')+' '));
@@ -77,8 +86,8 @@
  el('device').onchange=choose;el('action').onchange=fields;
  el('send').onsubmit=function(event){
    event.preventDefault();
-   var e=current(),name=el('action').value,write=name!=='get_states',args=write?{uid:e.id}:{ids:[e.id]};
-   Array.prototype.forEach.call(el('args').children,function(x){args[x.name]=x.type==='number'?Number(x.value):JSON.parse(x.value);});
+   var e=current(),name=el('action').value,write=!!e.actions[name],args=name!=='get_states'?{uid:e.id}:{ids:[e.id]};
+   Array.prototype.forEach.call(el('args').children,function(x){args[x.name]=x.type==='number'?Number(x.value):x.type==='text'?x.value:JSON.parse(x.value);});
    if(!write||confirm('Отправить '+name+' '+JSON.stringify(args)+'?'))
      request({name:name,args:args,confirm:write},function(){el('action').selectedIndex=0;fields();});
  };

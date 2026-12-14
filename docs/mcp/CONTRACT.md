@@ -79,3 +79,24 @@ supported=false и пустыми состояниями и действиями
 
 Переход браузера на JS и перенос старого /api/publish на типовые действия
 выполняются отдельно. Для отключения укажите явно v2_enabled: false и mcp_enabled: false. Данные не мигрируют.
+
+### Сервисы панели с 1.112.0
+
+find_elements возвращает reads для чтения сервисов и actions для команд.
+В get_forecast, get_agenda, get_snapshot и get_list передаётся только uid
+из поля id. get_snapshot возвращает стандартный блок MCP image с JPEG.
+Снимки требуют mcp_snapshot в конфигурации камеры. События и пункты списков
+запрашиваются явно и не попадают в общий каталог. Прогноз может содержать
+null для отсутствующих значений. Смотрите connected и forecast_ok.
+
+Пример аргументов tools/call для добавления и отметки покупки
+
+```json
+{"name":"add_item","arguments":{"uid":"inline:p:buy","text":"Хлеб"}}
+```
+
+```json
+{"name":"complete_item","arguments":{"uid":"inline:p:buy","item":"ID из get_list"}}
+```
+
+reopen_item принимает те же поля. Все операции ограничены списком плитки.

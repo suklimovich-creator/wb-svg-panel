@@ -28,7 +28,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}#issued{color:#ffd697}
 <select id="action" aria-label="Действие"></select>
 <form id="send"><div id="args"></div><button>Выполнить</button></form>
 <small>Команды реальные. sent означает отправку. Для проверки выберите «Прочитать состояние».</small>
-</div></div><pre role="status" id="result"></pre></section>
+</div></div><img id="shot" alt="Снимок камеры" hidden style="max-width:100%"><pre role="status" id="result"></pre></section>
 <script src="../static/mcp.js?v={{version}}" defer></script>
 <section id="initial">Панель {{version}} · MQTT {{'подключён' if connected else 'отключён'}}<br>
 <strong>{% if runtime.error %}Ошибка запуска. Проверьте токен и порт в журнале службы.

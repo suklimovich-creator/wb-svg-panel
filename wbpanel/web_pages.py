@@ -308,6 +308,8 @@ def panel_html(name):
                        web.config.get("interactive", False))) or showcase.is_demo(name)
 
     preview = web.config.get("v2_enabled", True) is True and name in web.config.panels
+    from .client_grid import plan
+    grid = plan(panel_conf, web.config.panels) if preview and request.args.get("renderer") == "v2" else None
     html_page = wrapper_html()
     palette.refresh(0)
     for mark, value in (
@@ -318,7 +320,7 @@ def panel_html(name):
             # Ручки (1.51): отклик сразу и жесты на плитках - у панели или
             # общие; устройство может выбрать своё в меню шестерёнки.
             ("__CONTROLS__", json.dumps({
-                "v2": preview,
+                "v2": preview, "grid": grid,
                 "renderer": "v2" if preview and request.args.get("renderer") == "v2" else "v1",
                 "section_mode": section_mode(panel_conf),
                 "live": bool(panel_conf.get("live_controls", web.config.get("live_controls", False))),

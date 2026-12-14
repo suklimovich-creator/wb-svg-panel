@@ -99,7 +99,7 @@ def panel_version(name):
     return state.last_touch(keys, prefixes)
 
 
-def cached_panel(name, cols):
+def cached_panel(name, cols, grid_ref=None, grid=None):
     """
     Готовая панель и версия состояния, которой она соответствует.
 
@@ -116,7 +116,7 @@ def cached_panel(name, cols):
     theme = panel_theme(web.config.panels.get(name) or {})
     # nav и lite - выбор устройства (1.44, 1.45): без них в ключе планшет
     # «облегчённо» и телефон получали картинки друг друга (до 1.50).
-    base = (name, cols, closed, opened, mode, flat, theme, getattr(web.config, "_mtime", 0),
+    base = (name, cols, grid_ref, closed, opened, mode, flat, theme, getattr(web.config, "_mtime", 0),
             palette.version(), web.mobile_width(), request.args.get("nav") or "", request.args.get("lite") == "1",
             request.args.get("inline") == "1",
             # Число строк активностей меняет высоту SVG, но не версию MQTT-
@@ -142,7 +142,7 @@ def cached_panel(name, cols):
         # страница увидит в следующем ответе, а не потеряет.
         ver = state.version
         with stats.timer("render"):
-            svg = render_panel(name, cols=cols)
+            svg = render_panel(name, cols=cols, grid=grid) if grid else render_panel(name, cols=cols)
         if flat:
             panel_conf = web.config.panels.get(name) or {}
             svg = resolve_css_vars(svg, panel_theme(panel_conf), 1.0)
@@ -314,8 +314,15 @@ def panel_svg(name):
             sem.release()
             stats.inc("http.waiting", -1)
 
-    svg, version = cached_panel(name, cols)
     headers = dict(base_headers)
+    grid_ref = grid = None
+    if request.args.get("delta") == "1" and request.headers.get("X-Panel-Grid"):
+        from .client_grid import receive
+        count = int(cols or web.config.panels[name].get("cols", 4))
+        grid_ref, grid = receive(request.headers["X-Panel-Grid"], count*2)
+        if grid_ref:
+            headers["X-Panel-Grid"] = grid_ref
+    svg, version = cached_panel(name, cols, grid_ref, grid)
     headers["X-Panel-Version"] = str(version)
     if request.args.get("delta") == "1":
         from .frame_delta import encode

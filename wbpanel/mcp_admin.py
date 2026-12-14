@@ -94,7 +94,7 @@ class Runtime:
         if not self.server:
             raise ValueError()
         name = body["name"]
-        if name not in ("find_elements", "list_rooms", "get_states") and body.get("confirm") is not True:
+        if name not in ("find_elements", "list_rooms", "get_states", "get_list", "get_agenda", "get_forecast", "get_snapshot") and body.get("confirm") is not True:
             raise ValueError()
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=8)
         try:
@@ -106,6 +106,8 @@ class Runtime:
             result = json.loads(conn.getresponse().read())["result"]
             if result.get("isError"):
                 return {"error": result["content"][0]["text"]}, 400
+            if name == "get_snapshot":
+                return {"result": "JPEG", "jpeg": result["content"][0]["data"]}
             return {"result": result["structuredContent"]}
         finally:
             conn.close()

@@ -581,7 +581,7 @@ NAV_GAP = 10
 
 def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
             closed=(), opened=None, mode=None, nav=False, *, viewport=0, cfg=None,
-            preview=False, activities=False, activity_count=0, activity_height=0):
+            preview=False, activities=False, activity_count=0, activity_height=0, grid=None):
     cfg = config if cfg is None else cfg
     big_cols = int(cols or panel_conf.get("cols", 4))
     interactive = bool(panel_conf.get("interactive",
@@ -750,7 +750,8 @@ def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
                 y_cursor += SECTION
             if not block:
                 continue
-            placed, rows = layout(block, cols)
+            from .client_grid import positions
+            placed, rows = positions(block, grid) or layout(block, cols)
             for conf, row, col, w, h in placed:
                 out.append(build_tile(
                     conf, index + order.get(id(conf), 0),

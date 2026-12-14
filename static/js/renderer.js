@@ -91,3 +91,65 @@ function v2Update(dst,src){
   v2Paint(dst,src);
   return true;
 }
+
+/* Сетка в полуячейках. Сначала закреплённые плитки, затем свободные.
+   Раскладка выполняется один раз на ширину, в исходном порядке плиток. */
+function v2Layout(block, cols){
+  var demoted = [], placed, rows, used, i, t, w, x, y, floor, flow, k, gap, changed;
+  function free(x,y,w,h){
+    if (x + w > cols) return false;
+    var mask = ((1 << w)-1) << x;
+    for (var j=y;j<y+h;j++) if (used[j] & mask) return false;
+    return true;
+  }
+  function take(i,x,y,w,h){
+    placed[i] = y*32+x;
+    var mask = ((1 << w)-1) << x;
+    for (var j=y;j<y+h;j++) used[j] = used[j] | mask;
+    rows = Math.max(rows,y+h);
+  }
+  for (var pass=0;pass<=block.length;pass++) {
+    used=[];placed=[];flow=[];rows=0;floor=0;
+    for (i=0;i<block.length;i++) {
+      t=block[i];w=Math.min(t[0],cols);y=t[2];x=t[3];
+      if (demoted[i] || y<0 || y>=2048 || !free(x,y,w,t[1])) flow.push(i);
+      else take(i,x,y,w,t[1]);
+    }
+    for (k=0;k<flow.length;k++) {
+      i=flow[k];t=block[i];w=Math.min(t[0],cols);
+      if (t[4]) floor=rows;
+      search: for (y=floor;y<=rows;y++) {
+        for (x=0;x<=cols-w;x++) if (free(x,y,w,t[1])) {
+          take(i,x,y,w,t[1]);break search;
+        }
+      }
+    }
+    for (gap=0;gap<rows && used[gap];gap++) {}
+    if (gap===rows) break;
+    changed=false;
+    for (i=0;i<block.length;i++) {
+      if (!demoted[i] && block[i][2]>=0 && (placed[i]>>5)>gap) {
+        demoted[i]=true;changed=true;
+      }
+    }
+    if (!changed) break;
+  }
+  return placed;
+}
+var v2Grids = {};
+function v2Grid(){
+  var plan=CONTROLS.grid;
+  if (CONTROLS.renderer!=='v2' || !plan || !window.btoa) return null;
+  var cols=COLS ? Math.min(12,Math.max(1,+COLS))*2 : plan.cols;
+  if (!(cols>0 && cols<=24)) return null;
+  if (!v2Grids[cols]) {
+    var bytes='';
+    plan.blocks.forEach(function(block){
+      v2Layout(block,cols).forEach(function(n){
+        bytes+=String.fromCharCode(n>>8,n&255);
+      });
+    });
+    v2Grids[cols]={body:plan.id+'.'+btoa(bytes),ref:''};
+  }
+  return v2Grids[cols];
+}

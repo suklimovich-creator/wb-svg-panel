@@ -64,6 +64,7 @@ class Catalog:
         self.cfg, self.state, self.allowed = cfg, state, allowed
         self.source = dict(sources(cfg))
         self.items, self.targets, self.diagnostics = {}, {}, []
+        self.services = {}
         fingerprints = {}
         for panel, definition in cfg.panels.items():
             interactive = definition.get("interactive", cfg.get("interactive", False)) is True
@@ -82,17 +83,29 @@ class Catalog:
                                  {k: v for k, v in conf.items() if k not in ("title", "w", "h")})
                     entry = self.items.setdefault(uid, dict(id=uid, type=cap.meta.KIND, title=title,
                         aliases=aliases, room=room, panels=[], state=cap.read(), actions={}))
+                    if hasattr(cap, "reads"):
+                        self.services[uid] = cap
+                        entry["reads"] = cap.reads
                     if panel not in entry["panels"]:
                         entry["panels"].append(panel)
                     if fingerprints.setdefault(uid, signature) != signature:
-                        entry.update(conflict=True, actions={}, state={})
+                        entry.update(conflict=True, actions={}, state={}, reads=[])
                         self.targets.pop(uid, None)
+                    if entry.get("conflict"):
+                        entry["reads"] = []
                     if interactive and not entry.get("conflict"):
                         entry["actions"] = cap.actions(allowed)
-                        self.targets[uid] = cap
+                        if uid not in self.services:
+                            self.targets[uid] = cap
 
     def capability(self, conf, panel):
         cls = REGISTRY.get(resolve_type(conf, self.state))
+        if cls and cls.element.metadata.KIND in ("forecast", "agenda", "today", "list", "camera"):
+            from .mcp_services import Service
+            service = Service(cls.element.metadata, conf, self.state)
+            if cls.element.metadata.KIND == "camera" and service.camera not in (self.cfg.get("cameras") or {}):
+                return None
+            return service
         if cls and hasattr(cls.element.metadata, "STATES"):
             return Capability(conf, self.state, panel.get("stale_after",
                               self.cfg.get("stale_after", STALE_AFTER)), self.source[id(conf)][-1])

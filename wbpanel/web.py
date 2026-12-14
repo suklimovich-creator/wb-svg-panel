@@ -144,7 +144,7 @@ def activity_height():
     return height if 40 <= height <= 4000 else 0
 
 
-def render_panel(name, cols=None, *, candidate=None):
+def render_panel(name, cols=None, *, candidate=None, grid=None):
     preview = candidate is not None
     cfg = config if not preview else candidate
     if preview:
@@ -188,7 +188,7 @@ def render_panel(name, cols=None, *, candidate=None):
         # После раскрытия строки браузер присылает фактическую CSS-высоту:
         # сервер заранее не знает переносы текста, ряды кнопок и размер камеры.
         activity_count=len(activity.items),
-        activity_height=activity_height())
+        activity_height=activity_height(), grid=grid)
     template = _template(panel_conf.get("template", "panel.svg.j2"))
     wall_img, wall_dim = wall_of(panel_conf, theme, cfg=cfg)
     # Заставка (1.57) показывает панель картинкой (<img>): внешних файлов

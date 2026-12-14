@@ -542,6 +542,8 @@ function takeSvg(r, base, background){
 function panelRequest(url, opts, read, timeout, controller){
   controller = controller || (window.AbortController ? new AbortController() : null);
   if (controller) opts.signal = controller.signal;
+  var grid = url.indexOf('delta=1&')>=0 ? v2Grid() : null;
+  if (grid) opts.headers = {'X-Panel-Grid':grid.ref || grid.body};
   return new Promise(function(resolve, reject){
     var finished = false;
     var timer = setTimeout(function(){
@@ -552,6 +554,7 @@ function panelRequest(url, opts, read, timeout, controller){
     fetch(url, opts).then(function(r){
       if (finished) throw new Error('Запрос устарел');
       if (!r.ok || r.redirected) throw responseError(r);
+      if (grid && r.status===200) grid.ref=r.headers.get('X-Panel-Grid') || '';
       return read(r);
     }).then(function(value){
       if (finished) return;

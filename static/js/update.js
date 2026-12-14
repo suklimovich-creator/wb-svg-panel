@@ -466,10 +466,15 @@ function completeSvg(t){
     throw new Error('Неполная панель');
   return t;
 }
-function svgUrl(q, extra){
+var lastFrame = null, blockMark = '<g data-art="';
+function frameBase(){
+  return CONTROLS.renderer === 'v2' && HEAD ? lastFrame : null;
+}
+function svgUrl(q, extra, base){
   // have= - отпечаток головы (стили и заготовки), что уже есть у страницы:
   // совпадёт - сервер пришлёт только главную группу (1.45)
   return NAME + '.svg' + q + (q ? '&' : '?') + (extra || '')
+       + (CONTROLS.renderer === 'v2' ? 'delta=1&' + (base ? 'base='+base.key+'&' : '') : '')
        + (HEAD ? 'have=' + HEAD.mark + '&' : '') + 't=' + Date.now();
 }
 /* Голова панели - всё до главной группы: корень, <style>, <defs>. Две
@@ -484,14 +489,27 @@ function withHeight(text, h){
               .replace(/ viewBox="(\S+ \S+ \S+) [^"]*"/, ' viewBox="$1 ' + h + '"');
   });
 }
-function takeSvg(r){
+function unpackFrame(t, key, base){
+  if (!base || base.key !== key) throw new Error('Нет исходного кадра');
+  return JSON.parse(t).map(function(x){
+    if (typeof x === 'string') return x;
+    if (typeof x !== 'number' || typeof base.blocks[x] !== 'string') throw new Error('Блок кадра');
+    return base.blocks[x];
+  }).join(blockMark);
+}
+function takeSvg(r, base){
   return r.text().then(function(t){
     if (PERF) perfNet(t.length, r.headers && r.headers.get && r.headers.get('X-Panel-Lean') === '1');
     var mark = r.headers && r.headers.get ? r.headers.get('X-Panel-Head') : null;
+    var frame = mark && r.headers.get('X-Panel-Frame');
+    var delta = mark && r.headers.get('X-Panel-Delta');
     if (r.headers && r.headers.get && r.headers.get('X-Panel-Lean') === '1') {
       if (HEAD && HEAD.mark === mark) {
         var h = r.headers.get('X-Panel-Height');
-        return completeSvg((h ? withHeight(HEAD.text, h) : HEAD.text) + t);
+        if (delta) t = unpackFrame(t, delta, base);
+        var full = completeSvg((h ? withHeight(HEAD.text, h) : HEAD.text) + t);
+        lastFrame = frame ? {key:frame, blocks:t.split(blockMark)} : null;
+        return full;
       }
       HEAD = null;
       throw new Error('нет головы панели');
@@ -499,7 +517,11 @@ function takeSvg(r){
     completeSvg(t);
     var at = mark ? t.indexOf(MAIN_MARK) : -1;
     if (at > 0) HEAD = {mark: mark, text: t.slice(0, at)};
+    lastFrame = at > 0 && frame ? {key:frame, blocks:t.slice(at).split(blockMark)} : null;
     return t;
+  }).catch(function(error){
+    if (CONTROLS.renderer === 'v2') { HEAD = lastFrame = VER = null; }
+    throw error;
   });
 }
 
@@ -534,8 +556,9 @@ function refresh(force){
   var q = Q(), seq = ++reqSeq, settled = false;
   function settle(){ if(!settled){ settled = true; inflight--; } }
   inflight++; lastReqAt = Date.now();
-  panelRequest(svgUrl(q), {cache:'no-store'}, function(r){
-      noteVersion(r); return takeSvg(r);
+  var baseFrame = frameBase();
+  panelRequest(svgUrl(q, null, baseFrame), {cache:'no-store'}, function(r){
+      noteVersion(r); return takeSvg(r, baseFrame);
     }, 15000)
     .then(function(svg){
       settle();
@@ -584,11 +607,12 @@ function poll(){
   pollAbort = ctl;
   var opts = {cache:'no-store'};
   if (ctl) opts.signal = ctl.signal;
-  panelRequest(svgUrl(q, VER !== null ? 'since=' + VER + '&' : ''), opts, function(r){
+  var baseFrame = frameBase();
+  panelRequest(svgUrl(q, VER !== null ? 'since=' + VER + '&' : '', baseFrame), opts, function(r){
       noteVersion(r);
       // 204 - на сервере нет места для ждущих (открыто много экранов).
       // Картинка у нас и так текущая: спросим снова чуть позже.
-      return r.status === 204 ? null : takeSvg(r);
+      return r.status === 204 ? null : takeSvg(r, baseFrame);
     }, Math.max(EVERY + 15000, 45000), ctl)
     .then(function(svg){
       pollBusy = false; pollAbort = null; pollFails = 0;

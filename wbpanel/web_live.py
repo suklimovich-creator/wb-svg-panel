@@ -317,6 +317,19 @@ def panel_svg(name):
     svg, version = cached_panel(name, cols)
     headers = dict(base_headers)
     headers["X-Panel-Version"] = str(version)
+    if request.args.get("delta") == "1":
+        from .frame_delta import encode
+        headers["Cache-Control"] = "no-store"
+        svg = lean_head(svg, request.args.get("have"), headers)
+        lean = "X-Panel-Lean" in headers
+        body = svg if lean else svg[svg.find(MAIN_MARK):] if MAIN_MARK in svg else ""
+        packed = encode(body, request.args.get("base") if lean else None, headers)
+        stats.inc("http.svg")
+        stats.inc("http.bytes", len(packed or svg))
+        if packed:
+            stats.inc("http.delta")
+            return Response(packed, mimetype="application/json", headers=headers)
+        return Response(svg, mimetype="image/svg+xml", headers=headers)
     if since is not None or request.args.get("have"):
         headers["Cache-Control"] = "no-store"
         svg = lean_head(svg, request.args.get("have"), headers)

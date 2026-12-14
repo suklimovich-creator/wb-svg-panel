@@ -44,7 +44,7 @@ SVG-панели умного дома для контроллеров Wiren Boa
 прошивки (раздел «Настенный экран» ниже). Функции развиваются парами:
 новая плитка появляется здесь, затем в esp32-panel.
 
-Репозиторий: `github.com/suklimovich-creator/wb-svg-panel`, лицензия MIT.
+Репозиторий: `github.com/suklimovich-creator/wb-svg-panel`, лицензия собственного кода Apache-2.0.
 
 ---
 

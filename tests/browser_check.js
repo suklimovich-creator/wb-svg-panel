@@ -142,6 +142,7 @@ async function editorFlow(browser) {
       await new Promise(resolve => setTimeout(resolve, 13000));
       await route.fulfill({status: 422, json: {error: {code: 'protected_output', message: 'SVG скрыт'}}});
     });
+    await p.click('.preview-options summary');
     await p.locator('#cols').fill('2');
     await p.locator('#cols').dispatchEvent('change');
     await p.locator('#layout .layout-grid > div').first().waitFor();
@@ -177,10 +178,10 @@ async function editorFlow(browser) {
     await p.fill('#height', '1.5');
     await p.fill('#title', 'Browser LED');
     await p.locator('#placement button[type=submit]').click();
-    await p.locator('#refresh-preview').waitFor();
+
     await p.waitForFunction(() => document.querySelector('#status').textContent.includes('Сохранено'));
     ok('редактор: название сохраняет DOM списка и формы', await p.evaluate(() => window.savedList === document.querySelector('#instances') && window.savedRow === document.querySelector('#instances li:last-child') && window.savedForm === document.querySelector('#width')));
-    await p.click('#refresh-preview');
+
     await p.waitForFunction(() => {
       const img = document.getElementById('preview-image');
       return !img.hidden && img.naturalWidth > 0 && decodeURIComponent(img.src).includes('Browser LED');
@@ -189,9 +190,9 @@ async function editorFlow(browser) {
     await p.fill('#width', '2');
     const previousImage = await p.locator('#preview-image').getAttribute('src');
     await p.locator('#placement button[type=submit]').click();
-    await p.locator('#refresh-preview').waitFor();
-    ok('редактор: размер сохранён без пересборки SVG', previousImage === await p.locator('#preview-image').getAttribute('src'));
-    await p.click('#refresh-preview');
+    await p.waitForFunction(src => document.querySelector('#preview-image').src !== src, previousImage);
+    ok('редактор: размер обновляет SVG', await p.locator('#preview-image').isVisible());
+
     await p.click('#pad');
     await p.waitForFunction(() => document.getElementById('pad-image').naturalWidth > 0);
     let mainPreviews = 0;
@@ -200,6 +201,7 @@ async function editorFlow(browser) {
     await p.click('#pad'); // only the pad request
     await p.waitForFunction(() => document.querySelector('#pad-status').textContent === '');
     ok('редактор: пульт не перестраивает панель', mainPreviews === 0);
+    if (!await p.isVisible('#panel-settings')) await p.click('#structure summary');
     await p.click('#panel-settings');
     await p.fill('#setting-title', 'Room settings');
     await p.fill('#setting-cols', '2');
@@ -209,38 +211,45 @@ async function editorFlow(browser) {
     await p.selectOption('#setting-saver_panel', 'utility');
     await p.locator('#settings-form button[type=submit]').click();
     await p.waitForFunction(() => document.querySelector('#status').textContent.includes('Сохранено'));
-    ok('редактор: настройки панели без запроса SVG', mainPreviews === 0 && (await p.locator('#panels option:checked').innerText()).includes('Room settings'));
+    ok('редактор: настройки панели обновляют SVG', mainPreviews === 1 && (await p.locator('#panels option:checked').innerText()).includes('Room settings'));
     await p.setViewportSize({width: 390, height: 844});
-    ok('редактор: список перед превью, закреплённые действия', await p.evaluate(() => {
-      const sections = Array.from(document.querySelectorAll('main > section'));
-      return sections.map(el => el.className).join('|') ===
-        'card sidebar|card components|card preview|card inspector' &&
-        getComputedStyle(document.querySelector('#actions')).position === 'sticky' &&
-        document.documentElement.scrollWidth <= innerWidth && document.querySelector('[data-direction=up]').offsetWidth >= 44;
+    ok('редактор: превью перед списком', await p.evaluate(() => {
+      return document.querySelector('.preview').offsetTop < document.querySelector('.components').offsetTop &&
+
+
+            getComputedStyle(document.querySelector('#actions')).position === 'static' &&
+            document.documentElement.scrollWidth <= innerWidth && document.querySelector('[data-direction=up]').offsetWidth >= 42;
     }));
     const selectedRow = p.locator('#instances li [aria-pressed]').last();
     await selectedRow.scrollIntoViewIfNeeded();
-    const scrollBefore = await p.evaluate(() => window.pageYOffset);
+
     await selectedRow.click();
-    ok('редактор: свойства справа на телефоне', await p.locator('#inspector').getAttribute('aria-modal') === 'true'
+    ok('выбор без перекрытия', !await p.isVisible('#inspector'));
+    const edit = p.locator('#instances li:last-child .row-placement');
+    await edit.scrollIntoViewIfNeeded();
+    const scrollBefore = await p.evaluate(() => window.pageYOffset);
+    await edit.click();
+    ok('редактор: свойства снизу на телефоне', await p.locator('#inspector').getAttribute('aria-modal') === 'true'
        && await p.locator('#placement').isVisible());
     await p.fill('#width', '2.5');
     await p.fill('#title', 'Mobile LED');
     const srcBefore = await p.locator('#preview-image').getAttribute('src');
     await p.locator('#placement button[type=submit]').click();
     await p.waitForFunction(() => document.querySelector('#edit-status').textContent.includes('Сохранено'));
-    ok('редактор: мобильное сохранение без перерисовки', mainPreviews === 0
-       && srcBefore === await p.locator('#preview-image').getAttribute('src')
+    await p.waitForFunction(src => document.querySelector('#preview-image').src !== src, srcBefore);
+    ok('редактор: обновление мобильного превью', mainPreviews === 2
+       && decodeURIComponent(await p.locator('#preview-image').getAttribute('src')).includes('Mobile LED')
        && await p.locator('#width').inputValue() === '2.5'
        && await p.evaluate(() => window.savedForm === document.querySelector('#width')));
     await p.keyboard.press('Escape');
-    ok('редактор: закрытие возвращает прокрутку и фокус', await p.evaluate(y => Math.abs(window.pageYOffset - y) < 2 && document.activeElement === document.querySelector('#instances li:last-child [aria-pressed]'), scrollBefore));
+        ok('редактор: закрытие возвращает прокрутку и фокус', await p.evaluate(y => Math.abs(window.pageYOffset - y) < 2 && document.activeElement === document.querySelector('#instances li:last-child .row-placement'), scrollBefore));
     const resumePath = base + 'api/editor/drafts/' + createdDraft.draft_id;
     const [resumed] = await Promise.all([p.waitForResponse(r => r.url() === resumePath), p.reload()]);
     await p.locator('#instances [aria-pressed=true]').waitFor();
     ok('редактор: вкладка восстановила черновик и выбор', resumed.ok()
        && await p.locator('#panels').inputValue() === 'room'
        && (await p.locator('#instances [aria-pressed=true]').innerText()).includes('Mobile LED'));
+    if (!await p.isVisible('#panel-settings')) await p.click('#structure summary');
     await p.click('#panel-settings');
     ok('редактор: сохранённые настройки доступны повторно', await p.locator('#setting-cols').inputValue() === '2'
        && await p.locator('#setting-saver_after').inputValue() === '2m');

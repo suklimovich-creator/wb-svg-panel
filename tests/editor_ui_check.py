@@ -138,6 +138,30 @@ open(sys.argv[4], 'wb').write(b'P6 480 480 255' + bytes([10]) + bytes(480*480*3)
     assert moved['panels'][1]['sections'][0]['tiles'][1]['id'] == 'inline_1'
     operation(reorder, moved, 'place_instance', panel='summary', section=0,
               id='inline_1', index=50, code=400)
+    frame = get(first + '/preview/summary.svg?regions=1&mode=list').get_json()
+    assert [r["id"] for r in frame["regions"]] == ["inline_1", "inline_2"], frame["regions"]
+    group, g = draft()
+    g = operation(group, g, "update_instances", panel="summary", section=0,
+                  ids=["inline_1", "inline_2"], fields={"w": 1.5})
+    moved_group = operation(group, g, "move_instances", panel="summary", section=0,
+                          ids=["inline_1"], destination={"panel":"utility","section":None,"before":None})
+    assert moved_group["id_map"]["inline_1"] == "inline_1"
+    old = post(group + "/undo", {"draft_version": moved_group["draft_version"]})
+    assert old["panels"] == g["panels"]
+    post(group + "/redo", {"draft_version": g["draft_version"]}, 409)
+    redone = post(group + "/redo", {"draft_version": old["draft_version"]})
+    assert redone["panels"] == moved_group["panels"]
+    operation(group, redone, "remove_instances", panel="utility", ids=["inline_1","bad"], code=400)
+    assert get(group).get_json()["draft_version"] == redone["draft_version"]
+    cross, start = draft()
+    changed = operation(cross, start, "move_instances", ids=["second", "third"],
+                        destination={"panel":"utility","section":None,"before":"utility_1"})
+    assert [t["id"] for t in changed["panels"][2]["sections"][0]["tiles"]] == ["second","third","utility_1"]
+    get(cross + "/diff")
+    undone = post(cross + "/undo", {"draft_version":changed["draft_version"]})
+    assert undone["panels"] == start["panels"]
+    after = operation(cross, undone, "remove_instances", ids=["second"])
+    post(cross + "/redo", {"draft_version":after["draft_version"]}, 409)
     def protected_render(*args, **kwargs):
         web.log.warning("Рендер: %s", PRIVATE[0])
         return "<svg>TEST-Private-&amp;-секрет</svg>"

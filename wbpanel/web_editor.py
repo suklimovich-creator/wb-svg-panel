@@ -264,6 +264,13 @@ def editor_operation(draft_id):
                                 panel_only=request.args.get("result") == "panel")
 
 
+@app.route("/api/editor/drafts/<draft_id>/undo", methods=["POST"], defaults={"undo": True})
+@app.route("/api/editor/drafts/<draft_id>/redo", methods=["POST"], defaults={"undo": False})
+@_route
+def editor_step(draft_id, undo):
+    return _service().step(draft_id, _version(_payload({"draft_version"})["draft_version"]), undo)
+
+
 @app.route("/api/editor/drafts/<draft_id>/diff")
 @_route
 def editor_diff(draft_id):
@@ -308,7 +315,31 @@ def editor_preview(draft_id, name):
         raise EditorError("panel_unknown", "Панель не найдена", 404)
     if request.args.get("root_tiles") == "1" and safe.panels[name].get("sections"):
         safe.data["panels"][name] = dict(safe.panels[name], sections=[])
-    return _svg(web.render_panel(name, cols, candidate=safe), policy)
+    if request.args.get("regions") != "1":
+        return _svg(web.render_panel(name, cols, candidate=safe), policy)
+    from .editor_model import placement_id
+    raw = candidate.documents.data["panels"][name]
+    panel = safe.panels[name]
+    sources, regions = {}, []
+    parts = panel.get("sections") or []
+    for section, part in enumerate(parts or [panel]):
+        if not isinstance(part, dict) or "from" in part:
+            continue
+        origin = raw["sections"][section] if parts else raw
+        for conf, item in zip(part.get("tiles") or [], origin.get("tiles") or []):
+            index = section if parts else None
+            uid = placement_id(name, item, index)
+            if uid and not policy.contains(uid):
+                sources[id(conf)] = (index, uid)
+
+    def collect(conf, x, y, w, h, step, cols):
+        if id(conf) in sources:
+            section, uid = sources[id(conf)]
+            regions.append(dict(section=section, id=uid, rect=[x,y,w,h], step=step,
+                                fixed=any(k in conf for k in ("row","col")), cols=cols))
+    safe._edit_region = collect
+    svg = _svg(web.render_panel(name, cols, candidate=safe), policy).get_data(as_text=True)
+    return dict(svg=svg, regions=regions, draft_version=version)
 
 
 @app.route("/api/editor/drafts/<draft_id>/tile/<name>/<stable_id>.svg")

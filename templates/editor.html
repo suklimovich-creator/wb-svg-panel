@@ -81,7 +81,18 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       </div>
       <div id="layout"></div><p id="preview-status" role="status"></p>
       <button id="refresh-preview" hidden>Обновить предпросмотр</button>
-      <img id="preview-image" alt="SVG панели из черновика" hidden>
+      <div class="actions">
+        <label><input id="map-edit" type="checkbox"> Правка на панели</label>
+        <button id="draft-undo">↶ Отменить</button><button id="draft-redo">↷ Повторить</button>
+      </div>
+      <div id="map-tools" hidden>
+        <label><input id="map-multi" type="checkbox"> Выбрать несколько</label>
+        <div class="actions"><select id="map-to" aria-label="Куда перенести"></select>
+          <button id="map-move">Перенести в конец</button><button id="map-delete">Убрать выбранные</button>
+        </div>
+        <p id="map-note" role="status"></p>
+      </div>
+      <div id="map-frame"><img id="preview-image" alt="SVG панели из черновика" hidden><div id="map-layer"></div></div>
     </section>
     <section class="card inspector" id="inspector" aria-labelledby="inspector-title" tabindex="-1">
       <div class="inspector-heading"><h2 id="inspector-title">Настройки плитки</h2><button id="close-inspector" type="button" aria-label="Закрыть настройки">✕</button></div>

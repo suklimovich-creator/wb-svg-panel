@@ -126,6 +126,8 @@ class Session:
     policy: object = field(default=None, repr=False)
     checked: int = -1
     closed: bool = False
+    undo: list = field(default_factory=list, repr=False)
+    redo: list = field(default_factory=list, repr=False)
     events: list = field(default_factory=list)
     originals: dict = field(default_factory=dict, repr=False)
     mutex: object = field(default_factory=threading.Lock)
@@ -327,6 +329,44 @@ class EditorService:
             raise EditorError("draft_version", "Версия черновика изменилась", 409,
                               current=self._model(key, session, candidate))
 
+    def _rebuild(self, session, changeset):
+        baseline = session.baseline
+        files = baseline.documents.files.copy()
+        for relative, data in changeset._files.items():
+            target = baseline.documents.root.parent / relative
+            if data is None:
+                files.pop(target, None)
+            else:
+                files[target] = data
+        updated = copy(baseline)
+        updated.documents = Documents(baseline.path, strict=True, confined=True, snapshot=files)
+        updated.data, updated.origins = resolve(updated.documents)
+        updated._channels_cache = None
+        return updated
+
+    @staticmethod
+    def _snapshot(session):
+        return session.draft, session.originals.copy(), session.events[:]
+
+    def step(self, key, version, undo):
+        session = self.get(key)
+        with session.mutex:
+            current, _ = self._candidate(session)
+            self._expect(key, session, version, current)
+            stack, reverse = (session.undo, session.redo) if undo else (session.redo, session.undo)
+            if not stack:
+                raise EditorError("history_empty", "Нет доступных шагов", 409)
+            draft, originals, events = stack[-1]
+            updated = self._rebuild(session, draft.changeset)
+            staged = replace(session, draft=draft, version=version+1, events=events)
+            result = self._model(key, staged, updated)
+            reverse.append(self._snapshot(session))
+            stack.pop()
+            session.draft, session.originals, session.events = draft, originals, events
+            session.candidate, session.version = updated, version+1
+            session.summary, session.preview_verified = None, False
+            return result
+
     def operation(self, key, version, operation, *, compact=False, panel_only=False):
         session = self.get(key)
         with session.mutex:
@@ -358,18 +398,7 @@ class EditorService:
                                        panel_id=operation.get("panel") if panel_only else None)
                 draft = replace(session.draft, changeset=changeset)
                 try:
-                    baseline = session.baseline
-                    files = baseline.documents.files.copy()
-                    for relative, data in changeset._files.items():
-                        target = baseline.documents.root.parent / relative
-                        if data is None:
-                            files.pop(target, None)
-                        else:
-                            files[target] = data
-                    updated = copy(baseline)
-                    updated.documents = Documents(baseline.path, strict=True, confined=True, snapshot=files)
-                    updated.data, updated.origins = resolve(updated.documents)
-                    updated._channels_cache = None
+                    updated = self._rebuild(session, changeset)
                 except Conflict:
                     raise
                 except DocumentError:
@@ -385,6 +414,17 @@ class EditorService:
                 details = {k: supplied[k] for k in ("panel", "id") if k in supplied
                            and isinstance(supplied[k], str) and not policy.contains(supplied[k])}
                 raise EditorError("operation", str(exc), field=exc.field, **details) from None
+            if "id_map" in event:
+                policy.check_values(event["id_map"])
+                result["id_map"] = event["id_map"]
+            history = (session.undo + [self._snapshot(session)])[-20:]
+            def weight():
+                return sum(len(b) for d, _, _ in history for b in d.changeset._files.values() if b)
+            while history and weight() > 4194304:
+                history.pop(0)
+            if not history:
+                result["undo_limited"] = True
+            session.undo, session.redo = history, []
             session.summary = None
             session.candidate = updated
             session.preview_verified = session.preview_verified and dimensions_only
@@ -394,6 +434,10 @@ class EditorService:
                 session.originals[path] = original
             else:
                 session.originals.pop(path, None)
+            if operation["op"].endswith("_instances"):
+                session.originals = {k: session.baseline.documents.files[session.baseline.documents.root.parent / k]
+                                     for k in changeset._files
+                                     if session.baseline.documents.root.parent / k in session.baseline.documents.files}
             session.events.append(event)
             return result
 

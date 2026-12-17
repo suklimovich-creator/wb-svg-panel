@@ -145,6 +145,7 @@ COVERED.update({
     "/api/editor/drafts/<draft_id>/topics",
     "/api/editor/drafts/<draft_id>", "/api/editor/drafts/<draft_id>/operation",
     "/api/editor/drafts/<draft_id>/diff", "/api/editor/drafts/<draft_id>/preview/<name>.svg",
+    "/api/editor/drafts/<draft_id>/undo", "/api/editor/drafts/<draft_id>/redo",
     "/api/editor/drafts/<draft_id>/preview/<name>.esp",
     "/api/editor/drafts/<draft_id>/tile/<name>/<stable_id>.svg", "/api/editor/drafts/<draft_id>/element.svg",
     "/api/editor/drafts/<draft_id>/publication", "/api/editor/revisions/delete",

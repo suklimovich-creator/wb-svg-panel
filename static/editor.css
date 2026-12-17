@@ -163,3 +163,15 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(288px, 400px)
 .channel-picker small { display: block; margin: 6px 0; }
 .channel-options { max-height: 240px; overflow-y: auto; }
 .channel-options button { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; margin: 4px 0; }
+
+#map-frame { position:relative; width:fit-content; max-width:100%; margin:auto }
+#map-layer { position:absolute; inset:0; pointer-events:none }
+#map-layer .region { position:absolute; pointer-events:auto; padding:0; min-height:0; min-width:0;
+  background:transparent; color:inherit; border:1px dashed #00899188; border-radius:8px; box-sizing:border-box }
+#map-layer .picked { border:3px solid #007b83; background:#00aac41a; z-index:1 }
+#map-layer .handle { position:absolute; pointer-events:auto; touch-action:none; user-select:none;
+  width:44px; height:44px; padding:0; color:white; background:#006971; border:2px solid white;
+  border-radius:50%; transform:translate(-50%,-50%); z-index:2; font-size:21px }
+#map-layer .drop { outline:4px solid #ef8b16 }
+#map-to { max-width:100% }
+#map-note { font-size:14px; min-height:1.5em }

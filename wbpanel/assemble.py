@@ -753,6 +753,9 @@ def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
             from .client_grid import positions
             placed, rows = positions(block, grid) or layout(block, cols)
             for conf, row, col, w, h in placed:
+                if preview and getattr(cfg, "_edit_region", None):
+                    cfg._edit_region(conf, PAD + col*(CELL+GAP), y_cursor + row*(CELL+GAP),
+                                     w*(CELL+GAP)-GAP, h*(CELL+GAP)-GAP, CELL+GAP, cols)
                 out.append(build_tile(
                     conf, index + order.get(id(conf), 0),
                     PAD + col * (CELL + GAP), y_cursor + row * (CELL + GAP),

@@ -15,6 +15,8 @@
         catch (err) { initialPanel = ''; }
     }
     var operationNames = {
+        place_instance: 'Перемещена плитка', move_instances: 'Перенесены плитки',
+        update_instances: 'Изменены размеры', remove_instances: 'Убраны плитки',
         remove_element: 'Удалён элемент библиотеки', update_element: 'Изменены свойства элемента', update_binding: 'Изменена привязка', copy_panel: 'Скопирована панель', copy_section: 'Скопирована секция',
         add_instance: 'Добавлен', remove_instance: 'Удалён',
         move_instance: 'Перемещён', update_instance: 'Изменён',
@@ -651,6 +653,8 @@
         return request('GET', draftPath(path), null, function (error, svg) {
             if (token !== (isPanel ? previewToken : padToken)) { return; }
             var frame = esp && svg;
+            var mapped = isPanel && !esp && svg && typeof svg === 'object' ? svg : null;
+            if (mapped) { svg = mapped.svg; }
             if (esp) { svg = frame && frame.png; }
             if (error || typeof svg !== 'string') {
                 feedback.textContent = 'Предпросмотр: ' + (error ? error.message : 'Получен некорректный SVG');
@@ -684,6 +688,11 @@
                 target.hidden = false;
                 if (isPanel) { byId('layout').hidden = true; byId('refresh-preview').hidden = true; }
                 feedback.textContent = warning;
+                if (isPanel && mapped && mapped.draft_version === model.draft_version) {
+                    var doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+                    var view = doc.documentElement.getAttribute('viewBox').trim().split(/[ ,]+/).map(Number);
+                    drawMap(mapped.regions, view, token);
+                }
             };
             ready.onerror = function () {
                 if (token !== (isPanel ? previewToken : padToken)) { return; }
@@ -718,9 +727,175 @@
         if (previewRequest) { previewRequest.abort(); }
         var esp = byId('preview-renderer').value === 'esp';
         byId('esp-page-label').hidden = !esp;
+        if(cancelMap)cancelMap();
+        empty('map-layer');
+        byId('map-edit').disabled = esp;
+        var editing = !esp && byId('map-edit').checked;
+        byId('map-tools').hidden = !editing;
+        if (editing) { query += '&regions=1'; }
         var suffix = esp ? '.esp' + query + '&page=' + (Number(byId('esp-page').value) - 1) : '.svg' + query + '&mode=list';
         previewRequest = image('/preview/' + encodeURIComponent(panel) + suffix,
                                'preview-image', 'preview-status', ++previewToken);
+    }
+
+    var picked = [], mapKey, cancelMap;
+    document.addEventListener('visibilitychange',function(){if(document.hidden && cancelMap)cancelMap();});
+    document.addEventListener('pointerdown',function(e){if(cancelMap && !e.isPrimary)cancelMap();},true);
+    function draftChange(command, op) {
+        if (!model || busy || !leaveEdits()) return;
+        var payload = {draft_version:model.draft_version};
+        if(op) payload.operation = op;
+        run('POST', draftPath('/'+command), payload, function(next){
+            invalidatePreview(); closeInspector(true);
+            if(op && op.destination) {
+                panel = op.destination.panel; section = op.destination.section;
+                selected = next.id_map && next.id_map[op.ids[0]];
+            } else if(!op || op.op === 'remove_instances') selected = null;
+            model = next; picked = []; issue = null; padOpen = false;
+            empty('details').hidden = true; showModel(); remember();
+            status(next.undo_limited ? 'Черновик обновлён. Превышен лимит истории, отмена недоступна.' : 'Черновик обновлён');
+        });
+    }
+    function groupChange(kind, extra) {
+        if(mapKey!==JSON.stringify([model.draft_id,panel,section,model.draft_version]))return;
+        if(!picked.length) { byId('map-note').textContent = 'Сначала выберите плитку'; return; }
+        var op = {op:kind,panel:panel,section:section,ids:picked.slice()};
+        Object.keys(extra).forEach(function(k){op[k]=extra[k];});
+        draftChange('operation',op);
+    }
+    byId('draft-undo').onclick = function(){draftChange('undo');};
+    byId('draft-redo').onclick = function(){draftChange('redo');};
+    document.addEventListener('keydown',function(e){
+        if(e.key==='Escape' && cancelMap){cancelMap();return;}
+        if(!model || busy || !(e.ctrlKey || e.metaKey) || e.altKey ||
+           /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+        var key = String(e.key).toLowerCase();
+        if(key==='z' || key==='y'){
+            e.preventDefault();draftChange(key==='y'||e.shiftKey?'redo':'undo');
+        }
+    });
+    byId('map-edit').onchange = byId('map-multi').onchange = function(){picked=[];refreshPreview();};
+    byId('map-delete').onclick = function(){
+        if(picked.length && window.confirm('Убрать из раздела плитки ('+picked.length+')?')) groupChange('remove_instances',{});
+    };
+    byId('map-move').onclick = function(){
+        if(!picked.length || !byId('map-to').value) return;
+        var dest = JSON.parse(byId('map-to').value);
+        if(dest.panel!==panel && !window.confirm('Перенести в другую панель? У встроенных плиток изменится адрес MCP.'))return;
+        groupChange('move_instances',{destination:dest});
+    };
+    function drawMap(regions, view, token){
+        var layer=empty('map-layer'), menu=empty('map-to'), note=byId('map-note');
+        if(!view[2] || !view[3])return;
+        var key=JSON.stringify([model.draft_id,panel,section,model.draft_version]);
+        if(mapKey!==key) picked=[];
+        mapKey=key;
+        var current=selectedSection();
+        model.panels.forEach(function(p){
+            p.sections.forEach(function(s){
+                if(!s.readonly)option(menu,JSON.stringify({panel:p.id,section:s.section,before:null}),p.title+' / '+s.title);
+            });
+        });
+        var boxes=[];
+        function position(n,x,y){
+            n.style.left=100*(x-view[0])/view[2]+'%';n.style.top=100*(y-view[1])/view[3]+'%';
+        }
+        function paint(){
+            Array.prototype.forEach.call(layer.querySelectorAll('.handle'),function(b){layer.removeChild(b);});
+            var active;
+            boxes.forEach(function(b){
+                var yes=picked.indexOf(b.r.id)>=0;
+                b.el.classList.toggle('picked',yes);
+                b.el.setAttribute('aria-pressed',String(yes));
+                if(yes)active=b;
+            });
+            note.textContent='Выбрано: '+picked.length+'. Крест — перенос, угол — размер всей выборки.';
+            if(!active)return;
+            var a=active.r, rect=a.rect;
+            if(a.fixed)note.textContent='Положение закреплено в конфигурации.';
+            else if(picked.length===1)handle(active,false,rect[0]+22,rect[1]+22);
+            handle(active,true,rect[0]+rect[2]-14,rect[1]+rect[3]-14);
+        }
+        regions.forEach(function(r){
+            var b=node('button',''), rect=r.rect;
+            b.type='button'; b.className='region'; b.dataset.placement=r.id;
+            b.setAttribute('aria-label','Выбрать '+r.id);
+            position(b,rect[0],rect[1]);b.style.width=100*rect[2]/view[2]+'%';b.style.height=100*rect[3]/view[3]+'%';
+            layer.appendChild(b);boxes.push({el:b,r:r});
+            b.onclick=function(e){
+                if(busy || token!==previewToken || !leaveEdits())return;
+                if(r.section!==section){
+                    section=r.section;selected=r.id;picked=[];
+                    selectedPanel().sections.forEach(function(s,i){if(s.section===section)byId('sections').selectedIndex=i;});
+                    showSection();mapKey=JSON.stringify([model.draft_id,panel,section,model.draft_version]);
+                }
+                var multi=byId('map-multi').checked || e.ctrlKey || e.metaKey || e.shiftKey;
+                var i=picked.indexOf(r.id);
+                if(e.shiftKey && picked.length){
+                    var order=selectedSection().tiles.map(function(t){return t.id;});
+                    var start=order.indexOf(picked[0]),end=order.indexOf(r.id);
+                    picked=order.slice(Math.min(start,end),Math.max(start,end)+1);
+                }else if(!multi)picked=[r.id];
+                else if(i>=0)picked.splice(i,1);
+                else picked.push(r.id);
+                selected=r.id;inspectorMode='tile';syncInstances();showInstance();remember();
+                paint();if(!multi)openInspector(b);
+            };
+        });
+        function handle(box,resize,x,y){
+            var h=node('button',resize?'↘':'✥');
+            h.type='button';h.className='handle';h.setAttribute('aria-label',resize?'Размер':'Перенос');
+            position(h,x,y);layer.appendChild(h);
+            h.onpointerdown=function(e){
+                if(cancelMap){cancelMap();return;}
+                if(busy || token!==previewToken || e.button!==0 || e.isPrimary===false)return;
+                e.preventDefault();h.setPointerCapture(e.pointerId);
+                var a=box.r, rect=a.rect, step=a.step, factor=view[2]/layer.getBoundingClientRect().width;
+                var dest, dims, moved=false;
+                function move(ev){
+                    if(ev.pointerId!==e.pointerId)return;
+                    var dx=ev.clientX-e.clientX, dy=ev.clientY-e.clientY;
+                    if(!moved && Math.abs(dx)+Math.abs(dy)<6)return;
+                    moved=true;
+                    if(resize){
+                        var w=Math.round((rect[2]+dx*factor)/step), height=Math.round((rect[3]+dy*factor)/step);
+                        w=Math.max(1,Math.min(w,a.cols,64));height=Math.max(1,Math.min(height,64));
+                        dims={};
+                        if(w!==Math.round(rect[2]/step))dims.w=w/2;
+                        if(height!==Math.round(rect[3]/step))dims.h=height/2;
+                        note.textContent='Размер '+w/2+' × '+height/2;
+                        box.el.style.width=100*(rect[2]+(w-Math.round(rect[2]/step))*step)/view[2]+'%';
+                        box.el.style.height=100*(rect[3]+(height-Math.round(rect[3]/step))*step)/view[3]+'%';
+                    }else{
+                        dest=null;
+                        boxes.forEach(function(b){
+                            var r=b.el.getBoundingClientRect();
+                            var over=b!==box && b.r.section===section && !b.r.fixed && ev.clientX>=r.left && ev.clientX<=r.right && ev.clientY>=r.top && ev.clientY<=r.bottom;
+                            b.el.classList.toggle('drop',over);
+                            if(over)dest=current.tiles.map(function(t){return t.id;}).indexOf(b.r.id);
+                        });
+                    }
+                }
+                function stop(){
+                    cancelMap=null;h.onpointermove=h.onpointerup=h.onpointercancel=h.onlostpointercapture=null;
+                    box.el.style.width=100*rect[2]/view[2]+'%';box.el.style.height=100*rect[3]/view[3]+'%';
+                    boxes.forEach(function(b){b.el.classList.remove('drop');});
+                }
+                cancelMap=stop;h.onpointermove=move;h.onpointercancel=h.onlostpointercapture=stop;
+                h.onpointerup=function(ev){
+                    if(ev.pointerId!==e.pointerId)return;
+                    move(ev);stop();
+                    if(!moved || busy || token!==previewToken)return;
+                    if(resize && dims && Object.keys(dims).length){
+                        if(picked.length===1){
+                            draftChange('operation',{op:'update_instance',panel:panel,section:section,id:a.id,fields:dims});
+                        }else groupChange('update_instances',{fields:dims});
+                    }
+                    if(!resize && dest!=null && dest>=0 && leaveEdits())operate('place_instance',{id:a.id,index:dest});
+                };
+            };
+        }
+        paint();
     }
 
     function refreshPad() {
@@ -751,7 +926,10 @@
             if (error) {
                 errorMessage(error);
                 if (failure) { failure(error); }
-            } else { success(result); }
+            } else {
+                success(result);
+                if (result && result.undo_limited) status('Изменения сохранены. Для такого большого черновика отмена недоступна.');
+            }
         });
     }
 
@@ -1032,7 +1210,7 @@
             var list = node('ul', '');
             diff.operations.forEach(function (op) {
                 list.appendChild(node('li', operationNames[op.op] + ' · ' + (op.panel ? op.panel + ' · ' : '') +
-                                      (op.new_panel || op.element || op.id || '') + (op.file ? ' · ' + op.file : '') + (op.fields ? ' · ' + op.fields.join(', ') : '')));
+                                      (op.new_panel || op.element || op.id || '') + (op.ids ? ' · ' + op.ids.join(', ') : '') + (op.file ? ' · ' + op.file : '') + (op.fields ? ' · ' + op.fields.join(', ') : '')));
             });
             target.appendChild(list);
             progress();

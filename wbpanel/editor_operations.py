@@ -93,6 +93,9 @@ def set_fields(node, target, fields):
 
 
 OP_FIELDS = {
+    "move_instances": {"ids", "destination"},
+    "remove_instances": {"ids"},
+    "update_instances": {"ids", "fields"},
     "add_instance": {"element"},
     "remove_instance": {"id"},
     "move_instance": {"id", "direction"},
@@ -161,6 +164,8 @@ def apply(config, changeset, operation, originals):
     """Return staged bytes, expected resolved tree and a value-free event."""
     validate(operation)
     from .editor_structure import FIELDS, apply_structure
+    if operation["op"] in ("move_instances", "remove_instances", "update_instances"):
+        return batch(config, changeset, operation, originals)
     if operation["op"] == "create_element":
         from .editor_bindings import create_element
         return create_element(config.documents, changeset, operation, originals)
@@ -318,3 +323,83 @@ def apply(config, changeset, operation, originals):
 
 def _serialize(node):
     return yaml.serialize(node, Dumper=NODE_DUMPER, allow_unicode=True).encode("utf-8")
+
+
+def batch(config, changeset, op, originals):
+    """Edit a group in one candidate. Both lists may share the same YAML file."""
+    doc = config.documents
+    data = deepcopy(doc.data)
+    roots = {}
+    files = dict(changeset._files)
+    src, section = op["panel"], op["section"]
+    ids = op["ids"]
+    if (not isinstance(ids, list) or not ids or not all(isinstance(k, str) and k for k in ids)
+            or len(set(ids)) != len(ids)):
+        raise OperationError("Нужны разные ID плиток")
+
+    def get_list(panel, part):
+        if not isinstance(panel, str):
+            raise OperationError("Неверная панель")
+        path, obj = list_at(data, panel, part)
+        key = path + ("tiles",)
+        origin = doc.origins.get(key)
+        if not origin or origin.file.name == yamlx.SECRETS_NAME or origin.logical_path != key:
+            raise OperationError("Нужен собственный список плиток")
+        if origin.file not in roots:
+            roots[origin.file] = yaml.compose(doc.files[origin.file], Loader=NODE_LOADER)
+        seq = _node_at(roots[origin.file], origin.physical_path)
+        if seq.tag != SEQ or not isinstance(seq, SequenceNode):
+            raise OperationError("Список доступен только для чтения")
+        return obj["tiles"], seq.value, origin.file
+
+    items, nodes, source = get_list(src, section)
+    selected = set(ids)
+    indices = [i for i, t in enumerate(items) if placement_id(src, t, section) in selected]
+    if len(indices) != len(ids):
+        raise OperationError("Выбранные плитки должны быть в одном списке")
+    event = dict(op=op["op"], panel=src, section=section, file=source.name, ids=ids)
+    if op["op"] == "update_instances":
+        fields = op["fields"]
+        _placement(fields)
+        if "title" in fields:
+            raise OperationError("Групповая правка доступна только для размеров")
+        for i in indices:
+            if nodes[i].tag != MAP:
+                raise OperationError("Размер включённой плитки измените отдельно")
+            set_fields(nodes[i], items[i], fields)
+    else:
+        moving = [(items[i], nodes[i]) for i in indices]
+        for i in reversed(indices):
+            items.pop(i)
+            nodes.pop(i)
+        if op["op"] == "move_instances":
+            dest = op["destination"]
+            if not isinstance(dest, dict) or set(dest) != {"panel", "section", "before"}:
+                raise OperationError("Укажите назначение")
+            target, part, before = dest["panel"], dest["section"], dest["before"]
+            other, seq, file = get_list(target, part)
+            keys = [placement_id(target, t, part) for t in other]
+            if before is not None and before not in keys:
+                raise OperationError("Точка вставки изменилась")
+            idx = len(keys) if before is None else keys.index(before)
+            mapped = {}
+            for tile, node in moving:
+                uid = placement_id(target, tile, part)
+                if uid in keys:
+                    raise OperationError("Такая плитка уже есть в месте назначения")
+                keys.append(uid)
+                mapped[placement_id(src, tile, section)] = uid
+                seq.insert(idx, block_copy(node, source.parent, file.parent))
+                other.insert(idx, tile)
+                idx += 1
+            event.update(new_panel=target, id_map=mapped)
+    for file, root in roots.items():
+        relative = file.relative_to(doc.root.parent)
+        original = originals.get(relative, doc.files[file])
+        body = _serialize(root)
+        if body == _serialize(yaml.compose(original, Loader=NODE_LOADER)):
+            files.pop(relative, None)
+        else:
+            files[relative] = body
+    relative = source.relative_to(doc.root.parent)
+    return Changeset(files), data, event, relative, originals.get(relative, doc.files[source])

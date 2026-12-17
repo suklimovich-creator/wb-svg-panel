@@ -283,6 +283,21 @@ def editor_element_preview(draft_id):
     return _svg(web.render_panel("library-preview", candidate=safe), policy)
 
 
+@app.route("/api/editor/drafts/<draft_id>/preview/<name>.esp")
+@_route
+def editor_esp_preview(draft_id, name):
+    from . import palette, web_screen, editor_esp
+    version = _query_int("draft_version", 0, 2**53 - 1)
+    page = _query_int("page", 0, 999) or 0
+    candidate, safe, policy = _service().preview(draft_id, version)
+    if name not in candidate.panels:
+        raise EditorError("panel_unknown", "Панель не найдена", 404)
+    layout = web_screen.screen_layout(name, safe)
+    wanted = request.args.get("theme") or safe.panels[name].get("theme", safe.get("theme", "light"))
+    theme = palette.screen_palette(web.themes.resolve(wanted, safe))
+    return editor_esp.render(layout, theme, page, policy)
+
+
 @app.route("/api/editor/drafts/<draft_id>/preview/<name>.svg")
 @_route
 def editor_preview(draft_id, name):

@@ -290,6 +290,14 @@ def panel_svg(name):
                     # Версия приложения диагностическая; совместимость страницы
                     # определяется отдельными заголовками протокола и файлов.
                     "X-Panel-App": __version__, **client_headers()}
+    if request.args.get("perf") == "1":
+        try:
+            with open("/proc/self/status", encoding="ascii", errors="replace") as status:
+                rss = next(int(line.split()[1]) for line in status if line.startswith("VmRSS:"))
+            base_headers["X-Panel-Process"] = "%.6f,%.6f,%d" % (
+                time.monotonic(), time.process_time(), rss)
+        except (OSError, StopIteration, ValueError, IndexError):
+            pass
     # Ждём, если страница видела текущую версию или с её версии не
     # менялось ничего из того, что панель показывает сразу: датчик CO2 в
     # спальне не повод слать прихожей всю картинку заново. Версия больше

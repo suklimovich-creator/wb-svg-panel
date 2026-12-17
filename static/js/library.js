@@ -346,6 +346,9 @@
         item.properties.forEach(function (field) {
             var spec = field.spec;
             var label = node('label', spec[0]);
+            if (field.actions && field.actions.length) {
+                label.appendChild(node('small', ' · MCP при наличии прав · ' + field.actions.join(', ')));
+            }
             var kind = spec[1];
             var select = kind === 'choice' || kind === 'boolean';
             var input = node(select ? 'select' : kind === 'json' ? 'textarea' : 'input', '');

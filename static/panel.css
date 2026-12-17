@@ -64,6 +64,7 @@
  /* Полоса вкладок у края окна (tabs, 1.36): копия из картинки, своя
     полоса в картинке невидима и держит место. Внизу - убираем поле
     страницы, сверху - кнопки уходят под полосу. */
+ #tabdock,[data-tab="1"]{touch-action:manipulation}
  #tabdock{position:fixed;left:0;width:100%;display:block;z-index:14}
  html.dock-bottom #tabdock{bottom:0}
  html.dock-top #tabdock{top:0}

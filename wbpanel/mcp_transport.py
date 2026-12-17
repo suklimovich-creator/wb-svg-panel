@@ -101,65 +101,42 @@ def application(token, writable=False, port=8099):
             """Вернуть пункт в открытые по ID из get_list."""
             return invoke(service_call, uid, "reopen_item", {"item": item})
 
-        @server.tool()
-        def set_power(uid: str, on: bool) -> dict[str, Any]:
-            """Установить питание. sent не подтверждает физическое переключение."""
-            return invoke(perform_action, uid, "set_power", {"on": on})
+        from .contracts import device_parameters
+        descriptions = {
+            'set_power': 'Установить питание. sent не подтверждает физическое переключение.',
+            'set_brightness': 'Задать яркость 0…100 % без отдельного включения.',
+            'set_target': 'Задать уставку термостата в °C с учётом допустимого шага.',
+            'set_color_temperature': 'Цветовая температура света в кельвинах.',
+            'run_scene': 'Запустить сцену один раз. Для набора укажите имя из enum.',
+            'set_position': 'Степень открытия шторы от 0 до 100 %.',
+            'move_cover': 'Команда приводу open, close или stop согласно каталогу.',
+            'set_mode': 'Режим климата из enum устройства.',
+            'set_fan': 'Скорость вентилятора из enum устройства.',
+            'press_key': 'Однократное нажатие кнопки ТВ из enum.',
+            'close_valve': 'Перекрыть воду. Открытие и сброс тревоги недоступны.',
+        }
 
-        @server.tool()
-        def set_brightness(uid: str, percent: float) -> dict[str, Any]:
-            """Задать яркость 0…100 % без отдельного включения."""
-            return invoke(perform_action, uid, "set_brightness", {"percent": percent})
-
-        @server.tool()
-        def set_target(uid: str, temperature: float) -> dict[str, Any]:
-            """Задать уставку термостата в °C с учётом допустимого шага."""
-            return invoke(perform_action, uid, "set_target", {"temperature": temperature})
-
-        @server.tool()
-        def set_color_temperature(uid: str, kelvin: float) -> dict[str, Any]:
-            """Цветовая температура света в кельвинах."""
-            return invoke(perform_action, uid, "set_color_temperature", {"kelvin": kelvin})
-
-        @server.tool()
-        def run_scene(uid: str, scene: str = "") -> dict[str, Any]:
-            """Запустить сцену один раз. Для набора укажите имя из enum."""
-            return invoke(perform_action, uid, "run_scene", {"scene": scene} if scene else {})
-
-        @server.tool()
-        def set_position(uid: str, percent: float) -> dict[str, Any]:
-            """Степень открытия шторы от 0 до 100 %."""
-            return invoke(perform_action, uid, "set_position", {"percent": percent})
-
-        @server.tool()
-        def move_cover(uid: str, direction: str) -> dict[str, Any]:
-            """Команда приводу open, close или stop согласно каталогу."""
-            return invoke(perform_action, uid, "move_cover", {"direction": direction})
-
-        @server.tool()
-        def set_mode(uid: str, mode: str) -> dict[str, Any]:
-            """Режим климата из enum устройства."""
-            return invoke(perform_action, uid, "set_mode", {"mode": mode})
-
-        @server.tool()
-        def set_fan(uid: str, fan: str) -> dict[str, Any]:
-            """Скорость вентилятора из enum устройства."""
-            return invoke(perform_action, uid, "set_fan", {"fan": fan})
-
-        @server.tool()
-        def press_key(uid: str, key: str) -> dict[str, Any]:
-            """Однократное нажатие кнопки ТВ из enum."""
-            return invoke(perform_action, uid, "press_key", {"key": key})
-
-        @server.tool()
-        def close_valve(uid: str) -> dict[str, Any]:
-            """Перекрыть воду. Открытие и сброс тревоги недоступны."""
-            return invoke(perform_action, uid, "close_valve", {})
+        def register(name, fields):
+            def action(uid, **kwargs):
+                return invoke(perform_action, uid, name, kwargs)
+            action.__name__ = name
+            action.__doc__ = descriptions.get(name, name)
+            action.__annotations__ = {'uid': str, 'return': dict[str, Any]}
+            P = inspect.Parameter
+            args = [P('uid', P.POSITIONAL_OR_KEYWORD, annotation=str)]
+            for key, rule, required in fields:
+                tp = {'number': float, 'boolean': bool, 'string': str}[rule['type']]
+                action.__annotations__[key] = tp
+                args.append(P(key, P.KEYWORD_ONLY, annotation=tp,
+                              default=P.empty if required else ""))
+            action.__signature__ = inspect.Signature(args, return_annotation=dict[str, Any])
+            server.tool()(action)
+            return action
 
     functions = [list_rooms, find_elements, get_states, get_forecast, get_agenda, get_list, get_snapshot]
     if writable:
-        functions += [add_item, complete_item, reopen_item, set_power, set_brightness, set_target, set_color_temperature,
-                      run_scene, set_position, move_cover, set_mode, set_fan, press_key, close_valve]
+        functions += [add_item, complete_item, reopen_item]
+        functions.extend(register(name, fields) for name, fields in device_parameters())
     tools = {fn.__name__: fn for fn in functions}
 
     # Стандартный binder приводит 1 к True. Проверяем исходный JSON до вызова.

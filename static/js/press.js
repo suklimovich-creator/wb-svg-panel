@@ -133,8 +133,13 @@ function bind(root, partOnly){
         clearTimeout(press.timer);
       }
     };
-    var up = function(){
+    var up = function(e){
       if(!press) return;
+      // Быстрый взмах может дать только down/up или пропустить последний move.
+      if(e && press.node === this && !press.long && /^(roller|curtain)$/.test(this.getAttribute('data-kind'))){
+        var endPt = evPoint(e);
+        if(endPt && isFinite(endPt.clientX) && isFinite(endPt.clientY)) tdMove(press, this, e);
+      }
       clearTimeout(press.timer);
       if(tdEnd(press, this)){ press = null; return; }
       var href = this.getAttribute('data-href');

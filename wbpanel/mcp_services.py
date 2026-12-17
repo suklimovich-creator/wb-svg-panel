@@ -87,7 +87,7 @@ class Service:
             self.names = _cal_names(conf.get("calendars"))
             if self.names:
                 self.reads.append("get_agenda")
-        if kind == "forecast":
+        if "get_forecast" in meta.SERVICE_READS and (kind != "clock" or conf.get("view") != "clock"):
             self.reads.append("get_forecast")
         if kind == "camera":
             self.camera = str(conf.get("camera") or conf.get("name") or "")
@@ -96,7 +96,7 @@ class Service:
                 self.reads.append("get_snapshot")
 
     def read(self):
-        if self.meta.KIND == "forecast":
+        if "get_forecast" in self.reads:
             s = self.state.snapshot("%s/temperature" % (self.conf.get("device") or "weather"))
             reason = unavailable(s) if self.state.connected else "disconnected"
             return {"temperature": dict(value=None if reason else number(s), reason=reason, kind="temperature")}

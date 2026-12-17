@@ -34,11 +34,8 @@ function v2Attrs(dst, src){
   }
 }
 function v2Create(src){
-  if (src.nodeType !== 1) return document.importNode(src,true);
-  var dst = document.createElementNS(src.namespaceURI,src.nodeName);
-  v2Attrs(dst,src);
-  for (var c=src.firstChild; c; c=c.nextSibling) dst.appendChild(v2Create(c));
-  return dst;
+  // Перенос всего поддерева за один вызов, без JS-цикла по атрибутам SVG.
+  return document.importNode(src, true);
 }
 function v2Panel(root){
   var group = root.querySelector('[data-main="1"]'), svg = document.importNode(root,false);

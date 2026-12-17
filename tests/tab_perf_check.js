@@ -1,0 +1,63 @@
+// PORT=8891 CHROMIUM=/path/to/chrome TABS=100 node tests/tab_perf_check.js
+const {chromium} = require('playwright');
+const {spawn} = require('child_process');
+const assert = require('assert');
+(async function(){
+  const port = Number(process.env.PORT || 8891), url = 'http://127.0.0.1:'+port+'/';
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM});
+  const server = spawn('python3',['tools/visual/serve.py',String(port)], {stdio:'ignore'});
+  try {
+    const p = await browser.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true});
+    const errors = [];
+    p.on('pageerror', e => errors.push(e.message));
+    for(let i=0;i<60;i++){
+      try { if((await fetch(url+'healthz')).ok) break; } catch (_) {}
+      await p.waitForTimeout(100);
+    }
+    await p.goto(url+'tabs.html?renderer=v2&perf=1');
+    await p.waitForSelector('#tabdock [data-tab="1"][data-folded="1"]');
+    await p.waitForTimeout(1500);
+    const n = Number(process.env.TABS || 30), times = [], sizes = {};
+    for(let i=0;i<n;i++){
+      const target = await p.evaluate(() => document.querySelector('#tabdock [data-tab="1"][data-folded="1"]').dataset.section);
+      const start = Date.now();
+      await p.locator('#tabdock [data-tab="1"][data-section="'+target+'"]').first().tap({timeout:3000});
+      await p.waitForFunction(k => !perfTab && document.querySelector('#tabdock [data-tab="1"][data-folded="0"]').dataset.section === k, target,{timeout:4000});
+      times.push(Date.now()-start);
+      sizes[target] = await p.evaluate(() => host.getElementsByTagName('*').length);
+      await p.waitForTimeout(180);
+    }
+    const result = await p.evaluate(() => ({renderer:CONTROLS.renderer, hits:perfS.hits,
+      ms:perfStat(perfS.tabs), process:perfWB, cache:cacheKeys.length, taps:perfS.taps}));
+    console.log({...result,n,sizes,medianTouch:times.sort((a,b)=>a-b)[Math.floor(n/2)]});
+    assert.deepStrictEqual(errors,[]);
+    assert(result.renderer==='v2' && result.hits && result.cache<=16 && result.taps>=n);
+    if(process.platform==='linux') assert(result.process.includes('RSS'));
+    // No motion event between press and release. A tap must not replace a drag.
+    for(const renderer of ['v1','v2']){
+      await p.goto(url+'misc.html?renderer='+renderer);
+      await p.waitForSelector('#host [data-pad="curtain"]',{state:'attached'});
+      await p.waitForTimeout(500);
+      const n0 = (await (await fetch(url+'_log')).json()).length;
+      const topics = await p.evaluate(() => {
+        DRAG_MODE = '1'; LIVE_MODE = '0'; tdMarks();
+        return ['curtain','roller'].map(kind=>{
+          const el = host.querySelector('[data-pad="'+kind+'"]');
+          el.setAttribute('data-pos','0.5');
+          const r = tdRect(el), x = r.left + r.width*.3, y = r.top + r.height*.5;
+          if(kind==='roller') el.setAttribute('data-position-inverted','1');
+          el.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true}));
+          el.dispatchEvent(new PointerEvent('pointerup',{clientX:x-16,clientY:y-24,bubbles:true}));
+          return el.dataset.topic;
+        });
+      });
+      await p.waitForTimeout(400);
+      const sent = (await (await fetch(url+'_log')).json()).slice(n0);
+      assert.strictEqual(sent.length,2,JSON.stringify(sent));
+      const values = topics.map(t=>Number(sent.find(row=>row[0]===t)[1]));
+      assert(values[0]>50 && values[0]<100 && values[1]<50 && values[1]>0,JSON.stringify(sent));
+      console.log(renderer, 'cover drag', values);
+    }
+    assert.deepStrictEqual(errors,[]);
+  } finally {server.kill();await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

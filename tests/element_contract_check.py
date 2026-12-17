@@ -619,8 +619,16 @@ def check_packages():
             expected = CASES[kind]["esp"]
             assert meta.ESP["type"] == ({"skip": None, "stub": "info"}.get(expected, expected[0])), kind
 
+    from wbpanel.contracts import describe
     for kind, cls in registry.REGISTRY.items():
         validate(kind, cls)
+        spec = describe(cls)
+        assert any(spec[k] for k in ("actions", "reads", "states", "series", "presentation")), kind
+        if spec["presentation"]:
+            assert not spec["actions"] and not spec["reads"]
+    assert describe(registry.REGISTRY["clock"])["reads"] == ["get_forecast"]
+    assert {"set_power", "set_brightness", "set_color_temperature"} <= set(
+        describe(registry.REGISTRY["light"])["actions"])
     name = example_sensor.metadata.KIND
     assert name not in registry.REGISTRY
     validate(name, ExampleSensor)

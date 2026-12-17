@@ -167,7 +167,7 @@ function padCurtain(node, axis){
 
   var title = el('div','ttl', node.getAttribute('data-title') || 'Штора');
   var hint  = el('div','hint', vert ? 'Ведите нижний край полотна вверх и вниз'
-                                    : 'Ведите правую створку от центра к краю');
+                                    : 'Ведите любую створку от центра к краю');
   var pos   = parseFloat(node.getAttribute('data-pos')||'0');
   var shown = pos;
   /* Куда привод поехал по нашей команде. Держится на экране, пока он
@@ -264,8 +264,9 @@ function padCurtain(node, axis){
   }
   ovCleanup = stopPoll;
 
-  function send(value){
+  function send(value, position){
     var want = parseFloat(value);
+    if (position) value = coverPosition(node, value);
     pub(node.getAttribute('data-topic'), value)
       .then(function(){
         if(!isNaN(want)){ goal = Math.max(0, Math.min(1, want / 100)); }
@@ -309,7 +310,7 @@ function padCurtain(node, axis){
       shown = Math.max(0, Math.min(1, 1 - (p.clientY - r.top) / r.height));
     } else {
       // центр картинки = створки сомкнуты, правый край = открыто настежь
-      shown = Math.max(0, Math.min(1, (p.clientX - (r.left + r.width/2)) / (r.width/2)));
+      shown = Math.max(0, Math.min(1, Math.abs(p.clientX - (r.left + r.width/2)) / (r.width/2)));
     }
     paint();
   }
@@ -317,11 +318,11 @@ function padCurtain(node, axis){
   // Промежуточные значения по умолчанию не шлём: для привода каждое - новая
   // цель, и он дёргался бы за пальцем. С «Ручки шлют: сразу» (1.51) - не
   // чаще раза в 0,7 с, только положение, без слежки за приводом.
-  var live = liveSender(function(){ return pub(node.getAttribute('data-topic'), Math.round(shown * 100)); }, 700);
+  var live = liveSender(function(){ return pub(node.getAttribute('data-topic'), coverPosition(node, Math.round(shown * 100))); }, 700);
   function done(){
     dragging = false;
     var v = Math.round(shown*100);
-    live.end(function(){ send(v); });
+    live.end(function(){ send(v, true); });
   }
   drag(view, function(ev){ at(ev); if(dragging) live.tick(); }, done, begin);
 }

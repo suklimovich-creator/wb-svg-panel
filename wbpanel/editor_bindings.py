@@ -26,11 +26,12 @@ def properties(definition):
         if tile.roles or definition.get('service'):
             fields.update(source=('Источник каналов', 'choice', 'wb', 'raw', 'spruthub'),
                           service=('Служба Sprut.hub', 'topic'))
-        for role in tile.schema():
-            fields[tile.field_of(role)] = (role.label, 'channel')
-            if role.writable and kind != 'value':
-                fields[tile.command_of(role)] = ('Топик команды · ' + role.label, 'topic')
-        fields.update(getattr(cls, 'editor_properties', {}))
+        from .contracts import describe
+        for binding in describe(cls)['bindings']:
+            fields[binding['field']] = (binding['label'], 'channel')
+            if binding['writable'] and kind != 'value':
+                fields[binding['command_field']] = ('Топик команды · ' + binding['label'], 'topic')
+        fields.update(cls.element.metadata.EDITOR_PROPERTIES)
     elif definition.get('service'):
         fields['service'] = ('Служба Sprut.hub', 'topic')
     return fields
@@ -114,6 +115,11 @@ def validate_structure(key, value):
 
 def property_model(doc, name, definition, policy):
     result = []
+    from .contracts import describe
+    from .state import state
+    cls = REGISTRY.get(resolve_type(definition, state))
+    contract = describe(cls) if cls else {'bindings': [], 'actions': {}}
+    roles = {b['field']: b['role'] for b in contract['bindings']}
     for key, spec in properties(definition).items():
         value = definition.get(key)
         path = ('elements', name, key)
@@ -121,7 +127,9 @@ def property_model(doc, name, definition, policy):
         if reference:
             value = reference
         protected = (locked(doc, path) and not reference) or policy.contains(str(value))
-        result.append(dict(key=key, spec=spec, protected=protected, value=None if protected else value))
+        result.append(dict(key=key, spec=spec, protected=protected, value=None if protected else value,
+                           actions=[n for n, a in contract['actions'].items()
+                                    if key in roles and a['role'] == roles[key]]))
     return result
 
 

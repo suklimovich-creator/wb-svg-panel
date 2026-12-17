@@ -100,7 +100,7 @@ class Catalog:
 
     def capability(self, conf, panel):
         cls = REGISTRY.get(resolve_type(conf, self.state))
-        if cls and cls.element.metadata.KIND in ("forecast", "agenda", "today", "list", "camera"):
+        if cls and getattr(cls.element.metadata, "SERVICE_READS", ()):
             from .mcp_services import Service
             service = Service(cls.element.metadata, conf, self.state)
             if cls.element.metadata.KIND == "camera" and service.camera not in (self.cfg.get("cameras") or {}):

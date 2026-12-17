@@ -231,8 +231,8 @@ function sync(strs, nodesFor, cg){
       cursor = nextEl(ck[plan[q]]);
     } else {
       var next = fresh[f++];
-      var node = CONTROLS.renderer === 'v2' && v2Kind(next) ? v2Create(next) :
-        (fresh.local ? next : document.importNode(next, true));
+      // createContextualFragment уже дал локальный SVG. Не копируем его повторно.
+      var node = fresh.local ? next : document.importNode(next, true);
       cg.insertBefore(node, cursor);
       added.push(node);
     }
@@ -367,7 +367,7 @@ function paintPanel(svg, seq, fresh){
   shownSvg = svg;
   if (fresh) connectionState('', seq);
   document.body.classList.remove('panel-starting');
-  if (!DEMO) navScale();
+  if (!DEMO && !layoutWidth) navScale();
   if (!startupScrollDone) {
     startupScrollDone = true;
     try {
@@ -379,12 +379,15 @@ function paintPanel(svg, seq, fresh){
   // Облегчённо: вращение вентиляторов и круги на воде стоят на месте.
   var shown = host.querySelector('svg');
   if (LITE && shown && shown.pauseAnimations) shown.pauseAnimations();
-  if (PERF) { perfApply(perfNow() - t0, patched, svg.length); perfTabDone(seq, perfNow() - t0); }
   pageBg(root);
   dockBar();
   host.dispatchEvent(new Event('panelbound'));
   if (SECT_MODE === 'tabs' && fresh) warmTabs(svg);
   glassScroll();
+  if (PERF) {
+    var elapsed = perfNow() - t0;
+    perfApply(elapsed, patched, svg.length); perfTabDone(seq, elapsed);
+  }
   if (!DEMO) setTimeout(navScale, 0);
   host.classList.remove('wait');
   err.style.display = 'none';
@@ -474,7 +477,7 @@ function frameBase(){
 function svgUrl(q, extra, base){
   // have= - отпечаток головы (стили и заготовки), что уже есть у страницы:
   // совпадёт - сервер пришлёт только главную группу (1.45)
-  return NAME + '.svg' + q + (q ? '&' : '?') + (extra || '')
+  return NAME + '.svg' + q + (q ? '&' : '?') + (extra || '') + (PERF ? 'perf=1&' : '')
        + (CONTROLS.renderer === 'v2' ? 'delta=1&' + (base ? 'base='+base.key+'&' : '') : '')
        + (HEAD ? 'have=' + HEAD.mark + '&' : '') + 't=' + Date.now();
 }
@@ -509,7 +512,7 @@ function takeSvg(r, base, background){
       }
       return completeSvg(t);
     }
-    if (PERF) perfNet(t.length, r.headers && r.headers.get && r.headers.get('X-Panel-Lean') === '1');
+    if (PERF && !background) perfNet(t.length, r.headers && r.headers.get && r.headers.get('X-Panel-Lean') === '1');
     var mark = r.headers && r.headers.get ? r.headers.get('X-Panel-Head') : null;
     var frame = mark && r.headers.get('X-Panel-Frame');
     var delta = mark && r.headers.get('X-Panel-Delta');
@@ -572,7 +575,7 @@ function refresh(force){
   inflight++; lastReqAt = Date.now();
   var baseFrame = frameBase();
   panelRequest(svgUrl(q, null, baseFrame), {cache:'no-store'}, function(r){
-      noteVersion(r); return takeSvg(r, baseFrame);
+      noteVersion(r); perfHost(r); return takeSvg(r, baseFrame);
     }, 15000)
     .then(function(svg){
       settle();
@@ -623,7 +626,7 @@ function poll(){
   if (ctl) opts.signal = ctl.signal;
   var baseFrame = frameBase();
   panelRequest(svgUrl(q, VER !== null ? 'since=' + VER + '&' : '', baseFrame), opts, function(r){
-      noteVersion(r);
+      noteVersion(r); perfHost(r);
       // 204 - на сервере нет места для ждущих (открыто много экранов).
       // Картинка у нас и так текущая: спросим снова чуть позже.
       return r.status === 204 ? null : takeSvg(r, baseFrame);

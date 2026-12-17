@@ -110,6 +110,34 @@ def run():
     expected_files = {p: p.read_bytes() for p in cfg.documents.files}
     first, initial = draft()
     ElementTree.fromstring(get(first + "/preview/room.svg").data)
+    with patch.dict("os.environ", {"WB_PANEL_ESP_SIM": ""}):
+        get(first + "/preview/utility.esp", 503)
+        get(first + "/preview/utility.esp?page=-1", 400)
+    # Exercise the actual LVGL command interface with a deterministic PPM fixture.
+    import os
+    import tempfile
+    import base64
+    with tempfile.TemporaryDirectory() as d:
+        executable = Path(d) / 'sim'
+        executable.write_text("""#!/usr/bin/env python3
+import sys, json, os
+assert sys.argv[1] == '--screen' and sys.argv[5] == '0'
+assert len(json.load(open(sys.argv[2]))['pages']) == 1
+assert os.path.exists(os.environ['SIM_THEME'])
+assert not open(sys.argv[3]).read()
+open(sys.argv[4], 'wb').write(b'P6 480 480 255' + bytes([10]) + bytes(480*480*3))
+""")
+        executable.chmod(0o700)
+        with patch.dict(os.environ, {'WB_PANEL_ESP_SIM': str(executable)}):
+            frame = get(first + '/preview/utility.esp').get_json()
+            assert base64.b64decode(frame['png']).startswith(b'\x89PNG')
+            get(first + '/preview/utility.esp?page=1', 422)
+    reorder, state0 = draft()
+    moved = operation(reorder, state0, 'place_instance', panel='summary', section=0,
+                      id='inline_1', index=1)
+    assert moved['panels'][1]['sections'][0]['tiles'][1]['id'] == 'inline_1'
+    operation(reorder, moved, 'place_instance', panel='summary', section=0,
+              id='inline_1', index=50, code=400)
     def protected_render(*args, **kwargs):
         web.log.warning("Рендер: %s", PRIVATE[0])
         return "<svg>TEST-Private-&amp;-секрет</svg>"

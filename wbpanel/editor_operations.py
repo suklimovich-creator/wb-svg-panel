@@ -96,6 +96,7 @@ OP_FIELDS = {
     "add_instance": {"element"},
     "remove_instance": {"id"},
     "move_instance": {"id", "direction"},
+    "place_instance": {"id", "index"},
     "update_instance": {"id", "fields"},
     "update_binding": {"id", "fields"},
     "update_panel": {"fields"},
@@ -143,6 +144,8 @@ def validate(operation):
             raise OperationError("ID: до 64 латинских букв, цифр, дефисов и подчёркиваний", "id")
     if operation["section"] is not None and type(operation["section"]) is not int:
         raise OperationError("Требуется номер раздела", "section")
+    if kind == "place_instance" and type(operation["index"]) is not int:
+        raise OperationError("Нужен номер позиции", "index")
     if kind == "move_instance" and operation["direction"] not in ("up", "down"):
         raise OperationError("Допустимы направления up и down", "direction")
     if kind == "update_binding" and (not isinstance(operation["fields"], dict) or not operation["fields"]):
@@ -273,6 +276,13 @@ def apply(config, changeset, operation, originals):
         elif kind == "remove_instance":
             node.value.pop(index)
             tiles.pop(index)
+        elif kind == "place_instance":
+            dest = operation["index"]
+            if not 0 <= dest < len(tiles):
+                raise OperationError("Позиция вне списка", "index")
+            for values in (tiles, node.value):
+                values.insert(dest, values.pop(index))
+            event["index"] = dest
         else:
             other = index + (-1 if operation["direction"] == "up" else 1)
             if not 0 <= other < len(tiles):

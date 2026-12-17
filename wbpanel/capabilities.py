@@ -105,6 +105,18 @@ class Capability:
 
     def read(self):
         result = {}
+        if hasattr(self.meta, "SERIES_STATE"):
+            for i, series in enumerate(self.conf.get("series") or []):
+                if not isinstance(series, dict) or not isinstance(series.get("channel"), str):
+                    continue
+                channel = series.get("channel")
+                snap = self.state.snapshot(channel) if channel else None
+                reason = "disconnected" if not self.state.connected else unavailable(snap)
+                if not reason and time.time() - snap["ts"] > self.age:
+                    reason = "stale"
+                value = None if reason else number(snap)
+                result[self.meta.SERIES_STATE % (i + 1)] = dict(kind="number", value=value,
+                                                     reason=reason or ("invalid" if value is None else None))
         for name, (role, kind) in self.meta.STATES.items():
             b = self.bound.get(role)
             snap = self.state.snapshot(b.key) if b and b.key else None

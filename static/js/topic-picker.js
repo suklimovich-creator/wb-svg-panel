@@ -20,8 +20,16 @@
         var box = document.createElement('div'), info = document.createElement('small'), list = document.createElement('div');
         box.className = 'channel-picker'; list.className = 'channel-options';
         var open = document.createElement('button'); open.type = 'button'; open.textContent = 'Подобрать канал';
-        info.textContent = 'Поиск по любой части пути или названия, без учёта регистра. * заменяет любую последовательность, например sprut*15. Ручной ввод доступен.';
+        info.textContent = 'Поиск по комнате, устройству, каналу или пути, без учёта регистра. * заменяет любую последовательность, например sprut*15. Ручной ввод доступен.';
         box.appendChild(open); box.appendChild(info); box.appendChild(list); input.parentNode.appendChild(box);
+        var room = document.createElement('select');
+        room.setAttribute('aria-label', 'Комната MQTT');
+        function option(value, title) {
+            var item = document.createElement('option');
+            item.value = value; item.textContent = title; room.appendChild(item);
+        }
+        option('', 'Все комнаты');
+        room.hidden = true; box.insertBefore(room, list); room.onchange = search;
         var rows, loading = false, dismissed = false;
         function draw() {
             if (!document.contains(input) || dismissed) { return; }
@@ -37,17 +45,19 @@
             }
             var seen = {};
             var matches = rows.filter(function (row) {
+                if (room.value && (row.rooms || []).indexOf(room.value) < 0) { return false; }
                 if (tileType !== 'switch') { return true; }
                 return row.writable === true && ((row.source === 'wb' && row.type === 'switch') ||
                     (row.source === 'spruthub' && row.type === 'On'));
             }).map(function (row) {
                 return {row: row, path: field === 'service' ? row.service : command ? (row.command_topic || row.topic) : row.channel};
-            }).filter(function (entry) { if (!entry.path || seen[entry.path] || !(matchesText(entry.path) || matchesText(entry.row.title || ''))) { return false; } seen[entry.path] = true; return true; });
+            }).filter(function (entry) { if (!entry.path || seen[entry.path] || !(matchesText(entry.path) || matchesText(entry.row.title || '') ||
+                    matchesText((entry.row.rooms || []).join(' ') + ' ' + (entry.row.device || '') + ' ' + entry.path + ' ' + (entry.row.title || '')))) { return false; } seen[entry.path] = true; return true; });
             matches.sort(function (a, b) { return Number(b.row.writable === true) - Number(a.row.writable === true); });
             info.textContent = matches.length ? 'Найдено: ' + matches.length + '. Показаны первые 30.' : 'Совпадений нет. Можно ввести путь вручную.';
             matches.slice(0, 30).forEach(function (entry) {
                 var row = entry.row, button = document.createElement('button'); button.type = 'button';
-                button.textContent = entry.path + ' · ' + row.title + ' · ' + row.type + ' · ' + row.value + ' ' + row.units +
+                button.textContent = ((row.rooms || []).length ? row.rooms.join(' / ') + ' · ' : '') + entry.path + ' · ' + row.title + ' · ' + row.type + ' · ' + row.value + ' ' + row.units +
                     ' · запись: ' + (row.writable === true ? 'да' : row.writable === false ? 'нет' : 'неизвестно') + ' · история: ' + (row.history ? 'да' : 'нет');
                 button.onclick = function () {
                     input.value = entry.path; dismissed = true; list.textContent = '';
@@ -68,7 +78,11 @@
                 loading = false;
                 if (!document.contains(input)) { return; }
                 if (error) { info.textContent = 'Не удалось загрузить. Повторите подбор или введите путь вручную.'; return; }
-                rows = result.channels; draw();
+                rows = result.channels;
+                var names = Object.create(null);
+                rows.forEach(function (row) { (row.rooms || []).forEach(function (r) { names[r] = true; }); });
+                Object.keys(names).sort().forEach(function (r) { option(r, r); });
+                room.hidden = room.options.length < 2; draw();
             });
         }
         input.addEventListener('focus', search); input.addEventListener('input', search); open.onclick = search;

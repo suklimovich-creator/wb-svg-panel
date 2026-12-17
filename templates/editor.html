@@ -72,7 +72,9 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       <div class="actions preview-controls">
         <label for="preview-renderer">Отображение <select id="preview-renderer">
           <option value="v1">V1</option><option value="v2">V2 · JS</option>
+          <option value="esp">ESP32 · LVGL</option>
         </select></label>
+        <label id="esp-page-label" hidden>Страница ESP32 <input id="esp-page" type="number" min="1" max="1000" value="1"></label>
         <label for="theme">Тема <select id="theme"></select></label>
         <label for="cols">Колонки <input id="cols" type="number" min="1" max="12" step="1"
                                        placeholder="Из конфига"></label>
@@ -90,6 +92,8 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
         <p id="identity"></p>
         <h3>На этой панели</h3>
         <div class="sizes">
+          <label for="tile-resize">Размер <input id="tile-resize" type="range" min="0.5" max="32" step="0.5"></label>
+          <select id="resize-axis" aria-label="Измерение"><option value="width">Ширина</option><option value="height">Высота</option></select>
           <label for="width">Ширина <input id="width" type="number" step=".5" min=".5" max="32"></label>
           <label for="height">Высота <input id="height" type="number" step=".5" min=".5" max="32"></label>
         </div>

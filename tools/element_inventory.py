@@ -222,6 +222,7 @@ def inventory():
     importlib.import_module("wbpanel.tiles")   # наполняет REGISTRY
     from wbpanel.registry import REGISTRY, Tile
 
+    from wbpanel.contracts import describe
     trees = _module_trees()
     templates = _template_dispatch()
     packages = _element_packages()
@@ -233,6 +234,7 @@ def inventory():
         entry = {
             "name": kind,
             "class": cls.__name__,
+            "contract": describe(cls),
             "file": "wbpanel/%s.py" % module,
             "base": cls.__bases__[0].__name__ if cls.__bases__ else None,
             "mro": [c.__name__ for c in cls.__mro__

@@ -9,3 +9,7 @@ EDITOR_PROPERTIES = {**AXES, 'series': ('Ряды графика', 'json', '[{"c
               'info': ('Легенда', 'boolean'), 'show_span': ('Показывать период', 'boolean')}
 SVG_TEMPLATE = "chart.tile_chart"
 ESP = {'type': 'chart', 'skip_without_state': False}
+
+STATES = {}
+SERIES_STATE = "series_%d"
+ACTIONS = {}

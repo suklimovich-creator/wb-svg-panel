@@ -311,6 +311,8 @@ class Curtain(Tile):
 
     def pad(self, ctx, data):
         out = {"pos": "%.3f" % (data.get("left_open") or 0.0)}
+        if ctx.opt("inverted"):
+            out["position-inverted"] = "1"
         if data.get("moving"):
             out["moving"] = data["moving"]
         return out
@@ -400,6 +402,8 @@ class Roller(Tile):
 
     def pad(self, ctx, data):
         out = {"pos": "%.3f" % (data.get("open") or 0.0)}
+        if ctx.opt("inverted"):
+            out["position-inverted"] = "1"
         if data.get("moving"):
             out["moving"] = data["moving"]
         return out

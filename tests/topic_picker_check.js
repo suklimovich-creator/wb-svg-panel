@@ -14,6 +14,7 @@ const rows = [
  ['wb-mr6c/K1', 'switch', 'wb', true],
  ['wb-dimmer/level', 'range', 'wb', true]
 ].map(([channel,type,source,writable]) => ({channel,type,source,writable,title:'',value:'0',units:'',history:false}));
+rows[6].rooms = ['Гостиная'];
 w.WBTopicPicker(input, 'channel', done => done(null, {channels: rows}), () => {}, null, 'switch');
 function search(q) { input.value=q; input.dispatchEvent(new w.Event('input')); return Array.from(w.document.querySelectorAll('.channel-options button')).map(b=>b.textContent); }
 assert.strictEqual(search('').length, 2);
@@ -22,6 +23,11 @@ assert.strictEqual(search('*sprut**15*').length, 1);
 assert.strictEqual(search('15*sprut').length, 0);
 assert.strictEqual(search('sprut.*15').length, 0);
 assert.strictEqual(search('mr6c').length, 1);
+assert.strictEqual(search('ГОСТ*mr6c*K1').length, 1);
+const room = w.document.querySelector('select');
+room.value = 'Гостиная';
+assert.strictEqual(search('').length, 1);
+room.value = '';
 assert.strictEqual(search('*').length, 2);
 dom.window.close();
 console.log('topic picker: writable switch types, numeric exclusions, wildcard order, case and literals OK');

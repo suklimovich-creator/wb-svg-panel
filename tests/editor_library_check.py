@@ -296,16 +296,18 @@ def creation(root, schema, missing=False):
 def topic_catalog(root):
     root.mkdir()
     path = root / 'config.yaml'
-    path.write_text('schema: 2\nelements:\n  lamp: {type: switch, channel: "${sprut_id}/accessories/1/2/3", command_on: "true", command_off: "false"}\npanels: {a: {tiles: [{element: lamp}]}}\n')
+    path.write_text('schema: 2\nrooms: {hall: Холл}\nelements:\n  lamp: {type: switch, room: hall, channel: "${sprut_id}/accessories/1/2/3", command_on: "true", command_off: "false"}\npanels: {a: {tiles: [{element: lamp}]}}\n')
     (root / 'secrets.yaml').write_text('sprut_id: PRIVATE-BRIDGE\nother_key: PRIVATE-PASSWORD\n')
     service = EditorService(path)
     model = service.create()
     key, base = model['draft_id'], model['base_revision']
     mqtt_state.values['PRIVATE-BRIDGE/accessories/9/2/3'] = 'true'
+    mqtt_state.values['PRIVATE-BRIDGE/accessories/1/2/3'] = 'true'
     mqtt_state.values['new/untyped'] = '42'
     mqtt_state.meta['new/untyped'] = {'title': 'Unused sensor', 'units': 'C'}
     mqtt_state.values['password/topic'] = 'PRIVATE-PASSWORD'
     catalog = service.topics(key)
+    assert next(r for r in catalog['channels'] if r['channel'].endswith('/1/2/3'))['rooms'] == ['hall', 'Холл']
     assert 'PRIVATE-BRIDGE' not in str(catalog) and 'PRIVATE-PASSWORD' not in str(catalog)
     assert any(r['channel'] == '${sprut_id}/accessories/9/2/3' for r in catalog['channels'])
     assert any(r['channel'] == 'new/untyped' for r in catalog['channels'])

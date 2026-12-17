@@ -31,6 +31,9 @@ panels:
       - {type: today, id: day, calendars: none, list: buy}
       - {type: agenda, id: plan, calendars: [home]}
       - {type: forecast, id: weather}
+      - {type: clock, id: weatherclock}
+      - {type: clock, id: bare, view: clock}
+      - {type: chart, id: chart, series: [{channel: weather/temperature}]}
       - {type: camera, id: door, camera: front}
       - {type: camera, id: hidden, camera: hidden}
   passive:
@@ -57,6 +60,12 @@ panels:
     event = dict(start=now, end=now, title="Встреча", all_day=False)
     web.state.on_message("/devices/weather/controls/temp_series", "2,3,4")
     with listener(cfg), patch("wbpanel.cameras.Camera.snapshot", return_value=(frame.getvalue(), "image/jpeg")) as camera:
+        assert call("get_forecast", "p:weatherclock")["structuredContent"]["hourly"]["temperature"] == [2,3,4]
+        assert call("get_forecast", "p:bare")["isError"]
+        web.state.on_message("/devices/weather/controls/temperature", "21")
+        from wbpanel.web_api import mcp_catalog
+        chart = next(e for e in mcp_catalog()["elements"] if e["type"] == "chart")
+        assert not chart["actions"] and chart["state"]["series_1"]["value"] == 21, chart
         assert call("get_forecast", "p:weather")["structuredContent"]["hourly"]["temperature"] == [2,3,4]
         assert call("add_item", "p:buy", text="Хлеб")["isError"]
         assert call("get_snapshot", "p:hidden")["isError"] and not camera.called

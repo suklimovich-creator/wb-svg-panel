@@ -267,6 +267,7 @@
         refreshPreview(true);
     }
 
+    var moving = null;
     function syncInstances() {
         var current = selectedSection();
         var list = byId('instances');
@@ -304,6 +305,21 @@
                 });
                 li.appendChild(row);
             }
+            li.draggable = !current.readonly;
+            li.ondragstart = function (e) {
+                if (busy || current.readonly || !leaveEdits()) { e.preventDefault(); return; }
+                moving = {id:tile.id, panel:panel, section:section, version:model.draft_version};
+                e.dataTransfer.setData('text/plain', tile.id);
+            };
+            li.ondragend = function () { moving = null; };
+            li.ondragover = function (e) { if (moving && !current.readonly) e.preventDefault(); };
+            li.ondrop = function (e) {
+                e.preventDefault();
+                var src = moving; moving = null;
+                if (!src || src.panel !== panel || src.section !== section || src.version !== model.draft_version ||
+                    current.readonly || src.id === tile.id) return;
+                operate('place_instance', {id:src.id, index:index});
+            };
             var buttons = li.querySelectorAll('button');
             buttons[0].textContent = title;
             buttons[0].setAttribute('aria-pressed', String(selected === tile.id));
@@ -379,6 +395,18 @@
         }
     };
 
+    function syncSize() {
+        var input = byId(byId('resize-axis').value);
+        byId('tile-resize').value = Number(input.value || input.placeholder) || 1;
+    }
+    byId('resize-axis').onchange = syncSize;
+    byId('width').addEventListener('input', syncSize);
+    byId('height').addEventListener('input', syncSize);
+    byId('tile-resize').oninput = function () {
+        var input = byId(byId('resize-axis').value);
+        if (!input.disabled) { input.value = this.value; input.dispatchEvent(new Event('input', {bubbles:true})); }
+    };
+
     function showInstance() {
         if (inspectorMode !== 'tile') { return; }
         byId('inspector-title').textContent = 'Настройки плитки';
@@ -403,6 +431,7 @@
         byId('height').value = tile.h == null ? '' : tile.h;
         byId('width').placeholder = element.w == null ? 'Авто' : String(element.w);
         byId('height').placeholder = element.h == null ? 'Авто' : String(element.h);
+        syncSize();
         byId('title').value = tile.title || '';
         byId('title').placeholder = tile.title_protected ? 'Защищённое название' : (element.title || element.type);
         byId('inherit-title').hidden = !tile.title_protected;
@@ -616,9 +645,13 @@
         var target = byId(id);
         var feedback = byId(message);
         var isPanel = id === 'preview-image';
-        feedback.textContent = 'Загрузка SVG…';
+        var esp = isPanel && byId('preview-renderer').value === 'esp';
+        feedback.textContent = esp ? 'Симулятор ESP32…' : 'Загрузка SVG…';
+        if (isPanel && (esp || target.dataset.renderer === 'esp')) { target.hidden = true; byId('layout').hidden = false; }
         return request('GET', draftPath(path), null, function (error, svg) {
             if (token !== (isPanel ? previewToken : padToken)) { return; }
+            var frame = esp && svg;
+            if (esp) { svg = frame && frame.png; }
             if (error || typeof svg !== 'string') {
                 feedback.textContent = 'Предпросмотр: ' + (error ? error.message : 'Получен некорректный SVG');
                 if (isPanel) {
@@ -629,7 +662,7 @@
                 return;
             }
             if (!isPanel && !padOpen) { return; }
-            var warning = '';
+            var warning = esp ? 'ESP32 · 480×480 · страница ' + (frame.page + 1) + ' из ' + frame.pages + ' · без показаний' : '';
             if (isPanel && byId('preview-renderer').value === 'v2') {
                 try {
                     if (!v2Supported()) { throw new Error('SVG'); }
@@ -646,6 +679,7 @@
             var ready = new Image();
             ready.onload = function () {
                 if (token !== (isPanel ? previewToken : padToken)) { return; }
+                target.dataset.renderer = esp ? 'esp' : 'svg';
                 target.src = ready.src;
                 target.hidden = false;
                 if (isPanel) { byId('layout').hidden = true; byId('refresh-preview').hidden = true; }
@@ -656,7 +690,7 @@
                 feedback.textContent = 'Не удалось показать SVG.';
                 if (isPanel) { byId('refresh-preview').hidden = false; }
             };
-            ready.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+            ready.src = esp ? 'data:image/png;base64,' + svg : 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
         });
     }
 
@@ -682,7 +716,10 @@
         layout.appendChild(node('h3', 'Схема плиток'));
         showTileList(layout, selectedPanel(), []);
         if (previewRequest) { previewRequest.abort(); }
-        previewRequest = image('/preview/' + encodeURIComponent(panel) + '.svg' + query + '&mode=list',
+        var esp = byId('preview-renderer').value === 'esp';
+        byId('esp-page-label').hidden = !esp;
+        var suffix = esp ? '.esp' + query + '&page=' + (Number(byId('esp-page').value) - 1) : '.svg' + query + '&mode=list';
+        previewRequest = image('/preview/' + encodeURIComponent(panel) + suffix,
                                'preview-image', 'preview-status', ++previewToken);
     }
 
@@ -940,6 +977,7 @@
         if (busy || !leaveEdits()) { event.preventDefault(); return; }
         remember();
     };
+    byId('esp-page').onchange = function () { refreshPreview(true); };
     byId('preview-renderer').onchange = function () { refreshPreview(true); };
     byId('theme').onchange = function () { refreshPreview(true); };
     byId('cols').onchange = function () { refreshPreview(true); };

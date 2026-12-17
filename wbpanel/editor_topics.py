@@ -59,10 +59,40 @@ def symbolic(doc, path):
             pass
     return None
 
+def room_index(config, policy):
+    from .editor_model import tile_lists
+    from .registry import channels_of
+    from .catalog import field
+    from .state import state
+    doc = config.documents
+    rooms = config.get('rooms') or {}
+    result = {}
+    def add(conf, path):
+        room = field(doc, path + ('room',), conf.get('room'))
+        if not room or policy.contains(room):
+            return
+        title = field(doc, ('rooms', room), rooms.get(room)) if isinstance(rooms, dict) else None
+        names = {room}
+        if title and not policy.contains(title):
+            names.add(title)
+        for channel in channels_of(conf, state):
+            result.setdefault(channel, set()).update(names)
+    for name, conf in (doc.data.get('elements') or {}).items():
+        add(conf, ('elements', name))
+    for path, _, tiles in tile_lists(config.panels, legacy=True):
+        for i, conf in enumerate(tiles):
+            loc = path + (i,)
+            raw = doc.data_at(loc)
+            if 'element' not in raw:
+                add(conf, loc)
+    return result
+
+
 def catalog(config, policy):
     from .state import state, SPRUT_CHARACTERISTIC
     from . import web
     mapping = aliases(config.documents)
+    rooms = room_index(config, policy)
     with state.lock:
         values, metas = dict(state.values), {k: dict(v) for k, v in state.meta.items()}
     logged = web.history.channels_with_history() if web.history else {}
@@ -84,6 +114,7 @@ def catalog(config, policy):
         topic = '/devices/' + key.replace('/', '/controls/', 1) if source == 'wb' else key
         rows.append(dict(topic=display(topic, mapping, policy), channel=path, command_topic=display(command, mapping, policy) or '', source=source,
                          service=display(key.rsplit('/', 1)[0], mapping, policy) if sprut else '',
+                         rooms=sorted(rooms.get(key, ())), device=safe(meta.get('device_title', '')),
                          type=safe(meta.get('type', '')), title=safe(meta.get('title', '')),
                          value=safe(values.get(key, '')), units=safe(meta.get('units', meta.get('unit', ''))),
                          writable=writable, history=key in logged))

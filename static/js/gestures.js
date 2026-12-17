@@ -86,11 +86,15 @@ function tdModel(node){
   if (kind === 'roller' || kind === 'curtain') {
     var p0 = tdNum(node, 'data-pos', 0), vert = kind === 'roller';
     // рулонная - полотно за пальцем по высоте плитки; створки - от центра к краю
+    var side = !vert && G.r && typeof G.r.left === 'number' ? G.r.left + G.r.width / 2 : null;
     var run = vert ? Math.max(120, G.r.height) : Math.max(80, G.r.width / 2);
     return {kind: 'level', v: p0, v0: p0, min: 0, max: 1, label: 'открыто', slow: true, axis: vert ? 'y' : 'x',
             text: function(v){ return Math.round(v * 100) + ' %'; },
-            at: function(dx, dy){ this.v = tdClamp(p0 + (vert ? -dy : dx) / run, 0, 1); },
-            send: function(){ return pub(node.getAttribute('data-topic'), Math.round(this.v * 100)); }};
+            at: function(dx, dy, pt){
+              var left = side !== null && pt && pt.clientX - dx < side;
+              this.v = tdClamp(p0 + (vert ? -dy : left ? -dx : dx) / run, 0, 1);
+            },
+            send: function(){ return pub(node.getAttribute('data-topic'), coverPosition(node, Math.round(this.v * 100))); }};
   }
   if (kind === 'thermostat') {
     var t = tdNum(node, 'data-target', NaN);
@@ -235,6 +239,9 @@ function tdMove(p, node, e){
   // Уставку - только по отпускании: прибору важен итог, а не путь.
   if (m2.kind !== 'set') g.live.tick();
   return true;
+}
+function coverPosition(node, percent){
+  return node.getAttribute('data-position-inverted') === '1' ? 100 - percent : percent;
 }
 function tdChanged(m){ return m.v !== m.v0 || (m.x !== undefined && m.x !== m.x0); }
 /* Палец отпущен после жеста: последнее значение - обязательно и после

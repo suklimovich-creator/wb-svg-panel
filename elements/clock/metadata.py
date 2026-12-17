@@ -9,3 +9,5 @@ EDITOR_PROPERTIES = {**{**AXES, 'grid': GRID}, **WEATHER_FIELDS,
     'timer_picker': ('Установка таймера', 'choice', 'drums', 'dial', 'rings', 'tape')}
 SVG_TEMPLATE = "forecast.tile_clock"
 ESP = {'type': 'clock', 'skip_without_state': False}
+
+from ..forecast.metadata import SERVICE_READS

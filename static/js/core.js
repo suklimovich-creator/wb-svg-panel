@@ -194,19 +194,25 @@ function dockBar(){
     dock.id = 'tabdock';
     document.body.appendChild(dock);
   }
+  var width = svg.getBoundingClientRect().width || W;
+  var viewport = document.documentElement.clientWidth || window.innerWidth;
+  var signature = [width, viewport, W, y, h, svg.getAttribute('class'), svg.getAttribute('style')].join('|');
+  if (dock._source === bar && dock._size === signature) return;
+  dock._source = bar;
+  dock._size = signature;
   dock.setAttribute('class', svg.getAttribute('class') || '');
   dock.setAttribute('style', svg.getAttribute('style') || '');
   dock.setAttribute('viewBox', '0 ' + y + ' ' + W + ' ' + h);
   dock.setAttribute('preserveAspectRatio', 'none');
   // Высота - в масштабе панели на странице: полоса той же толщины, что
   // была бы в картинке, а по ширине - от края до края окна.
-  var k = (svg.getBoundingClientRect().width || W) / W;
+  var k = width / W;
   dock.style.height = Math.round(h * k) + 'px';
   var copy = bar.cloneNode(true);
   copy.removeAttribute('data-tabbar');
   // Пилюли растягивать нельзя: полоса шире панели на поля страницы.
   // Ряд пересчитываем по центру окна в единицах картинки.
-  var scaleX = (document.documentElement.clientWidth || window.innerWidth) / (W * k);
+  var scaleX = viewport / width;
   var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   g.setAttribute('transform', 'translate(' + (W / 2) + ' 0) scale(' + (1 / scaleX) + ' 1) translate(' + (-W / 2) + ' 0)');
   var plates = copy.querySelectorAll('.tabbar,.tabbar-line');
@@ -267,6 +273,8 @@ function toggleSection(node){
         (!OPENED || OPENED === key || !host.classList.contains('wait'))) return;
     // Отложенный при прокрутке кадр уже не соответствует выбранной комнате.
     pendingSvg = null;
+    // Явное нажатие уже прошло tapOk. Не задерживаем его до конца SCROLL_QUIET.
+    lastScroll = 0;
     OPENED = key;
   } else if (SECT_MODE === 'accordion') {
     // В гармошке раскрыт ровно один раздел. Нажатие на свёрнутый
@@ -633,13 +641,25 @@ function menuOutside(e){
    Для старого планшета: что браузер умеет, сколько весит обновление,
    сколько миллисекунд уходит на его разбор и вставку и как идёт прокрутка.
    Снимок экрана с этой плашкой - всё, что нужно для разбора. */
-var PERF = /[?&]perf=1/.test(location.search);
+var PERF = /[?&]perf=1(?:&|$)/.test(location.search);
 var perfS = {apply: [], patched: 0, full: 0, bytes: 0, lean: 0, frames: [], why: {},
              tabs: [], tabWait: [], deltas: 0, hits: 0, taps: 0, missed: {}};
 /* Вкладки (1.60, для п.9 и 20 бэклога): от нажатия до новой вкладки на
    экране - всего и из них ожидание ответа; нажатия, которые панель не
    приняла, и почему (защита после окна, прокрутка перед касанием). */
-var perfTab = null;
+var perfTab = null, perfSample = null, perfWB = '', perfStart = Date.now();
+function perfHost(r){
+  if (!PERF || !r.headers || !r.headers.get) return;
+  var raw = r.headers.get('X-Panel-Process');
+  if (!raw) return;
+  var a = raw.split(',').map(Number), prev = perfSample;
+  if (a.length !== 3 || !a.every(isFinite) || (prev && a[0] <= prev[0])) return;
+  if (prev && a[0] - prev[0] < 1) return;
+  var cpu = prev && a[1] >= prev[1] ? ((a[1]-prev[1])*100/(a[0]-prev[0])).toFixed(1)+'%' : '…';
+  perfSample = a;
+  perfWB = '\nПроцесс панели · CPU ' + cpu + ' · RSS ' + (a[2]/1024).toFixed(1) + ' МиБ';
+  perfDraw();
+}
 function perfTabStart(cached){ if (PERF) perfTab = {t0: perfNow(), seq: reqSeq + 1, cached: cached}; }
 function perfTabDone(seq, applyMs){
   if (!PERF || !perfTab || seq < perfTab.seq) return;
@@ -700,8 +720,16 @@ function perfFeatures(){
   return out.join(' · ');
 }
 var perfBox = null, perfFeat = '';
+var perfQueued = false;
 function perfDraw(){
-  if (!PERF) return;
+  if (!PERF || perfQueued) return;
+  perfQueued = true;
+  (window.requestAnimationFrame || setTimeout)(function(){
+    perfQueued = false;
+    perfRender();
+  });
+}
+function perfRender(){
   if (!perfBox) {
     perfBox = document.createElement('div'); perfBox.id = 'perf';
     document.body.appendChild(perfBox);
@@ -719,7 +747,8 @@ function perfDraw(){
     + '\nпрокрутка: кадр ' + perfStat(perfS.frames) + (perfS.frames.length ? '' : ' — полистайте панель')
     + '\nвкладка: ' + (perfS.tabs.length ? perfStat(perfS.tabs) + ', из них ждали ответ ' + perfStat(perfS.tabWait)
                                            : '— переключите вкладки')
-    + '\nнажатий по заголовкам ' + perfS.taps + ', не принято ' + perfMissedText();
+    + '\nнажатий по заголовкам ' + perfS.taps + ', не принято ' + perfMissedText() + perfWB
+    + '\nСеанс ' + Math.floor((Date.now()-perfStart)/60000) + ' мин · DOM ' + host.getElementsByTagName('*').length;
 }
 /* Кадры прокрутки: пока страницу листают, меряем промежутки между кадрами. */
 var perfLast = 0, perfUntil = 0, perfRaf = false;

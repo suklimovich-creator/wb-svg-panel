@@ -1,0 +1,73 @@
+"""Text and graphical changes must share one guarded session and revision."""
+from pathlib import Path
+import secrets
+from editor_ui_check import HEADERS, FIXTURE, safe, env
+
+
+def run():
+    web, _, cfg, sent = env.setup(FIXTURE, freeze_time=False)
+    client = web.app.test_client()
+    root = Path(cfg.path)
+    sentinel = secrets.token_hex(16)
+    with root.open("a", encoding="utf-8") as fp:
+        fp.write(f"mqtt:\n  password: {sentinel}\n  host: localhost\n")
+    initial = root.read_bytes()
+    prefix = "/api/editor"
+
+    def post(path, body, status=200):
+        r = safe(client.post(prefix + path, json=body, headers=HEADERS))
+        assert r.status_code == status, (r.status_code, r.get_json())
+        return r.get_json()
+
+    draft = post("/drafts", {}, 201)
+    url = "/drafts/" + draft["draft_id"]
+    def edit(text=None, name=None, version=0, status=200):
+        return post(url + "/yaml", dict(draft_version=version, file=name, text=text), status)
+
+    doc = edit()
+    assert "secrets.yaml" not in doc["files"] and "panels.yaml" in doc["files"]
+    assert "!secret label" in edit(name="panels.yaml")["text"]
+    assert client.post(prefix + url + "/yaml", json={}).status_code == 403
+    for name in ("secrets.yaml", "../managed.yaml", str(root), "data/editor/lock"):
+        edit(name=name, status=404)
+    source = doc["text"]
+    assert sentinel not in source
+    for bad in ["voice: [", "voice: 1", "theme: missing_theme", "interactive: true",
+                "copy: !include secrets.yaml", "voice: {mode: preview, panels: [unknown]}",
+                "voice: &a [*a]", "voice: {mode: control}"]:
+        assert edit(source + bad, status=422)["error"]["code"] == "yaml_invalid"
+    assert edit(source + "theme: a\ntheme: b", status=422)["error"]["line"] == len(source.splitlines()) + 2
+    edit(source.replace("library.yaml", "secrets.yaml"), status=422)
+    edit(source.replace("__WB_LOCKED_0__", "3"), status=422)
+    edit(name="placements.yaml", text="- !include placement.yaml\n- {id: second, element: nonexistent}\n", status=422)
+    edit(name="placements.yaml", text="- !include placement.yaml\n- {id: second, element: switch}\n- {id: second, element: light}\n", status=422)
+    edit(name="panels.yaml", text=edit(name="panels.yaml")["text"].replace("cols: 3", "cols: 0"), status=422)
+    assert edit()["text"] == source
+    addition = "voice:\n  mode: preview\n  panels: [room]\n"
+    text = source + addition
+    assert edit(text)["draft_version"] == 1
+    edit(text, status=409)
+    assert root.read_bytes() == initial
+    assert client.get("/voice/room").status_code == 404
+    post(url + "/undo", {"draft_version": 1})
+    assert edit(version=2)["text"] == source
+    post(url + "/redo", {"draft_version": 2})
+    op = dict(op="update_instance", panel="room", section=None, id="second", fields={"w": 1.5})
+    post(url + "/operation", dict(operation=op, draft_version=3))
+    assert "1.5" in edit(name="placements.yaml", version=4)["text"]
+    content = edit(name="panels.yaml", version=4)["text"]
+    changed = edit(content.replace("Комната", "Кухня"), "panels.yaml", 4)
+    assert changed["panels"][0]["title"] == "Кухня"
+    assert client.get(prefix + url + "/preview/room.svg").status_code == 200
+    diff = safe(client.get(prefix + url + "/diff")).get_json()
+    assert diff["summary"]["writes"] == 3
+    pub = post(url + "/publish", dict(draft_version=5))
+    assert root.read_bytes() == initial + addition.encode()
+    assert client.get("/voice/room").status_code == 200
+    post("/rollback", dict(revision=draft["base_revision"], base_revision=pub["id"], confirm=True))
+    assert root.read_bytes() == initial and not sent
+    print("YAML + GUI + publish + rollback OK")
+
+
+if __name__ == "__main__":
+    run()

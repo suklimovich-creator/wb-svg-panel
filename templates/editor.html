@@ -16,6 +16,7 @@
     <nav class="editor-nav" aria-label="Разделы редактора">
       <a class="on" aria-current="page" href="{{ root }}editor">Панели</a>
       <a id="library-link" href="{{ root }}editor/library">Библиотека</a>
+      <button id="yaml-open" type="button" disabled>YAML</button>
     </nav>
     <p id="status" role="status" aria-live="polite">Загрузка конфигурации…</p>
     <button id="retry-start" type="button" hidden>Повторить загрузку редактора</button>
@@ -28,6 +29,33 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       <pre><code>python3 -m wbpanel.editor_cli migrate --apply</code></pre>
     </div>
   </header>
+  <section id="yaml-sheet" role="dialog" aria-modal="true" aria-label="Редактор YAML" hidden>
+    <div class="yaml-bar">
+      <strong>YAML</strong>
+      <select id="yaml-file" aria-label="Файл конфигурации"></select>
+      <button id="yaml-close">Закрыть</button>
+    </div>
+    <div class="yaml-bar yaml-tools">
+      <button id="yaml-indent">Отступ →</button>
+      <button id="yaml-outdent">← Убрать</button>
+      <button id="yaml-compare">Сравнить</button>
+      <span id="yaml-pos"></span>
+    </div>
+    <div id="yaml-view">
+      <pre id="yaml-lines" aria-hidden="true"></pre>
+      <div id="yaml-code">
+        <pre id="yaml-paint" aria-hidden="true"></pre>
+        <textarea id="yaml-text" aria-label="Содержимое YAML" wrap="off" spellcheck="false"
+          autocomplete="off" autocapitalize="off" autocorrect="off" translate="no"></textarea>
+      </div>
+    </div>
+    <pre id="yaml-diff" hidden></pre>
+    <div id="yaml-note" role="status" aria-live="polite"></div>
+    <div class="yaml-bar">
+      <button id="yaml-reset">Сбросить</button>
+      <button id="yaml-apply">Проверить и в черновик</button>
+    </div>
+  </section>
   <div id="actions" class="actions editor-actions" hidden>
     <button id="restart">Новый черновик</button>
     <button id="check">Проверить и показать изменения</button>

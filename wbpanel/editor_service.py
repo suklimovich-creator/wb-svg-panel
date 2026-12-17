@@ -348,6 +348,16 @@ class EditorService:
     def _snapshot(session):
         return session.draft, session.originals.copy(), session.events[:]
 
+    def _remember(self, session, result):
+        history = (session.undo + [self._snapshot(session)])[-20:]
+        def weight():
+            return sum(len(b) for d, _, _ in history for b in d.changeset._files.values() if b)
+        while history and weight() > 4194304:
+            history.pop(0)
+        if not history:
+            result["undo_limited"] = True
+        session.undo, session.redo = history, []
+
     def step(self, key, version, undo):
         session = self.get(key)
         with session.mutex:
@@ -417,14 +427,7 @@ class EditorService:
             if "id_map" in event:
                 policy.check_values(event["id_map"])
                 result["id_map"] = event["id_map"]
-            history = (session.undo + [self._snapshot(session)])[-20:]
-            def weight():
-                return sum(len(b) for d, _, _ in history for b in d.changeset._files.values() if b)
-            while history and weight() > 4194304:
-                history.pop(0)
-            if not history:
-                result["undo_limited"] = True
-            session.undo, session.redo = history, []
+            self._remember(session, result)
             session.summary = None
             session.candidate = updated
             session.preview_verified = session.preview_verified and dimensions_only
@@ -469,7 +472,9 @@ class EditorService:
             affected = set()
             for event in operations:
                 for data in (session.baseline.documents.data, candidate.documents.data):
-                    if event["op"] in ("create_element", "update_element", "remove_element", "update_binding") and "element" in event:
+                    if event["op"] == "yaml":
+                        names = data.get("panels", {}).keys()
+                    elif event["op"] in ("create_element", "update_element", "remove_element", "update_binding") and "element" in event:
                         names = element_panels(data, event["element"])
                     else:
                         names = affected_panels(data, [event["panel"], event.get("new_panel")])

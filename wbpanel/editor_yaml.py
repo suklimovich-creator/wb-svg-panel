@@ -1,0 +1,263 @@
+"""Text edits are confined to existing YAML documents in a managed snapshot."""
+import re
+from dataclasses import replace
+
+import yaml
+
+from . import palette, yamlx
+from .editor_documents import DocumentError, _Loader
+from .editor_drafts import Changeset
+from .editor_model import tile_lists
+from .registry import channels_of, writable_of
+from .editor_service import EditorError
+
+LIMIT = 256 * 1024
+ROOT = {"voice", "panels", "elements", "rooms", "theme", "interactive", "show_status",
+        "screens", "v2_enabled", "live_controls", "tile_gestures", "section_mode", "cols"}
+PRIVATE = re.compile(r"password|passwd|secret|token|credential|api[_-]?key|authorization|url|login|cookie|^auth$|^user$", re.I)
+
+
+def reject(message, node=None):
+    line = node.start_mark.line + 1 if node else None
+    raise EditorError("yaml_invalid", message, 422, line=line)
+
+
+def inspect(text, root, *, restore=None):
+    """Mask restricted values. Accept their placeholders only in the same position."""
+    try:
+        for token in yaml.scan(text, Loader=_Loader):
+            if isinstance(token, (yaml.tokens.AliasToken, yaml.tokens.AnchorToken)):
+                reject("Файлы с YAML-якорями доступны только в графическом редакторе.", token)
+        tree = yaml.compose(text, Loader=_Loader)
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        raise EditorError("yaml_invalid", "Ошибка YAML. Проверьте отступы, кавычки и двоеточия.", 422,
+                          line=min(mark.line + 1, len(text.splitlines()) or 1) if mark else None,
+                          column=mark.column + 1 if mark else None) from None
+    if tree is None:
+        reject("Документ пуст.")
+    locks, refs, spans = {}, {}, []
+    if root and not isinstance(tree, yaml.MappingNode):
+        reject("В корне ожидается словарь.", tree)
+
+    def visit(node, path):
+        if len(path) > 60:
+            reject("Слишком глубокая вложенность.", node)
+        key = str(path[-1]) if path else ""
+        if ((root and len(path) == 1 and key not in ROOT) or PRIVATE.search(key)
+                or (isinstance(node, yaml.ScalarNode) and "://" in node.value)):
+            a, b = node.start_mark.index, node.end_mark.index
+            raw = text[a:b].rstrip()
+            if not raw:
+                locks[path] = ("", "")
+                return
+            if restore is None:
+                marker = "__WB_LOCKED_%d__" % len(locks)
+                locks[path] = (marker, raw)
+                spans.append((a, a + len(raw), marker))
+            else:
+                if path not in restore or raw != restore[path][0]:
+                    reject("Служебное поле защищено. Оставьте метку без изменений.", node)
+                locks[path] = restore[path]
+                spans.append((a, a + len(raw), restore[path][1]))
+            return
+        if isinstance(node, yaml.MappingNode):
+            seen = set()
+            for k, v in node.value:
+                if not isinstance(k, yaml.ScalarNode) or k.value == "<<" or k.tag.startswith("!"):
+                    reject("Нужен простой ключ YAML.", k)
+                if k.value in seen:
+                    reject("Ключ указан дважды.", k)
+                seen.add(k.value)
+                visit(v, path + (k.value,))
+        elif isinstance(node, yaml.SequenceNode):
+            for i, v in enumerate(node.value):
+                visit(v, path + (i,))
+        elif node.tag.startswith("!") or "${" in node.value:
+            refs[path] = (node.tag, node.value if node.tag.startswith("!") else yamlx._SUB.findall(node.value))
+    visit(tree, ())
+    if restore is not None and locks != restore:
+        reject("Нельзя удалять защищённые поля.")
+    chunks, offset = [], 0
+    for a, b, value in spans:
+        chunks.extend((text[offset:a], value))
+        offset = b
+    chunks.append(text[offset:])
+    return "".join(chunks), locks, refs
+
+
+def validate(candidate, current, file):
+    docs = candidate.documents
+
+    def issue(path, message):
+        origin = docs.origins.get(path)
+        reject(message, docs.nodes.get(path) if origin and origin.file == file else None)
+
+    if candidate.get("schema") != current.get("schema"):
+        reject("Изменение версии схемы требует отдельной миграции.")
+    voice = candidate.get("voice")
+    if "voice" in docs.data:
+        if not isinstance(voice, dict) or voice.get("mode") not in ("preview", "off"):
+            issue(("voice", "mode") if isinstance(voice, dict) and "mode" in voice else ("voice",),
+                  "Для voice.mode укажите preview или off.")
+        extra = set(voice) - {"mode", "panels", "recognition", "speak"}
+        if extra:
+            issue(("voice", next(iter(extra))), "Неизвестный параметр VOICE.")
+        if "speak" in voice and type(voice["speak"]) is not bool:
+            issue(("voice", "speak"), "Укажите true или false.")
+        if "recognition" in voice and voice["recognition"] not in ("text", "browser"):
+            issue(("voice", "recognition"), "Укажите text или browser.")
+        names = voice.get("panels", [])
+        if not isinstance(names, list) or (voice["mode"] == "preview" and not names):
+            issue(("voice", "panels") if "panels" in voice else ("voice",), "Нужен список панелей VOICE.")
+        for i, name in enumerate(names):
+            if not isinstance(name, str) or name not in candidate.panels:
+                issue(("voice", "panels", i), "В VOICE указана неизвестная панель.")
+    for p, obj in [((), docs.data)] + [(("panels", k), v) for k, v in candidate.panels.items()]:
+        for key in ("interactive", "show_status", "live_controls", "tile_gestures", "v2_enabled"):
+            if key in obj and type(obj[key]) is not bool:
+                issue(p + (key,), "Укажите true или false.")
+        if "cols" in obj and (type(obj["cols"]) is not int or not 1 <= obj["cols"] <= 12):
+            issue(p + ("cols",), "Число колонок должно быть от 1 до 12.")
+        if "theme" in obj and obj["theme"] not in list(palette.names()) + ["auto", None, ""]:
+            issue(p + ("theme",), "Неизвестная тема.")
+
+
+def _check_visible(policy, text, paths):
+    # Check values and comments, excluding syntax such as the fixed "panels"
+    # key when the installation also uses "panel" as a login.
+    if not policy.contains(text):
+        return
+    offset = 0
+    key = include = False
+    for token in yaml.scan(text, Loader=_Loader):
+        if isinstance(token, yaml.tokens.ScalarToken):
+            if (key and token.value in ROOT) or (include and token.value in paths):
+                policy.check(text[offset:token.start_mark.index])
+                offset = token.end_mark.index
+            else:
+                policy.check(token.value)
+        key = isinstance(token, yaml.tokens.KeyToken)
+        include = isinstance(token, yaml.tokens.TagToken) and token.value == ("!", "include")
+    policy.check(text[offset:])
+
+
+def mqtt_warnings(current, candidate):
+    """Report changed controls only. Never return MQTT addresses or values."""
+    from .state import state
+    with state.lock:
+        known = set(state.values) | set(state.meta)
+    if not known:
+        return ["Нет сведений MQTT для проверки каналов."]
+    missing, readonly = set(), 0
+    for path, _, tiles in tile_lists(candidate.panels, legacy=True):
+        panel = candidate.panels[path[1]]
+        interactive = panel.get("interactive", candidate.get("interactive", False))
+        for i, tile in enumerate(tiles):
+            old = current.data
+            for key in path + (i,):
+                try:
+                    old = old[key]
+                except (KeyError, TypeError, IndexError):
+                    old = None
+                    break
+            if old == tile:
+                continue
+            missing.update(set(channels_of(tile, state)) - known)
+            if (interactive and tile.get("type") in ("switch", "light", "dimmer", "curtain", "roller",
+                                                      "thermostat", "scene", "ac")
+                    and not writable_of(tile, state)):
+                readonly += 1
+    warnings = []
+    if missing:
+        warnings.append("Каналов без данных MQTT: %d." % len(missing))
+    if readonly:
+        warnings.append("Плиток без канала записи: %d." % readonly)
+    return warnings
+
+
+def edit(service, key, version, name, text):
+    session = service.get(key)
+    with session.mutex:
+        current, _ = service._candidate(session)
+        service._expect(key, session, version, current)
+        docs, policy = current.documents, session.policy
+        directory = docs.root.parent
+        editable = {docs.root}
+        for logical in docs.includes:
+            if logical and logical[0] in ROOT and logical in docs.origins:
+                editable.add(docs.origins[logical].file)
+        paths = {p.relative_to(directory).as_posix(): p for p in docs.files
+                 if p in editable and p not in docs.secret_files and p.name.lower() != yamlx.SECRETS_NAME.lower()
+                 and p.suffix.lower() in (".yaml", ".yml") and str(p.relative_to(directory)) not in policy.values
+                 and not policy.contains(str(p.relative_to(directory).parent))}
+        if name is None:
+            name = docs.root.name
+        if not isinstance(name, str) or name not in paths:
+            raise EditorError("yaml_file", "Файл недоступен.", 404)
+        path = paths[name]
+        raw = docs.files[path]
+        if len(raw) > LIMIT:
+            raise EditorError("yaml_size", "Файл больше 256 КиБ.", 413)
+        try:
+            original = raw.decode("utf-8")
+            visible, locks, refs = inspect(original, path == docs.root)
+            _check_visible(policy, visible, paths)
+            if text is None:
+                return dict(files=sorted(paths), file=name, text=visible, draft_version=version)
+            if not isinstance(text, str) or len(text.encode()) > LIMIT:
+                raise EditorError("yaml_size", "Ожидается текст до 256 КиБ.", 413)
+            if "\r\n" in original:
+                text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+            restored, _, links = inspect(text, path == docs.root, restore=locks)
+            _check_visible(policy, text, paths)
+            if refs != links:
+                reject("Изменять ссылки !include, !secret и подстановки в этом режиме нельзя.")
+            # A placeholder cannot change the structure of its protected subtree.
+            checked, same, _ = inspect(restored, path == docs.root)
+            if checked != text or same != locks or len(restored.encode()) > LIMIT:
+                reject("Проверьте служебные поля и размер файла.")
+            changes = dict(session.draft.changeset._files)
+            relative = path.relative_to(directory)
+            base = session.baseline.documents.files.get(path)
+            if restored.encode() == base:
+                changes.pop(relative, None)
+            else:
+                changes[relative] = restored.encode()
+            draft = replace(session.draft, changeset=Changeset(changes))
+            candidate = service._rebuild(session, draft.changeset)
+            validate(candidate, current, path)
+            try:
+                service._verify(candidate, policy)
+            except EditorError as exc:
+                uid = exc.body["error"].get("id")
+                origin = candidate.origins.get(("tile", uid))
+                if origin and origin.file == path:
+                    node = candidate.documents.nodes.get(origin.logical_path)
+                    if node:
+                        exc.body["error"]["line"] = node.start_mark.line + 1
+                raise
+            if raw == restored.encode():
+                return service._model(key, session, current)
+            staged = replace(session, draft=draft, version=version + 1)
+            result = service._model(key, staged, candidate)
+            try:
+                result["yaml_warnings"] = mqtt_warnings(current, candidate)
+            except (TypeError, ValueError, KeyError, AttributeError):
+                result["yaml_warnings"] = ["Не удалось проверить каналы MQTT."]
+        except DocumentError as exc:
+            detail = str(exc)
+            if detail.startswith(("Повторяющийся id", "Ссылка element", "Экземпляру нужен", "Экземпляр содержит")):
+                reject(detail)
+            reject("Проверьте структуру конфигурации, ссылки, типы и обязательные поля.")
+        except (ValueError, KeyError, TypeError, RecursionError, AttributeError, IndexError, OverflowError):
+            reject("Неверное значение или структура YAML.")
+        service._remember(session, result)
+        session.candidate, session.draft, session.version = candidate, draft, staged.version
+        session.preview_verified, session.summary = False, None
+        if relative in changes and base is not None:
+            session.originals[relative] = base
+        else:
+            session.originals.pop(relative, None)
+        session.events.append(dict(op="yaml", file=name))
+        return result

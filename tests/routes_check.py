@@ -144,6 +144,7 @@ COVERED = {"/voice/<name>", "/api/voice/panels/<name>/catalog", "/integrations/m
 COVERED.update({
     "/editor", "/editor/library", "/editor/<name>", "/api/editor/state", "/api/editor/drafts",
     "/api/editor/drafts/<draft_id>/switch-channels",
+    "/api/editor/drafts/<draft_id>/yaml",
     "/api/editor/drafts/<draft_id>/topics",
     "/api/editor/drafts/<draft_id>", "/api/editor/drafts/<draft_id>/operation",
     "/api/editor/drafts/<draft_id>/diff", "/api/editor/drafts/<draft_id>/preview/<name>.svg",

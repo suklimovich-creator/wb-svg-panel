@@ -125,7 +125,7 @@ def _invalid_constant(_value):
     raise ValueError
 
 
-def _payload(fields):
+def _payload(fields, limit=MAX_BODY):
     if not _origin_allowed():
         raise EditorError("origin",
                           "Редактор не смог подтвердить адрес страницы. Откройте редактор заново. "
@@ -133,10 +133,10 @@ def _payload(fields):
                           403)
     if request.mimetype != "application/json":
         raise EditorError("content_type", "Требуется application/json", 415)
-    if request.content_length is not None and request.content_length > MAX_BODY:
+    if request.content_length is not None and request.content_length > limit:
         raise EditorError("body_size", "Запрос слишком большой", 413)
-    data = request.stream.read(MAX_BODY + 1)
-    if len(data) > MAX_BODY:
+    data = request.stream.read(limit + 1)
+    if len(data) > limit:
         raise EditorError("body_size", "Запрос слишком большой", 413)
     try:
         body = json.loads(data.decode("utf-8"), object_pairs_hook=_object,
@@ -404,3 +404,10 @@ def editor_rollback():
     revision = _service().rollback(body["revision"], body["base_revision"])
     web.config.reload(force=True)
     return revision
+
+@app.route("/api/editor/drafts/<draft_id>/yaml", methods=["POST"])
+@_route
+def editor_yaml(draft_id):
+    from .editor_yaml import edit
+    body = _payload({"draft_version", "file", "text"}, limit=1024 * 1024)
+    return edit(_service(), draft_id, _version(body["draft_version"]), body["file"], body["text"])

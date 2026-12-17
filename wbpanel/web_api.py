@@ -265,3 +265,15 @@ def panel_v2(name):
             abort(404)
         cols = request.args.get("cols", type=int)
         return _json(_catalog().panel(name, cols if cols and 2 <= cols <= 9 else None))
+
+
+@app.route("/api/voice/panels/<name>/catalog")
+def voice_catalog(name):
+    from .voice import enabled, preview
+    web.config.reload()
+    with web.config._lock:
+        if not enabled(web.config, name):
+            abort(404)
+        response = _json(preview(web.config, name, state, allowed_topics()))
+        response.cache_control.private = True
+        return response

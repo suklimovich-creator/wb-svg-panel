@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOICE · Проверка команды</title>
+<style>
+*{box-sizing:border-box}body{max-width:680px;margin:auto;padding:24px 18px;font:16px/1.5 system-ui,sans-serif;background:#101b28;color:#edf4fd}
+a,small{color:#74dece}h1{font-size:26px;margin:24px 0 4px}p{color:#bad0e6}
+input,button,article{font:inherit;padding:12px;border:0;border-radius:12px;width:100%;margin:5px 0;overflow-wrap:anywhere}
+button{background:#74dece;color:#101b28;cursor:pointer;font-weight:600}button:disabled{opacity:.5}
+article,.option{display:block;background:#203349;color:#edf4fd;text-align:left}.option:hover{background:#315272}
+details{margin-top:24px}summary{cursor:pointer}#result{margin-top:18px}
+</style>
+<a id="back" href="../">← К панели</a>
+<h1>Проверка команды</h1>
+<p>Только разбор текста на этом устройстве. Команды приборам не отправляются.</p>
+<form id="test">
+<label for="phrase">Фраза</label>
+<input id="phrase" required maxlength="200" autocomplete="off" placeholder="Сделай подсветку в гостиной на 40 %">
+<button id="go" disabled>Проверить</button>
+</form>
+<section id="result" aria-live="polite">Загрузка каталога…</section>
+<details><summary>Примеры фраз</summary><div id="examples"></div></details>
+<details><summary id="count">Доступные устройства</summary><div id="devices"></div></details>
+<script src="../static/voice.js?v={{version}}"></script>
+<script src="../static/voice-ui.js?v={{version}}"></script>
+</html>

@@ -307,6 +307,7 @@ def panel_html(name):
     interactive = bool(panel_conf.get("interactive",
                        web.config.get("interactive", False))) or showcase.is_demo(name)
 
+    from .voice import enabled as voice_enabled
     preview = web.config.get("v2_enabled", True) is True and name in web.config.panels
     from .client_grid import plan
     grid = plan(panel_conf, web.config.panels) if preview and request.args.get("renderer") == "v2" else None
@@ -320,6 +321,7 @@ def panel_html(name):
             # Ручки (1.51): отклик сразу и жесты на плитках - у панели или
             # общие; устройство может выбрать своё в меню шестерёнки.
             ("__CONTROLS__", json.dumps({
+                "voice": voice_enabled(web.config, name),
                 "v2": preview, "grid": grid,
                 "renderer": "v2" if preview and request.args.get("renderer") == "v2" else "v1",
                 "section_mode": section_mode(panel_conf),
@@ -626,3 +628,14 @@ def mcp_diagnostics():
     body = web._template("mcp.html").render(enabled=enabled, runtime=status(),
         connected=state.connected, catalog=catalog, failed=failed, version=__version__)
     return Response(body, headers={"Cache-Control": "no-store"})
+
+
+@app.route("/voice/<name>")
+def voice_page(name):
+    from .voice import enabled
+    web.config.reload()
+    with web.config._lock:
+        if not enabled(web.config, name):
+            return Response(status=404)
+    return Response(web._template("voice.html").render(version=__version__),
+                    headers={"Cache-Control": "private, no-store"})

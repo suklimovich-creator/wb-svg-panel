@@ -149,7 +149,9 @@ jobs:
           npm install --no-save --silent playwright
           npx playwright install --with-deps chromium
       - name: Браузерные проверки
-        run: node tests/browser_check.js
+        run: |
+          node tests/voice_browser.js
+          node tests/browser_check.js
 
   mcp:
     runs-on: ubuntu-22.04

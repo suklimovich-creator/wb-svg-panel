@@ -572,7 +572,8 @@ function drawMenu(){
     return h + '</div>';
   }
   var cols = [['', 'авто']].concat(['2','3','4','5','6','7','8','9'].map(function(v){ return [v, v]; }));
-  var html = '<div class="mh">Плиток в ряд</div>' + row('num', cols, COLS, 'data-v')
+  var voiceLink = CONTROLS.voice ? '<a class="mlink" href="voice/' + encodeURIComponent(NAME) + '">VOICE · Проверить команду</a>' : '';
+  var html = voiceLink + '<div class="mh">Плиток в ряд</div>' + row('num', cols, COLS, 'data-v')
            + '<div class="mh">Тема</div>' + row('', THEMES, THEME, 'data-t');
   if (CONTROLS.v2) html += '<div class="mh">Отображение панели</div>' +
     row('', [['v1','V1'],['v2',INTERACTIVE ? 'V2 · управление' : 'V2 · просмотр']], CONTROLS.renderer, 'data-renderer');

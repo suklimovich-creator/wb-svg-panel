@@ -6,6 +6,8 @@
     var affectedPanels = [], previewToken = 0;
     var resumeKey = 'wb-editor:shared';
     var operationNames = {
+        yaml:'Изменён YAML', move_instances:'Перенос плиток', remove_instances:'Удаление плиток',
+        update_instances:'Размеры плиток', place_instance:'Порядок плиток',
         create_element: 'Создан элемент библиотеки', remove_element: 'Удалён элемент библиотеки', update_element: 'Изменены свойства элемента', update_binding: 'Изменена привязка', copy_panel: 'Скопирована панель', copy_section: 'Скопирована секция',
         add_instance: 'Добавлен', remove_instance: 'Удалён', move_instance: 'Перемещён', update_instance: 'Изменён',
         update_panel: 'Настройки панели', update_section: 'Настройки раздела', add_panel: 'Добавлена панель', remove_panel: 'Удалена панель',
@@ -140,6 +142,7 @@
                 if (busy || item.id === selected || !leaveEdits()) { return; }
                 selected = item.id;
                 drawList(); showProperties(); remember(); rememberAddress();
+                if (window.innerWidth <= 760) document.querySelector('.library-preview-card').scrollIntoView();
             };
             li.appendChild(button); list.appendChild(li);
         });
@@ -418,7 +421,16 @@
         });
     }
 
+    window.WBEditorYaml({
+        byId:byId, empty:empty, option:option, status:status, leaveEdits:leaveEdits,
+        request:request, draftPath:draftPath, busy:function(){return busy;},
+        model:function(){return model;}, lock:function(value){busy=value;},
+        accept:function(r){
+            model=r;showModel();remember();
+        }
+    });
     function showModel() {
+        byId('yaml-open').disabled = false;
         if (!model.library.some(function (item) { return item.id === selected; })) {
             selected = model.library.length ? model.library[0].id : '';
         }
@@ -516,7 +528,7 @@
         status('Открывается сохранённый черновик…');
         run('GET', 'drafts/' + encodeURIComponent(saved.id), null, function (result) {
             model = result;
-            selected = saved.version === result.draft_version && saved.element ? saved.element : initialElement();
+            selected = initialElement() || (saved.version === result.draft_version && saved.element) || '';
             byId('actions').hidden = false; showModel();
         }, function (error) {
             if (error.code === 'draft_unknown' || error.code === 'base_revision') {

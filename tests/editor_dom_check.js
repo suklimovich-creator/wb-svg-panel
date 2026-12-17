@@ -81,7 +81,8 @@ async function until(fn) {
         }).catch(err => { throw err; });
       }
     };
-    w.eval(fs.readFileSync(root + '/static/js/topic-picker.js', 'utf8'));
+    w.eval(fs.readFileSync(root + '/static/js/editor-yaml.js', 'utf8'));
+  w.eval(fs.readFileSync(root + '/static/js/topic-picker.js', 'utf8'));
     w.eval(fs.readFileSync(root + '/static/js/renderer.js', 'utf8'));
     let created=0;
     const build=w.v2Panel;

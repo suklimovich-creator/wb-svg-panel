@@ -12,7 +12,7 @@ from .registry import channels_of, writable_of
 from .editor_service import EditorError
 
 LIMIT = 256 * 1024
-ROOT = {"voice", "panels", "elements", "rooms", "theme", "interactive", "show_status",
+ROOT = {"mcp_enabled", "mcp_port", "mcp_diagnostics", "voice", "panels", "elements", "rooms", "theme", "interactive", "show_status",
         "screens", "v2_enabled", "live_controls", "tile_gestures", "section_mode", "cols"}
 PRIVATE = re.compile(r"password|passwd|secret|token|credential|api[_-]?key|authorization|url|login|cookie|^auth$|^user$", re.I)
 
@@ -22,13 +22,23 @@ def reject(message, node=None):
     raise EditorError("yaml_invalid", message, 422, line=line)
 
 
+class _SourceLoader(_Loader):
+    """Keep alias source spans separate. Documents resolves the original graph later."""
+
+    def compose_node(self, parent, index):
+        event = self.peek_event()
+        if isinstance(event, yaml.events.AliasEvent):
+            self.get_event()
+            return yaml.ScalarNode("!alias", event.anchor, event.start_mark, event.end_mark)
+        node = super().compose_node(parent, index)
+        node.source_anchor = event.anchor
+        return node
+
+
 def inspect(text, root, *, restore=None):
     """Mask restricted values. Accept their placeholders only in the same position."""
     try:
-        for token in yaml.scan(text, Loader=_Loader):
-            if isinstance(token, (yaml.tokens.AliasToken, yaml.tokens.AnchorToken)):
-                reject("Файлы с YAML-якорями доступны только в графическом редакторе.", token)
-        tree = yaml.compose(text, Loader=_Loader)
+        tree = yaml.compose(text, Loader=_SourceLoader)
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)
         raise EditorError("yaml_invalid", "Ошибка YAML. Проверьте отступы, кавычки и двоеточия.", 422,
@@ -61,10 +71,14 @@ def inspect(text, root, *, restore=None):
                 locks[path] = restore[path]
                 spans.append((a, a + len(raw), restore[path][1]))
             return
+        # Aliases may refer to a masked section. Do not expand or follow them here.
+        anchor = getattr(node, "source_anchor", None)
+        if anchor:
+            refs[("anchor", path)] = anchor
         if isinstance(node, yaml.MappingNode):
             seen = set()
             for k, v in node.value:
-                if not isinstance(k, yaml.ScalarNode) or k.value == "<<" or k.tag.startswith("!"):
+                if not isinstance(k, yaml.ScalarNode) or k.tag.startswith("!") or getattr(k, "source_anchor", None):
                     reject("Нужен простой ключ YAML.", k)
                 if k.value in seen:
                     reject("Ключ указан дважды.", k)
@@ -74,7 +88,7 @@ def inspect(text, root, *, restore=None):
             for i, v in enumerate(node.value):
                 visit(v, path + (i,))
         elif node.tag.startswith("!") or "${" in node.value:
-            refs[path] = (node.tag, node.value if node.tag.startswith("!") else yamlx._SUB.findall(node.value))
+            refs[("link", path)] = (node.tag, node.value if node.tag.startswith("!") else yamlx._SUB.findall(node.value))
     visit(tree, ())
     if restore is not None and locks != restore:
         reject("Нельзя удалять защищённые поля.")
@@ -95,6 +109,12 @@ def validate(candidate, current, file):
 
     if candidate.get("schema") != current.get("schema"):
         reject("Изменение версии схемы требует отдельной миграции.")
+    for key in ("mcp_enabled", "mcp_diagnostics"):
+        if key in docs.data and type(docs.data[key]) is not bool:
+            issue((key,), "Для MCP укажите true или false.")
+    port = candidate.get("mcp_port", 8099)
+    if type(port) is not int or not 1 <= port <= 65535:
+        issue(("mcp_port",), "Допустимый порт MCP от 1 до 65535.")
     voice = candidate.get("voice")
     if "voice" in docs.data:
         if not isinstance(voice, dict) or voice.get("mode") not in ("preview", "off"):
@@ -212,7 +232,7 @@ def edit(service, key, version, name, text):
             restored, _, links = inspect(text, path == docs.root, restore=locks)
             _check_visible(policy, text, paths)
             if refs != links:
-                reject("Изменять ссылки !include, !secret и подстановки в этом режиме нельзя.")
+                reject("Сохраните исходные якоря, ссылки, !include, !secret и подстановки на своих местах.")
             # A placeholder cannot change the structure of its protected subtree.
             checked, same, _ = inspect(restored, path == docs.root)
             if checked != text or same != locks or len(restored.encode()) > LIMIT:

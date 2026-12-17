@@ -1,0 +1,27 @@
+  <section id="yaml-sheet" role="dialog" aria-modal="true" aria-label="Редактор YAML" hidden>
+    <div class="yaml-bar">
+      <strong>YAML</strong>
+      <select id="yaml-file" aria-label="Файл конфигурации"></select>
+      <button id="yaml-close">Закрыть</button>
+    </div>
+    <div class="yaml-bar yaml-tools">
+      <button id="yaml-indent">Отступ →</button>
+      <button id="yaml-outdent">← Убрать</button>
+      <button id="yaml-compare">Сравнить</button>
+      <span id="yaml-pos"></span>
+    </div>
+    <div id="yaml-view">
+      <pre id="yaml-lines" aria-hidden="true"></pre>
+      <div id="yaml-code">
+        <pre id="yaml-paint" aria-hidden="true"></pre>
+        <textarea id="yaml-text" aria-label="Содержимое YAML" wrap="off" spellcheck="false"
+          autocomplete="off" autocapitalize="off" autocorrect="off" translate="no"></textarea>
+      </div>
+    </div>
+    <pre id="yaml-diff" hidden></pre>
+    <div id="yaml-note" role="status" aria-live="polite"></div>
+    <div class="yaml-bar">
+      <button id="yaml-reset">Сбросить</button>
+      <button id="yaml-apply">Проверить и в черновик</button>
+    </div>
+  </section>

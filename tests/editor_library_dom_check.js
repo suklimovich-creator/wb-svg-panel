@@ -78,6 +78,7 @@ async function makePage(path, script, saved) {
       }).catch(err => { throw err; });
     }
   };
+  w.eval(fs.readFileSync(root + '/static/js/editor-yaml.js', 'utf8'));
   w.eval(fs.readFileSync(root + '/static/js/topic-picker.js', 'utf8'));
   w.eval(fs.readFileSync(root + '/static/js/' + script + '.js', 'utf8'));
   await until(() => !w.document.getElementById('workspace').hidden);

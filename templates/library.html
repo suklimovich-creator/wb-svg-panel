@@ -16,6 +16,7 @@
     <nav class="editor-nav" aria-label="Разделы редактора">
       <a id="editor-link" href="{{ root }}editor">Панели</a>
       <a class="on" aria-current="page" href="{{ root }}editor/library">Библиотека</a>
+      <button id="yaml-open" type="button" disabled>YAML</button>
     </nav>
     <p id="status" role="status" aria-live="polite">Загрузка конфигурации…</p>
     <button id="retry-start" type="button" hidden>Повторить загрузку редактора</button>
@@ -27,9 +28,10 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       <pre><code>python3 -m wbpanel.editor_cli migrate --apply</code></pre>
     </div>
   </header>
+  {% include 'editor_yaml.html' %}
   <div id="actions" class="actions editor-actions" hidden>
-    <button id="restart">Новый черновик</button>
-    <button id="check">Проверить и показать изменения</button>
+    <button id="restart" aria-label="Новый черновик">Новый<span class="wide-word"> черновик</span></button>
+    <button id="check">Проверить</button>
     <button id="publish" disabled>Опубликовать</button>
     <button id="history">История</button>
   </div>
@@ -37,12 +39,12 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
   <main id="workspace" class="library-workspace" hidden>
     <section class="card library-browser" aria-labelledby="library-heading">
       <div class="section-heading"><h2 id="library-heading">Элементы</h2><span id="library-count" class="tag"></span></div>
-      <form id="create-element-form">
+      <details id="create-card"><summary>Создать элемент</summary><form id="create-element-form">
         <label>Тип нового элемента<select id="new-element-type"></select></label>
         <label>ID<input id="new-element-id" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,63}" placeholder="Например, kitchen-light"></label>
         <button type="submit">Создать элемент</button>
-        <p class="muted">После создания заполните свойства и привязки справа, затем опубликуйте черновик.</p>
-      </form>
+        <p class="muted">После создания заполните свойства и привязки, затем опубликуйте черновик.</p>
+      </form></details>
       <label for="library-search">Поиск по названию, ID или типу</label>
       <input id="library-search" type="search" autocomplete="off" placeholder="Например, свет или dimmer">
       <ul id="library-list" class="library-list" aria-label="Элементы библиотеки"></ul>
@@ -73,6 +75,7 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       </form>
     </section>
   </main>
+  <script src="{{ root }}static/js/editor-yaml.js?v={{ version }}"></script>
   <script src="{{ root }}static/js/topic-picker.js?v={{ version }}"></script>
   <script src="{{ root }}static/js/library.js?v={{ version }}"></script>
 </body>

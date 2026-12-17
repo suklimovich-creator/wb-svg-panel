@@ -151,6 +151,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Браузерные проверки
         run: |
+          node tests/editor_touch_check.js
+          node tests/editor_map_check.js
           node tests/editor_yaml_browser.js
           node tests/voice_browser.js
           node tests/browser_check.js

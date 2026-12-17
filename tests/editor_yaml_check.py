@@ -11,6 +11,8 @@ def run():
     sentinel = secrets.token_hex(16)
     with root.open("a", encoding="utf-8") as fp:
         fp.write(f"mqtt:\n  password: {sentinel}\n  host: localhost\n")
+    with root.open("a", encoding="utf-8") as fp:
+        fp.write("defaults: &common\n  title: Дом\nrooms:\n  room:\n    <<: *common\n  a: &name Зал\n  b: *name\n")
     initial = root.read_bytes()
     prefix = "/api/editor"
 
@@ -32,7 +34,8 @@ def run():
         edit(name=name, status=404)
     source = doc["text"]
     assert sentinel not in source
-    for bad in ["voice: [", "voice: 1", "theme: missing_theme", "interactive: true",
+    assert "&name Зал" in source and "*name" in source and "<<: *common" in source
+    for bad in ["mcp_enabled: wrong", "mcp_port: 99999","voice: [", "voice: 1", "theme: missing_theme", "interactive: true",
                 "copy: !include secrets.yaml", "voice: {mode: preview, panels: [unknown]}",
                 "voice: &a [*a]", "voice: {mode: control}"]:
         assert edit(source + bad, status=422)["error"]["code"] == "yaml_invalid"
@@ -42,8 +45,10 @@ def run():
     edit(name="placements.yaml", text="- !include placement.yaml\n- {id: second, element: nonexistent}\n", status=422)
     edit(name="placements.yaml", text="- !include placement.yaml\n- {id: second, element: switch}\n- {id: second, element: light}\n", status=422)
     edit(name="panels.yaml", text=edit(name="panels.yaml")["text"].replace("cols: 3", "cols: 0"), status=422)
+    edit(source.replace("*name", "*common"), status=422)
+    edit(source.replace("&name", "&changed"), status=422)
     assert edit()["text"] == source
-    addition = "voice:\n  mode: preview\n  panels: [room]\n"
+    addition = "mcp_enabled: true\nmcp_port: 8099\nmcp_diagnostics: false\nvoice:\n  mode: preview\n  panels: [room]\n"
     text = source + addition
     assert edit(text)["draft_version"] == 1
     edit(text, status=409)

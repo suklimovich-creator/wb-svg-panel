@@ -12,7 +12,7 @@
       <a class="back" href="{{ root }}">← панели</a>
       <h1>Редактор панелей</h1>
     </div>
-    <p class="sub">Разделы, плитки и их размещение. Общие свойства элементов вынесены в отдельную библиотеку.</p>
+    <p class="sub">Здесь меняются расположение и размер. Общие свойства — в библиотеке.</p>
     <nav class="editor-nav" aria-label="Разделы редактора">
       <a class="on" aria-current="page" href="{{ root }}editor">Панели</a>
       <a id="library-link" href="{{ root }}editor/library">Библиотека</a>
@@ -29,36 +29,10 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       <pre><code>python3 -m wbpanel.editor_cli migrate --apply</code></pre>
     </div>
   </header>
-  <section id="yaml-sheet" role="dialog" aria-modal="true" aria-label="Редактор YAML" hidden>
-    <div class="yaml-bar">
-      <strong>YAML</strong>
-      <select id="yaml-file" aria-label="Файл конфигурации"></select>
-      <button id="yaml-close">Закрыть</button>
-    </div>
-    <div class="yaml-bar yaml-tools">
-      <button id="yaml-indent">Отступ →</button>
-      <button id="yaml-outdent">← Убрать</button>
-      <button id="yaml-compare">Сравнить</button>
-      <span id="yaml-pos"></span>
-    </div>
-    <div id="yaml-view">
-      <pre id="yaml-lines" aria-hidden="true"></pre>
-      <div id="yaml-code">
-        <pre id="yaml-paint" aria-hidden="true"></pre>
-        <textarea id="yaml-text" aria-label="Содержимое YAML" wrap="off" spellcheck="false"
-          autocomplete="off" autocapitalize="off" autocorrect="off" translate="no"></textarea>
-      </div>
-    </div>
-    <pre id="yaml-diff" hidden></pre>
-    <div id="yaml-note" role="status" aria-live="polite"></div>
-    <div class="yaml-bar">
-      <button id="yaml-reset">Сбросить</button>
-      <button id="yaml-apply">Проверить и в черновик</button>
-    </div>
-  </section>
+  {% include 'editor_yaml.html' %}
   <div id="actions" class="actions editor-actions" hidden>
-    <button id="restart">Новый черновик</button>
-    <button id="check">Проверить и показать изменения</button>
+    <button id="restart" aria-label="Новый черновик">Новый<span class="wide-word"> черновик</span></button>
+    <button id="check">Проверить</button>
     <button id="publish" disabled>Опубликовать</button>
     <button id="history">История</button>
   </div>
@@ -68,8 +42,8 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       <h2>Панель</h2>
       <label for="panels">Выбор панели</label><select id="panels"></select>
       <label for="sections">Раздел</label><select id="sections"></select>
+      <details id="structure"><summary>Настройки панели, разделов и ESP32</summary>
       <div class="actions order"><button id="panel-settings" type="button">Настройки панели</button><button id="section-settings" type="button" hidden>Настройки раздела</button></div>
-      <details id="structure"><summary>Панели, разделы и экраны ESP32</summary>
         <form id="create-panel"><label>ID новой панели <input name="key" required maxlength="64" pattern="[A-Za-z0-9_][A-Za-z0-9_\-]{0,63}" placeholder="livingroom"></label>
           <label>Название панели <input name="caption" required maxlength="512"></label><button>Добавить панель</button></form>
         <button type="button" id="copy-panel">Скопировать панель</button>
@@ -84,7 +58,7 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       <div id="sources"></div>
     </section>
     <section class="card components">
-      <h3>Плитки этого раздела</h3><ol id="instances" aria-label="Порядок экземпляров"></ol>
+      <h3>Порядок плиток</h3><ol id="instances" aria-label="Порядок экземпляров"></ol>
       <div id="library">
         <h2 id="library-title">Добавить плитку из библиотеки</h2>
         <label for="search">Поиск по названию, ID или типу</label>
@@ -96,7 +70,7 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       </div>
     </section>
     <section class="card preview">
-      <h2>Предпросмотр панели</h2>
+      <details class="preview-options"><summary>Вид превью · V1, V2, ESP32</summary>
       <div class="actions preview-controls">
         <label for="preview-renderer">Отображение <select id="preview-renderer">
           <option value="v1">V1</option><option value="v2">V2 · JS</option>
@@ -107,36 +81,47 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
         <label for="cols">Колонки <input id="cols" type="number" min="1" max="12" step="1"
                                        placeholder="Из конфига"></label>
       </div>
+      </details>
       <div id="layout"></div><p id="preview-status" role="status"></p>
       <button id="refresh-preview" hidden>Обновить предпросмотр</button>
-      <div class="actions">
-        <label><input id="map-edit" type="checkbox"> Правка на панели</label>
-        <button id="draft-undo">↶ Отменить</button><button id="draft-redo">↷ Повторить</button>
+      <div class="map-bar">
+        <label><input id="map-edit" type="checkbox"> Правка</label>
+        <label id="multi-label" hidden><input id="map-multi" type="checkbox"> Группа</label>
+        <button id="draft-undo" aria-label="Отменить" title="Отменить">↶</button>
+        <button id="draft-redo" aria-label="Повторить" title="Повторить">↷</button>
       </div>
+      <div id="map-frame"><img id="preview-image" alt="SVG панели из черновика" hidden draggable="false"><div id="map-layer"></div></div>
       <div id="map-tools" hidden>
-        <label><input id="map-multi" type="checkbox"> Выбрать несколько</label>
-        <div class="actions"><select id="map-to" aria-label="Куда перенести"></select>
-          <button id="map-move">Перенести в конец</button><button id="map-delete">Убрать выбранные</button>
-        </div>
         <p id="map-note" role="status"></p>
+        <div id="map-selection" hidden>
+          <div class="map-bar">
+            <button id="map-properties">Размер и подпись</button>
+            <button id="map-transfer" aria-expanded="false" aria-controls="map-destination">Перенести…</button>
+            <button id="map-delete" aria-label="Убрать выбранные с панели">Убрать</button>
+          </div>
+          <div id="map-destination" hidden>
+            <label for="map-to">В какую панель или раздел</label>
+            <select id="map-to"></select>
+            <button id="map-move">Перенести в конец списка</button>
+          </div>
+        </div>
       </div>
-      <div id="map-frame"><img id="preview-image" alt="SVG панели из черновика" hidden><div id="map-layer"></div></div>
     </section>
     <section class="card inspector" id="inspector" aria-labelledby="inspector-title" tabindex="-1">
-      <div class="inspector-heading"><h2 id="inspector-title">Настройки плитки</h2><button id="close-inspector" type="button" aria-label="Закрыть настройки">✕</button></div>
+      <div class="inspector-heading"><h2 id="inspector-title">Размещение плитки</h2><button id="close-inspector" type="button" aria-label="Закрыть настройки">✕</button></div>
       <p id="edit-status" role="status" aria-live="polite"></p>
       <form id="settings-form" hidden></form>
       <p id="selection-empty">Выберите плитку в списке, чтобы изменить её размер или название.</p>
       <form id="placement" hidden>
         <p id="identity"></p>
-        <h3>На этой панели</h3>
+        <a id="tile-library" hidden>Общие свойства в библиотеке →</a>
         <div class="sizes">
           <label for="tile-resize">Размер <input id="tile-resize" type="range" min="0.5" max="32" step="0.5"></label>
           <select id="resize-axis" aria-label="Измерение"><option value="width">Ширина</option><option value="height">Высота</option></select>
           <label for="width">Ширина <input id="width" type="number" step=".5" min=".5" max="32"></label>
           <label for="height">Высота <input id="height" type="number" step=".5" min=".5" max="32"></label>
         </div>
-        <label for="title">Название <input id="title" type="text" maxlength="512"></label>
+        <label for="title">Подпись на этой панели <input id="title" type="text" maxlength="512"></label>
         <button id="inherit-title" type="button" hidden>Наследовать название</button>
         <p class="muted">Размеры в единицах сетки. Пустое поле наследует значение из библиотеки.</p>
         <p id="instance-error" role="alert" hidden></p>
@@ -149,14 +134,17 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
         <p id="pad-status" role="status"></p>
         <img id="pad-image" alt="SVG пульта из черновика" hidden>
       </form>
+      <details id="binding-options"><summary>Привязка MQTT</summary>
       <form id="binding-form" hidden>
         <h3 id="binding-title"></h3><p id="binding-scope"></p>
         <div id="binding-fields"></div>
         <button id="save-binding" type="submit">Сохранить привязку в черновике</button>
       </form>
+      </details>
     </section>
   </main>
   <div id="inspector-backdrop" hidden></div>
+  <script src="{{ root }}static/js/editor-yaml.js?v={{ version }}"></script>
   <script src="{{ root }}static/js/topic-picker.js?v={{ version }}"></script>
   <script src="{{ root }}static/js/renderer.js?v={{ version }}"></script>
   <script src="{{ root }}static/js/editor.js?v={{ version }}"></script>

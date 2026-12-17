@@ -131,7 +131,7 @@
         } else if (model.checked) {
             status('Проверка прошла. Изменения можно опубликовать.');
         } else {
-            status('Сохранено в черновике. Нажмите «Опубликовать», чтобы проверить и применить изменения.');
+            status('Сохранено в черновике. Изменения ещё не опубликованы.');
         }
         byId('publish').disabled = !model.draft_version;
         byId('check').disabled = false;
@@ -216,6 +216,8 @@
         var assigned = (model.screens || []).filter(function (screen) { return screen.panel === panel; });
         byId('screen-list').textContent = 'Назначенные экраны: ' + (assigned.map(function (screen) { return screen.name || 'Имя скрыто'; }).join(', ') || 'нет явных назначений');
         var menu = empty('sections');
+        menu.hidden = document.querySelector('label[for="sections"]').hidden =
+            current.sections.length===1 && current.sections[0].section==null;
         current.sections.forEach(function (item, index) {
             option(menu, index, item.title + (item.readonly ? ' · только чтение' : ''));
             if (item.section === section) { menu.selectedIndex = index; }
@@ -228,7 +230,7 @@
         return current && current.tiles.filter(function (item) { return item.id === selected; })[0];
     }
 
-    function showSection() {
+    function showSection(keepPreview) {
         var current = selectedSection();
         var sources = empty('sources');
         empty('instances');
@@ -268,7 +270,7 @@
         showInstance();
         markIssue(issue);
         search();
-        refreshPreview(true);
+        if (!keepPreview) refreshPreview();
     }
 
     var moving = null;
@@ -297,17 +299,26 @@
                     inspectorMode = 'tile';
                     showInstance();
                     markIssue(issue);
-                    openInspector(select);
+                    if (byId('map-edit').checked && !byId('map-edit').disabled) {
+                        picked=[tile.id];
+                        mapKey=JSON.stringify([model.draft_id,panel,section,model.draft_version]);
+                        refreshPreview();
+                    }
                 };
                 row.appendChild(select);
                 ['up', 'down'].forEach(function (direction) {
                     var arrow = node('button', direction === 'up' ? '↑' : '↓');
                     arrow.type = 'button';
                     arrow.setAttribute('data-direction', direction);
-                    arrow.onclick = function () { operate('move_instance', {id: tile.id, direction: direction}); };
+                    arrow.onclick = function () { if (!leaveEdits()) return; operate('move_instance', {id: tile.id, direction: direction}); };
                     row.appendChild(arrow);
                 });
                 li.appendChild(row);
+                var edit = node('button','Размер и подпись');
+                edit.type = 'button';
+                edit.className = 'row-placement';
+                edit.onclick = function(){openInspector(this);};
+                li.appendChild(edit);
             }
             li.draggable = !current.readonly;
             li.ondragstart = function (e) {
@@ -327,6 +338,7 @@
             var buttons = li.querySelectorAll('button');
             buttons[0].textContent = title;
             buttons[0].setAttribute('aria-pressed', String(selected === tile.id));
+            buttons[3].hidden = selected !== tile.id;
             buttons[1].disabled = current.readonly || index === 0;
             buttons[2].disabled = current.readonly || index === current.tiles.length - 1;
             buttons[1].setAttribute('aria-label', 'Поднять ' + title);
@@ -413,7 +425,7 @@
 
     function showInstance() {
         if (inspectorMode !== 'tile') { return; }
-        byId('inspector-title').textContent = 'Настройки плитки';
+        byId('inspector-title').textContent = 'Размещение плитки';
         byId('settings-form').hidden = true;
         var current = selectedSection();
         var tile = currentTile();
@@ -430,6 +442,10 @@
             return;
         }
         var element = tile.element ? libraryItem(tile.element) : tile;
+        var link = byId('tile-library');
+        link.hidden = !tile.element;
+        if (tile.element) link.href = root+'editor/library?element='+encodeURIComponent(tile.element);
+        link.onclick = byId('library-link').onclick;
         byId('identity').textContent = (tile.implicit_id ? 'Элемент ' + tile.element : 'ID ' + tile.id + (tile.element ? ' · элемент ' + element.id : '')) + ' · ' + element.type;
         byId('width').value = tile.w == null ? '' : tile.w;
         byId('height').value = tile.h == null ? '' : tile.h;
@@ -448,6 +464,8 @@
         var form = byId('binding-form');
         var item = tile && (tile.element ? libraryItem(tile.element) : tile);
         var binding = item && item.binding;
+        byId('binding-options').hidden = !binding;
+        byId('binding-options').open = !!binding && !tile.element;
         form.hidden = !binding;
         var fields = empty('binding-fields');
         if (!binding) { return; }
@@ -514,7 +532,7 @@
     }
 
     function showSettings(mode) {
-        byId('binding-form').hidden = true;
+        byId('binding-options').hidden = byId('binding-form').hidden = true;
         inspectorMode = mode;
         padOpen = false;
         refreshPad();
@@ -653,7 +671,7 @@
         feedback.textContent = esp ? 'Симулятор ESP32…' : 'Загрузка SVG…';
         if (isPanel && (esp || target.dataset.renderer === 'esp')) { target.hidden = true; byId('layout').hidden = false; }
         return request('GET', draftPath(path), null, function (error, svg) {
-            if (token !== (isPanel ? previewToken : padToken)) { return; }
+            if (!window.document || token !== (isPanel ? previewToken : padToken)) { return; }
             var frame = esp && svg;
             var mapped = isPanel && !esp && svg && typeof svg === 'object' ? svg : null;
             if (mapped) { svg = mapped.svg; }
@@ -684,7 +702,7 @@
             // Decode away from the document: the previous preview keeps its height until ready.
             var ready = new Image();
             ready.onload = function () {
-                if (token !== (isPanel ? previewToken : padToken)) { return; }
+                if (!window.document || token !== (isPanel ? previewToken : padToken)) { return; }
                 target.dataset.renderer = esp ? 'esp' : 'svg';
                 target.src = ready.src;
                 target.hidden = false;
@@ -697,7 +715,7 @@
                 }
             };
             ready.onerror = function () {
-                if (token !== (isPanel ? previewToken : padToken)) { return; }
+                if (!window.document || token !== (isPanel ? previewToken : padToken)) { return; }
                 feedback.textContent = 'Не удалось показать SVG.';
                 if (isPanel) { byId('refresh-preview').hidden = false; }
             };
@@ -733,7 +751,10 @@
         empty('map-layer');
         byId('map-edit').disabled = esp;
         var editing = !esp && byId('map-edit').checked;
-        byId('map-tools').hidden = !editing;
+        byId('multi-label').hidden = byId('map-tools').hidden = !editing;
+        byId('map-selection').hidden = true;
+        byId('map-note').textContent = '';
+        byId('map-frame').classList.toggle('editing', editing);
         if (editing) { query += '&regions=1'; }
         var suffix = esp ? '.esp' + query + '&page=' + (Number(byId('esp-page').value) - 1) : '.svg' + query + '&mode=list';
         previewRequest = image('/preview/' + encodeURIComponent(panel) + suffix,
@@ -741,6 +762,7 @@
     }
 
     var picked = [], mapKey, cancelMap;
+    window.addEventListener('resize',function(){if(cancelMap)cancelMap();});
     document.addEventListener('visibilitychange',function(){if(document.hidden && cancelMap)cancelMap();});
     document.addEventListener('pointerdown',function(e){if(cancelMap && !e.isPrimary)cancelMap();},true);
     function draftChange(command, op) {
@@ -753,7 +775,10 @@
                 panel = op.destination.panel; section = op.destination.section;
                 selected = next.id_map && next.id_map[op.ids[0]];
             } else if(!op || op.op === 'remove_instances') selected = null;
-            model = next; picked = []; issue = null; padOpen = false;
+            model = next; issue = null; padOpen = false;
+            if(op && (op.op==='update_instance'||op.op==='update_instances')){
+                picked = op.ids || [op.id];mapKey=JSON.stringify([model.draft_id,panel,section,model.draft_version]);
+            }else picked=[];
             empty('details').hidden = true; showModel(); remember();
             status(next.undo_limited ? 'Черновик обновлён. Превышен лимит истории, отмена недоступна.' : 'Черновик обновлён');
         });
@@ -776,7 +801,20 @@
             e.preventDefault();draftChange(key==='y'||e.shiftKey?'redo':'undo');
         }
     });
-    byId('map-edit').onchange = byId('map-multi').onchange = function(){picked=[];refreshPreview();};
+    byId('map-edit').onchange = byId('map-multi').onchange = function(){
+        if (!byId('map-edit').checked) byId('map-multi').checked=false;
+        picked=[];refreshPreview();
+    };
+    function transfer(open) {
+        byId('map-destination').hidden = !open;
+        byId('map-transfer').setAttribute('aria-expanded', String(open));
+    }
+    byId('map-transfer').onclick = function(){transfer(byId('map-destination').hidden);};
+    byId('map-properties').onclick = function(){
+        if(busy || picked.length !== 1) return;
+        selected = picked[0]; inspectorMode = 'tile'; showInstance();
+        if(mobile.matches) openInspector(this); else byId('width').focus();
+    };
     byId('map-delete').onclick = function(){
         if(picked.length && window.confirm('Убрать из раздела плитки ('+picked.length+')?')) groupChange('remove_instances',{});
     };
@@ -792,10 +830,9 @@
         var key=JSON.stringify([model.draft_id,panel,section,model.draft_version]);
         if(mapKey!==key) picked=[];
         mapKey=key;
-        var current=selectedSection();
         model.panels.forEach(function(p){
             p.sections.forEach(function(s){
-                if(!s.readonly)option(menu,JSON.stringify({panel:p.id,section:s.section,before:null}),p.title+' / '+s.title);
+                if(!s.readonly)option(menu,JSON.stringify({panel:p.id,section:s.section,before:null}),p.title+' · '+p.id+(s.section==null?'':' / '+s.title+' №'+(s.section+1)));
             });
         });
         var boxes=[];
@@ -806,12 +843,18 @@
             Array.prototype.forEach.call(layer.querySelectorAll('.handle'),function(b){layer.removeChild(b);});
             var active;
             boxes.forEach(function(b){
-                var yes=picked.indexOf(b.r.id)>=0;
+                b.el.onpointerdown=null;
+                var yes=b.r.section===section && picked.indexOf(b.r.id)>=0;
                 b.el.classList.toggle('picked',yes);
                 b.el.setAttribute('aria-pressed',String(yes));
                 if(yes)active=b;
             });
-            note.textContent='Выбрано: '+picked.length+'. Крест — перенос, угол — размер всей выборки.';
+            transfer(false);
+            byId('map-selection').hidden = !active;
+            byId('map-properties').hidden = picked.length !== 1;
+            note.textContent = !active ? 'Коснитесь плитки для выбора.' :
+                picked.length > 1 ? 'Выбрано: '+picked.length+'. Угол меняет размер всей группы.' :
+                'Тяните выбранную плитку на соседнюю. Угол ↘ меняет размер.';
             if(!active)return;
             var a=active.r, rect=a.rect;
             if(a.fixed)note.textContent='Положение закреплено в конфигурации.';
@@ -825,11 +868,12 @@
             position(b,rect[0],rect[1]);b.style.width=100*rect[2]/view[2]+'%';b.style.height=100*rect[3]/view[3]+'%';
             layer.appendChild(b);boxes.push({el:b,r:r});
             b.onclick=function(e){
+                if(b.dataset.dragged==='1'){delete b.dataset.dragged;return;}
                 if(busy || token!==previewToken || !leaveEdits())return;
                 if(r.section!==section){
                     section=r.section;selected=r.id;picked=[];
                     selectedPanel().sections.forEach(function(s,i){if(s.section===section)byId('sections').selectedIndex=i;});
-                    showSection();mapKey=JSON.stringify([model.draft_id,panel,section,model.draft_version]);
+                    showSection(true);mapKey=JSON.stringify([model.draft_id,panel,section,model.draft_version]);
                 }
                 var multi=byId('map-multi').checked || e.ctrlKey || e.metaKey || e.shiftKey;
                 var i=picked.indexOf(r.id);
@@ -841,7 +885,7 @@
                 else if(i>=0)picked.splice(i,1);
                 else picked.push(r.id);
                 selected=r.id;inspectorMode='tile';syncInstances();showInstance();remember();
-                paint();if(!multi)openInspector(b);
+                paint();
             };
         });
         function handle(box,resize,x,y){
@@ -851,9 +895,27 @@
             h.onpointerdown=function(e){
                 if(cancelMap){cancelMap();return;}
                 if(busy || token!==previewToken || e.button!==0 || e.isPrimary===false)return;
-                e.preventDefault();h.setPointerCapture(e.pointerId);
+                var grip=e.currentTarget, current=selectedSection();
+                if(!current || current.readonly || current.section!==box.r.section)return;
+                e.preventDefault();
+                grip.setPointerCapture(e.pointerId);
+                var hint=note.textContent;
+                var start=box.el.getBoundingClientRect();
                 var a=box.r, rect=a.rect, step=a.step, factor=view[2]/layer.getBoundingClientRect().width;
-                var dest, dims, moved=false;
+                var dest, dims, moved=false, target;
+                // Measure once, before writing transforms. Pointer moves only change two boxes.
+                var order=current.tiles.map(function(t){return t.id;});
+                var destinations=resize ? [] : boxes.filter(function(b){
+                    return b!==box && b.r.section===section && !b.r.fixed;
+                }).map(function(b){
+                    return {el:b.el, rect:b.el.getBoundingClientRect(), index:order.indexOf(b.r.id)};
+                });
+                function hit(x,y){
+                    for(var i=0;i<destinations.length;i++){
+                        var r=destinations[i].rect;
+                        if(x>=r.left && x<=r.right && y>=r.top && y<=r.bottom)return destinations[i];
+                    }
+                }
                 function move(ev){
                     if(ev.pointerId!==e.pointerId)return;
                     var dx=ev.clientX-e.clientX, dy=ev.clientY-e.clientY;
@@ -870,24 +932,34 @@
                         box.el.style.height=100*(rect[3]+(height-Math.round(rect[3]/step))*step)/view[3]+'%';
                     }else{
                         dest=null;
-                        boxes.forEach(function(b){
-                            var r=b.el.getBoundingClientRect();
-                            var over=b!==box && b.r.section===section && !b.r.fixed && ev.clientX>=r.left && ev.clientX<=r.right && ev.clientY>=r.top && ev.clientY<=r.bottom;
-                            b.el.classList.toggle('drop',over);
-                            if(over)dest=current.tiles.map(function(t){return t.id;}).indexOf(b.r.id);
-                        });
+                        box.el.classList.add('dragging');
+                        box.el.style.transform='translate('+dx+'px,'+dy+'px)';
+                        var cx=start.left+start.width/2+dx, cy=start.top+start.height/2+dy;
+                        var next=hit(ev.clientX,ev.clientY)||hit(cx,cy);
+                        if(target!==next){
+                            if(target)target.el.classList.remove('drop');
+                            if(next)next.el.classList.add('drop');
+                            target=next;
+                        }
+                        if(target)dest=target.index;
                     }
                 }
                 function stop(){
-                    cancelMap=null;h.onpointermove=h.onpointerup=h.onpointercancel=h.onlostpointercapture=null;
+                    cancelMap=null;grip.onpointermove=grip.onpointerup=grip.onpointercancel=grip.onlostpointercapture=null;
+                    box.el.classList.remove('dragging');box.el.style.transform='';
+                    note.textContent=hint;
                     box.el.style.width=100*rect[2]/view[2]+'%';box.el.style.height=100*rect[3]/view[3]+'%';
-                    boxes.forEach(function(b){b.el.classList.remove('drop');});
+                    if(target)target.el.classList.remove('drop');
                 }
-                cancelMap=stop;h.onpointermove=move;h.onpointercancel=h.onlostpointercapture=stop;
-                h.onpointerup=function(ev){
+                cancelMap=stop;grip.onpointermove=move;grip.onpointercancel=grip.onlostpointercapture=stop;
+                grip.onpointerup=function(ev){
                     if(ev.pointerId!==e.pointerId)return;
                     move(ev);stop();
                     if(!moved || busy || token!==previewToken)return;
+                    if(grip===box.el){
+                        grip.dataset.dragged='1';
+                        setTimeout(function(){delete grip.dataset.dragged;},350);
+                    }
                     if(resize && dims && Object.keys(dims).length){
                         if(picked.length===1){
                             draftChange('operation',{op:'update_instance',panel:panel,section:section,id:a.id,fields:dims});
@@ -896,6 +968,7 @@
                     if(!resize && dest!=null && dest>=0 && leaveEdits())operate('place_instance',{id:a.id,index:dest});
                 };
             };
+            if(!resize)box.el.onpointerdown=h.onpointerdown;
         }
         paint();
     }
@@ -935,153 +1008,16 @@
         });
     }
 
-    (function () {
-        var sheet = byId('yaml-sheet'), input = byId('yaml-text'), files = byId('yaml-file');
-        var paint = byId('yaml-paint'), gutter = byId('yaml-lines'), note = byId('yaml-note');
-        var diff = byId('yaml-diff'), original = '', filename, version, bad, loading = false;
-        function dirty() { return !sheet.hidden && input.value !== original; }
-        function discard() { return !dirty() || window.confirm('Отбросить изменения текста вне черновика?'); }
-        function say(message, error) {
-            note.className = error ? 'error' : '';
-            note.textContent = message;
+    window.WBEditorYaml({
+        byId:byId, empty:empty, option:option, status:status, leaveEdits:leaveEdits,
+        request:request, draftPath:draftPath, busy:function(){return busy;},
+        model:function(){return model;}, lock:function(value){busy=value;},
+        accept:function(r){
+            invalidatePreview();closeInspector(true);inspectorMode='tile';
+            selected=null;issue=null;picked=[];padOpen=false;
+            model=r;showModel();remember();
         }
-        function pos() {
-            var a = input.value.slice(0,input.selectionStart).split('\n');
-            byId('yaml-pos').textContent = a.length + ':' + (a[a.length-1].length + 1);
-        }
-        function scroll() {
-            paint.scrollTop = gutter.scrollTop = input.scrollTop;
-            paint.scrollLeft = input.scrollLeft;
-        }
-        function escape(s) {
-            return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-        }
-        function draw() {
-            var nums = [], html = input.value.split('\n').map(function(line,i) {
-                var error = i+1 === bad;
-                nums.push(error ? '<span class="bad">'+(i+1)+'</span>' : i+1);
-                var colored = escape(line).replace(/(#[^\n]*|"[^"]*"|'[^']*'|[\wа-яё-]+(?=:\s|:$)|!include|!secret|\b(?:true|false|null|\d+(?:\.\d+)?)\b)/gi,
-                    function(word, token, offset, full) {
-                        var style = word.charAt(0)==='#' ? 'comment' : full.charAt(offset+word.length)===':' ? 'key' : 'literal';
-                        return '<span class="'+style+'">'+word+'</span>';
-                    });
-                return error ? '<span class="bad">'+(colored || ' ')+'</span>' : colored;
-            });
-            paint.innerHTML = html.join('\n') + '\u200b';
-            gutter.innerHTML = nums.join('\n');
-            paint.style.width = input.clientWidth+'px';
-            paint.style.height = input.clientHeight+'px';
-            gutter.style.height = input.clientHeight+'px';
-            scroll();pos();
-            byId('yaml-reset').disabled = byId('yaml-compare').disabled = !dirty();
-        }
-        function change() {
-            bad = null;diff.hidden = true;draw();
-            say(dirty() ? 'Изменения только в этом окне. Проверка сохранит их в черновик.' :
-                'Метки __WB_LOCKED_… защищены. Ссылки !include и !secret сохраняются без изменений.');
-        }
-        function close() {
-            sheet.hidden = true;
-            document.body.classList.remove('yaml-open');
-            input.value = original = paint.textContent = diff.textContent = '';
-            byId('yaml-open').focus();
-        }
-        function send(name, text) {
-            if (loading || busy || !model) return;
-            loading = busy = true;
-            files.disabled = input.readOnly = true;
-            say('Проверка…');
-            var data = {draft_version:version,file:name,text:text};
-            request('POST',draftPath('/yaml'),data,function(error,r){
-                loading = busy = false;
-                files.disabled = input.readOnly = false;
-                if (error) {
-                    files.value = filename;
-                    if (sheet.hidden) { status(error.message,true); return; }
-                    bad = error.line;
-                    say((bad ? 'Строка '+bad+(error.column ? ', столбец '+error.column : '')+'. ' : '')+
-                        error.message+(error.code==='draft_version' ? ' Скопируйте правки и перезагрузите страницу.' : ''),true);
-                    draw();
-                    if (bad) {
-                        var lines = input.value.split('\n'), at = lines.slice(0,bad-1).join('\n').length+(bad>1?1:0);
-                        input.focus();input.setSelectionRange(at,at+(lines[bad-1] || '').length);
-                        input.scrollTop = Math.max(0,(bad-3)*24);scroll();
-                    }
-                    return;
-                }
-                if (text !== null) {
-                    close();invalidatePreview();closeInspector(true);
-                    model = r;selected = null;issue = null;picked = [];padOpen = false;
-                    empty('details').hidden = true;showModel();remember();
-                    var warnings = (r.yaml_warnings || []).join(' ');
-                    status(r.undo_limited ? 'Сохранено в черновик. Лимит истории исчерпан.' :
-                        'YAML проверен. '+warnings+' Для публикации нажмите «Проверить и показать изменения».');
-                    return;
-                }
-                filename = r.file;
-                empty('yaml-file');
-                r.files.forEach(function(f){option(files,f,f);});
-                files.value = filename;
-                input.value = r.text;original = input.value;
-                sheet.hidden = false;document.body.classList.add('yaml-open');
-                input.scrollTop = input.scrollLeft = 0;
-                input.setSelectionRange(0,0);change();resize();files.focus();
-            });
-        }
-        byId('yaml-open').onclick = function(){
-            if (!model || busy || loading || !leaveEdits()) return;
-            version = model.draft_version;send(null,null);
-        };
-        files.onchange = function(){
-            var next = files.value;files.value = filename;
-            if (discard()) send(next,null);
-        };
-        byId('yaml-close').onclick = function(){if(!loading && discard()) close();};
-        byId('yaml-apply').onclick = function(){send(filename,input.value);};
-        byId('yaml-reset').onclick = function(){if(!loading && discard()){input.value=original;change();}};
-        byId('yaml-compare').onclick = function(){
-            if (!diff.hidden) { diff.hidden=true;return; }
-            var a=original.split('\n'), b=input.value.split('\n'), i=0, j=0;
-            while(i<a.length && i<b.length && a[i]===b[i]) i++;
-            while(j<a.length-i && j<b.length-i && a[a.length-1-j]===b[b.length-1-j]) j++;
-            diff.textContent = 'Сравнение с черновиком от строки '+(i+1)+'\n'+
-                a.slice(i,a.length-j).map(function(s){return '− '+s+'\n';}).join('')+
-                b.slice(i,b.length-j).map(function(s){return '+ '+s+'\n';}).join('');
-            diff.hidden=false;
-        };
-        function indent(remove) {
-            if(loading) return;
-            var a=input.selectionStart,b=input.selectionEnd,start=input.value.lastIndexOf('\n',a-1)+1;
-            var block=input.value.slice(start,b);
-            var value=remove ? block.replace(/^ {1,2}/gm,'') : block.replace(/^/gm,'  ');
-            input.focus();input.setRangeText(value,start,b,'end');
-            if(a!==b) input.setSelectionRange(start,start+value.length);
-            change();
-        }
-        byId('yaml-indent').onclick=function(){indent(false);};
-        byId('yaml-outdent').onclick=function(){indent(true);};
-        input.oninput=change;input.onscroll=scroll;input.onclick=input.onkeyup=pos;
-        sheet.onkeydown=function(e){
-            e.stopPropagation();
-            if(e.key==='Escape') byId('yaml-close').click();
-            if(e.target!==input || loading) return;
-            if(e.key==='Tab'){e.preventDefault();indent(e.shiftKey);}
-            if(e.key==='Enter' && !e.isComposing){
-                var line=input.value.slice(0,input.selectionStart).split('\n').pop();
-                var spaces=line.match(/^ */)[0]+(/:\s*$/.test(line)?'  ':'');
-                if(spaces){e.preventDefault();input.setRangeText('\n'+spaces,input.selectionStart,input.selectionEnd,'end');change();}
-            }
-        };
-        window.addEventListener('beforeunload',function(e){if(dirty()){e.preventDefault();e.returnValue='';}});
-        function resize(){
-            if(sheet.hidden) return;
-            if(window.visualViewport) sheet.style.height=window.visualViewport.height+'px';
-            draw();
-        }
-        window.addEventListener('resize',resize);
-        if(window.visualViewport) window.visualViewport.addEventListener('resize',resize);
-    }());
-
+    });
     var resumeKey = 'wb-editor:shared';
     var legacyResumeKey = 'wb-editor:' + location.pathname;
     function remember() {
@@ -1173,9 +1109,9 @@
                 if (op === 'add_instance') { byId('new-id').value = ''; search(); }
                 if (op === 'add_instance' && part) {
                     var added = part.tiles.find(function (tile) { return existingIds.indexOf(tile.id) < 0; });
-                    if (added && (libraryItem(added.element) || added).type === 'switch') {
+                    if (added) {
                         selected = added.id; inspectorMode = 'tile'; padOpen = false;
-                        remember(); showInstance(); openInspector(byId('add'));
+                        remember(); showInstance();
                     }
                 }
                 syncInstances();
@@ -1187,14 +1123,19 @@
                 }
             }
             empty('details').hidden = true;
-            byId('preview-status').textContent = 'Изменения сохранены. Предпросмотр показывает предыдущую версию.';
-            byId('refresh-preview').hidden = false;
+            if (op === 'move_instance' || op === 'place_instance') {
+                selected=fields.id;inspectorMode='tile';syncInstances();showInstance();remember();
+            }
+            if (op === 'place_instance' || op === 'move_instance' || op === 'update_instance') {
+                picked = [fields.id];mapKey=JSON.stringify([model.draft_id,panel,section,model.draft_version]);
+            }
+            refreshPreview();
             if (padOpen) { byId('pad-status').textContent = 'Изменения сохранены. Откройте пульт заново для обновления.'; }
             markIssue(null);
             progress();
             byId('edit-status').textContent = 'Сохранено в черновике.';
         }, function () {
-            if (model) { byId('refresh-preview').hidden = false; }
+            if (model) refreshPreview();
         });
     }
 

@@ -5,6 +5,7 @@
 #     sh /mnt/data/wb-svg-panel/update.sh              последний релиз
 #     sh /mnt/data/wb-svg-panel/update.sh v0.3.0       конкретная версия
 #     sh /mnt/data/wb-svg-panel/update.sh --check      только посмотреть, что нового
+#     sh update.sh --enable-mcp | --disable-mcp | --check-mcp  локально, без git
 #
 # Промежуточные коммиты из main сюда не попадают: скрипт переключается
 # только на теги вида vX.Y.Z. Если после обновления демон не поднялся —
@@ -18,6 +19,9 @@ cd "$(dirname "$0")"
 CHECK_ONLY=0
 WANT=""
 case "$1" in
+    --enable-mcp) exec /usr/bin/python3 tools/manage_mcp.py enable ;;
+    --disable-mcp) exec /usr/bin/python3 tools/manage_mcp.py disable ;;
+    --check-mcp) exec /usr/bin/python3 tools/manage_mcp.py check ;;
     --check) CHECK_ONLY=1 ;;
     "")      ;;
     -*)      echo "Неизвестный ключ: $1"; exit 2 ;;

@@ -149,3 +149,6 @@ with listener(cfg):
 with listener(cfg):
     assert not status()["running"]
 print("MCP admin OK")
+
+if sys.platform == "linux":
+    subprocess.run([sys.executable, str(Path(__file__).with_name("manage_mcp_check.py"))], check=True)

@@ -13,6 +13,7 @@ def run():
         fp.write(f"mqtt:\n  password: {sentinel}\n  host: localhost\n")
     with root.open("a", encoding="utf-8") as fp:
         fp.write("defaults: &common\n  title: Дом\nrooms:\n  room:\n    <<: *common\n  a: &name Зал\n  b: *name\n")
+        fp.write("screens:\n  display: &shared_panel {panel: room}\n  other: *shared_panel\n")
     initial = root.read_bytes()
     prefix = "/api/editor"
 
@@ -34,6 +35,8 @@ def run():
         edit(name=name, status=404)
     source = doc["text"]
     assert sentinel not in source
+    assert "panel: room" in source and "*shared_panel" in source
+    assert edit(source.replace("panel: room", "panel: panel"), status=422)["error"]["code"] == "protected_output"
     assert "&name Зал" in source and "*name" in source and "<<: *common" in source
     for bad in ["mcp_enabled: wrong", "mcp_port: 99999","voice: [", "voice: 1", "theme: missing_theme", "interactive: true",
                 "copy: !include secrets.yaml", "voice: {mode: preview, panels: [unknown]}",

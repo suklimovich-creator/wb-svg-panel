@@ -143,6 +143,12 @@ def validate(candidate, current, file):
             issue(p + ("theme",), "Неизвестная тема.")
 
 
+# Only syntax known to the editor can be exempt. Values, free-form keys,
+# comments and links to arbitrary files still pass through SecretPolicy.
+PUBLIC_KEYS = ROOT | {"panel", "saver_panel", "last_panel", "screensaver", "from",
+                      "tiles", "sections", "element", "id", "title", "type"}
+
+
 def _check_visible(policy, text, paths):
     # Check values and comments, excluding syntax such as the fixed "panels"
     # key when the installation also uses "panel" as a login.
@@ -151,8 +157,16 @@ def _check_visible(policy, text, paths):
     offset = 0
     key = include = False
     for token in yaml.scan(text, Loader=_Loader):
-        if isinstance(token, yaml.tokens.ScalarToken):
-            if (key and token.value in ROOT) or (include and token.value in paths):
+        if isinstance(token, (yaml.tokens.AnchorToken, yaml.tokens.AliasToken)):
+            # An anchor is a reference name, never its resolved payload.
+            policy.check(text[offset:token.start_mark.index])
+            if token.value in policy.values:
+                policy.check(token.value)
+            else:
+                policy.check(re.sub(r"(?<![A-Za-z0-9])panels?(?![A-Za-z0-9])", "", token.value))
+            offset = token.end_mark.index
+        elif isinstance(token, yaml.tokens.ScalarToken):
+            if (key and token.value in PUBLIC_KEYS) or (include and token.value in paths):
                 policy.check(text[offset:token.start_mark.index])
                 offset = token.end_mark.index
             else:

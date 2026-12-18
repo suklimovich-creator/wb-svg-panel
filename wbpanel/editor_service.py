@@ -392,7 +392,16 @@ class EditorService:
                     visible.pop("screen")
                 if operation["op"] == "update_element":
                     # Structured property names (e.g. mode table keys) are user input too.
-                    policy.check(json.dumps(operation["fields"], ensure_ascii=False))
+                    def check_keys(value):
+                        if isinstance(value, dict):
+                            for name, child in value.items():
+                                if name not in ("panel", "panels"):
+                                    policy.check(str(name))
+                                check_keys(child)
+                        elif isinstance(value, list):
+                            for child in value:
+                                check_keys(child)
+                    check_keys(operation["fields"])
                 policy.check_values(visible)
                 dimensions_only = (operation["op"] == "update_instance"
                                    and operation["fields"].keys() <= {"w", "h"})

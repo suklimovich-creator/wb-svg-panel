@@ -176,6 +176,9 @@ def main():
             print("FAIL %-6s %-55s %s (ждали %s%s)" % (method, url, note, statuses,
                                                        ", «%s»" % needle if needle else ""))
     rules = {str(r) for r in web.app.url_map.iter_rules()}
+    home = client.get("/").get_data(as_text=True)
+    assert home.index('href="diagnostics"') < home.index('id="g"')
+    assert home.index('href="healthz"') < home.index('id="g"')
     assert client.get("/diagnostics").status_code == 200
     url = "/api/diagnostics"
     headers = {"X-WB-Editor": "1"}

@@ -131,8 +131,20 @@ def index():
  .slug{display:block;color:#8A8A90;font:12px ui-monospace,Menlo,monospace;
        margin-top:2px}
  .sum{display:block;color:#8A8A90;font-size:12.5px;margin-top:5px}
- .links{margin-top:22px;color:#8A8A90;font-size:13px}
- .links a{color:#3A3A3E}
+ .links{display:flex;flex-wrap:wrap;margin:0 -4px 12px}
+ .links a{display:flex;align-items:center;justify-content:center;min-height:42px;
+          margin:4px;padding:0 12px;background:white;color:inherit;text-decoration:none;
+          border:1px solid #DADADD;border-radius:10px;font-weight:600}
+ .links a:hover,.links a:focus{border-color:#E09B2D}
+ .links a:first-child{background:#17665F;color:white}
+ .hint{margin-top:18px;color:#666;font-size:13px}
+ @media(max-width:580px){
+   body{padding:12px}
+   .links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+   .links a{font-size:13px;text-align:center;padding:0 4px}
+   .grid{grid-template-columns:minmax(0,1fr)}
+   #cols{margin-left:0;max-width:100%%;box-sizing:border-box}
+ }
  .off{color:#C0392B}
  /* тот же выбор колонок, что и на самой панели: значение общее */
  #cols{display:inline-block;background:#fff;border:1.5px solid rgba(60,60,67,.16);
@@ -144,16 +156,19 @@ def index():
 <h1>Панели</h1>
 <div class="sub">%(count)d шт. · каналов в памяти: %(chan)d · история: %(hist)s
  %(mqtt)s</div>
+<nav class="links" aria-label="Инструменты панели">
+ <a href="diagnostics">Отчёты</a>
+ <a href="editor">Редактор панелей</a>
+ <a href="channels">Список каналов</a>
+ <a href="check">Проверка конфига</a>
+ <a href="integrations/mcp">Диагностика MCP</a>
+ <a href="themes">Темы</a>
+ <a href="docs">Как собирать панели</a>
+ <a href="healthz">healthz</a>
+</nav>
 %(toggle)s<span id="cols"></span>
 <div class="grid" id="g">%(rows)s</div>
-<div class="links">
- <a href="docs"><b>Как собирать панели</b></a> ·
- <a href="channels">Список каналов</a> ·
- <a href="check">Проверка конфига</a> ·
- <a href="integrations/mcp">Диагностика MCP</a> ·
- <a href="editor"><b>Редактор панелей</b></a> ·
- <a href="themes">Темы</a> ·
- <a href="healthz">healthz</a> ·
+<div class="hint">
  плитка ведёт на <code>.html</code> с автообновлением,
  сама картинка — <code>&lt;имя&gt;.svg</code>
 </div>

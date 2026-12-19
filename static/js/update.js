@@ -18,10 +18,69 @@ var reqSeq = 0, shownSeq = 0, pendingSvg = null, inflight = 0, lastReqAt = 0;
    показывается из памяти мгновенно, а свежие данные догоняют. Держим
    немного - это по одной на раздел гармошки плюс пара вариантов колонок. */
 var svgCache = {}, cacheKeys = [], CACHE_MAX = 16;
+// V2: готовим только неизменяемые исходные фрагменты. Живые узлы с жестами,
+// временной позицией штор и оптимистическими значениями не сохраняем.
+var tabPrepare = !/[?&]tabcache=0(?:&|$)/.test(location.search);
+var readyTabs = [], readyCount = 0, preparing = [], prepareTimer = false;
+function fastTabs(){
+  return tabPrepare && CONTROLS.renderer === 'v2' && SECT_MODE === 'tabs' && TEXT_PARTS && !!XP;
+}
+function forgetTab(q){
+  for (var i = 0; i < readyTabs.length; i++) {
+    if (readyTabs[i].q !== q) continue;
+    readyCount -= readyTabs[i].count;
+    readyTabs.splice(i, 1);
+    break;
+  }
+}
+function queueTab(q){
+  if (!fastTabs() || !svgCache[q] || preparing.indexOf(q) >= 0) return;
+  preparing.push(q);
+  if (preparing.length > 4) preparing.shift();
+  scheduleTab();
+}
+function scheduleTab(){
+  if (prepareTimer || !preparing.length) return;
+  prepareTimer = true;
+  if (window.requestIdleCallback) window.requestIdleCallback(prepareTab);
+  else setTimeout(prepareTab, 100);
+}
+function prepareTab(){
+  prepareTimer = false;
+  if (!fastTabs() || document.hidden || panelBlocked) { preparing = []; return; }
+  if (fingerHeld() || scrolling()) {
+    prepareTimer = true;
+    setTimeout(prepareTab, 300);
+    return;
+  }
+  var q = preparing.shift(), hit = svgCache[q];
+  scheduleTab();
+  if (!hit || q === Q() || hit.svg.length > 500000) return;
+  for (var i = 0; i < readyTabs.length; i++) if (readyTabs[i].q === q) return;
+  // XML в отдельном документе не запускает загрузку картинок и камер.
+  var at = hit.svg.indexOf(MAIN_MARK);
+  if (at <= 0) return;
+  var strs = splitMain(hit.svg, at);
+  if (!strs || !strs.length) return;
+  var nodes = parseParts(strs, null);
+  if (!nodes) return;
+  var n = nodes[0].ownerDocument.getElementsByTagName('*').length;
+  if (n > 4000) return;
+  while (readyTabs.length >= 3 || readyCount + n > 4000) forgetTab(readyTabs[0].q);
+  // Каждый подготовленный узел используется один раз. В кэш после
+  // показа никогда не возвращается DOM с изменениями пользователя.
+  for (var j = 0; j < nodes.length; j++) {
+    nodes[j] = document.importNode(nodes[j], true);
+    bind(nodes[j], true);
+  }
+  readyCount += n;
+  readyTabs.push({q:q, svg:hit.svg, strs:strs, nodes:nodes, count:n});
+}
 function remember(q, svg){
+  if (svgCache[q] && svgCache[q].svg !== svg) forgetTab(q);
   if (!svgCache[q]) {
     cacheKeys.push(q);
-    if (cacheKeys.length > CACHE_MAX) delete svgCache[cacheKeys.shift()];
+    if (cacheKeys.length > CACHE_MAX) { forgetTab(cacheKeys[0]); delete svgCache[cacheKeys.shift()]; }
   }
   svgCache[q] = {svg: svg, at: Date.now()};
 }
@@ -209,7 +268,7 @@ function sync(strs, nodesFor, cg){
   if (!need.length && same) { shownParts = strs; return true; }
   var fresh = nodesFor(need);
   if (!fresh) return false;
-  if (CONTROLS.renderer === 'v2' && same) {
+  if (CONTROLS.renderer === 'v2' && same && !fresh.prepared) {
     var replacements = [];
     replacements.local = fresh.local;
     for (var v = 0; v < need.length; v++) {
@@ -240,7 +299,7 @@ function sync(strs, nodesFor, cg){
   shownParts = strs;
   holds = newHolds;
   if (!same) perfMerged++;
-  for (var b = 0; b < added.length; b++) bind(added[b], true);
+  if (!fresh.prepared) for (var b = 0; b < added.length; b++) bind(added[b], true);
   if (added.length) bindPanel();
   return true;
 }
@@ -254,12 +313,27 @@ function patchText(svg, at, headRaw){
   var cg = mainOf(cur);
   if (!cg) { patchWhy = 'нет группы'; return false; }
   if (kids(cg).length !== shownParts.length) { patchWhy = 'раскладка'; return false; }
-  var strs = splitMain(svg, at);
+  var prepared = null, tp = PERF ? perfNow() : 0;
+  if (fastTabs() && svg !== shownSvg) {
+    for (var z = 0; z < readyTabs.length; z++)
+      if (readyTabs[z].svg === svg) { prepared = readyTabs[z]; break; }
+  }
+  var strs = prepared ? prepared.strs : splitMain(svg, at);
+  if (PERF) perfParse += perfNow() - tp;
   if (!strs) { patchWhy = 'не разрезать'; return false; }
   var ok = sync(strs, function(need){
-    var list = [];
+    if (prepared) {
+      forgetTab(prepared.q);
+      var cached = need.map(function(i){ return prepared.nodes[i]; });
+      cached.local = cached.prepared = true;
+      if (PERF && perfTab) perfTab.ready = true;
+      return cached;
+    }
+    var start = PERF ? perfNow() : 0, list = [];
     for (var i = 0; i < need.length; i++) list.push(strs[need[i]]);
-    return parseParts(list, cg);
+    var nodes = parseParts(list, cg);
+    if (PERF) perfParse += perfNow() - start;
+    return nodes;
   }, cg);
   if (!ok) { patchWhy = 'не разобрать часть'; return false; }
   var sz = sizeOfHead(headRaw);
@@ -348,11 +422,14 @@ function paintPanel(svg, seq, fresh){
     return;
   }
   var t0 = PERF ? perfNow() : 0;
+  if (PERF) perfBeginDom();
   var at = svg.indexOf(MAIN_MARK), headRaw = at > 0 ? svg.slice(0, at) : null;
   var root = null, patched = false;
   if (TEXT_PARTS && headRaw && XP) patched = patchText(svg, at, headRaw);
   if (!patched) {
+    var parseStart = PERF ? perfNow() : 0;
     root = parseSvg(svg);
+    if (PERF) perfParse += perfNow() - parseStart;
     // Текст не разрезался или часть не разобралась - дальше через разбор
     // всей картинки. Другая голова или раскладка - сразу целиком.
     var cut = patchWhy === 'не разрезать' || patchWhy === 'не разобрать часть';
@@ -386,7 +463,7 @@ function paintPanel(svg, seq, fresh){
   glassScroll();
   if (PERF) {
     var elapsed = perfNow() - t0;
-    perfApply(elapsed, patched, svg.length); perfTabDone(seq, elapsed);
+    perfEndDom(elapsed); perfApply(elapsed, patched, svg.length); perfTabDone(seq, elapsed);
   }
   if (!DEMO) setTimeout(navScale, 0);
   host.classList.remove('wait');
@@ -502,7 +579,10 @@ function unpackFrame(t, key, base){
   }).join(blockMark);
 }
 function takeSvg(r, base, background){
+  var bodyAt = PERF ? perfNow() : 0;
   return r.text().then(function(t){
+    if (PERF && !background) perfAdd(perfS.read,perfNow()-bodyAt);
+    if (PERF) perfNet(t, r.headers && r.headers.get && r.headers.get('X-Panel-Lean') === '1', background);
     if (background) {
       // Не заменяем голову и кадр видимой вкладки данными фоновой.
       if (r.headers.get('X-Panel-Lean') === '1') {
@@ -512,7 +592,7 @@ function takeSvg(r, base, background){
       }
       return completeSvg(t);
     }
-    if (PERF && !background) perfNet(t.length, r.headers && r.headers.get && r.headers.get('X-Panel-Lean') === '1');
+
     var mark = r.headers && r.headers.get ? r.headers.get('X-Panel-Head') : null;
     var frame = mark && r.headers.get('X-Panel-Frame');
     var delta = mark && r.headers.get('X-Panel-Delta');
@@ -520,7 +600,11 @@ function takeSvg(r, base, background){
     if (r.headers && r.headers.get && r.headers.get('X-Panel-Lean') === '1') {
       if (HEAD && HEAD.mark === mark) {
         var h = r.headers.get('X-Panel-Height');
-        if (delta) t = unpackFrame(t, delta, base);
+        if (delta) {
+          var decodeAt = PERF ? perfNow() : 0;
+          t = unpackFrame(t, delta, base);
+          if (PERF) perfAdd(perfS.decode, perfNow() - decodeAt);
+        }
         var full = completeSvg((h ? withHeight(HEAD.text, h) : HEAD.text) + t);
         lastFrame = frame ? {key:frame, blocks:t.split(blockMark)} : null;
         return full;
@@ -570,11 +654,12 @@ function panelRequest(url, opts, read, timeout, controller){
 }
 function refresh(force){
   if(panelIncompatible || (paused && !force)) return;
-  var q = Q(), seq = ++reqSeq, settled = false;
+  var q = Q(), seq = ++reqSeq, settled = false, started = PERF ? perfNow() : 0;
   function settle(){ if(!settled){ settled = true; inflight--; } }
   inflight++; lastReqAt = Date.now();
   var baseFrame = frameBase();
   panelRequest(svgUrl(q, null, baseFrame), {cache:'no-store'}, function(r){
+      if (PERF) perfAdd(perfS.download,perfNow()-started);
       noteVersion(r); perfHost(r); return takeSvg(r, baseFrame);
     }, 15000)
     .then(function(svg){
@@ -768,8 +853,7 @@ schedule(800);
    стоит, кажется, что нажатие не прошло, - нажимают второй раз. Теперь
    страница сама, по одной и не спеша, запрашивает закрытые вкладки и
    держит их в svgCache: нажатие показывает вкладку сразу, свежие данные
-   догоняют. Только текст ответа, без разбора, - слабому планшету это
-   ничего не стоит; раз в PREFETCH_MS, пока страница на экране. */
+   догоняют. В V2 часть ответов разбираем в фоне. Обход раз в PREFETCH_MS, пока страница на экране. */
 var PREFETCH_MS = 90000, prefetchBusy = false;
 var warmLayout = '', warmTimer;
 function tabQuery(key){
@@ -806,7 +890,7 @@ function prefetchTabs(){
     var hit = svgCache[q];
     if (hit && Date.now() - hit.at < PREFETCH_MS / 2) { next(); return; }
     panelRequest(svgUrl(q), {cache:'no-store'}, function(r){ return takeSvg(r,head,true); }, 10000)
-      .then(function(svg){ if (svgCache[q] === hit && q !== Q()) remember(q, svg); })
+      .then(function(svg){ if (svgCache[q] === hit && q !== Q()) { remember(q, svg); queueTab(q); } })
       .then(null, function(){})
       .then(function(){ setTimeout(next, 150); });
   })();

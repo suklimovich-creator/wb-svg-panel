@@ -156,6 +156,8 @@ jobs:
           node tests/editor_yaml_browser.js
           node tests/voice_browser.js
           node tests/browser_check.js
+          TABS=10 node tests/tab_perf_check.js
+          TABS=10 TABCACHE=0 node tests/tab_perf_check.js
 
   mcp:
     runs-on: ubuntu-22.04

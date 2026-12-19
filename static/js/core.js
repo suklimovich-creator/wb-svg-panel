@@ -263,7 +263,8 @@ function saveFold(){
   } catch(e) {}
 }
 
-function toggleSection(node){
+function toggleSection(node, test){
+  if (!test && perfRun) perfStop();
   var key = node.getAttribute('data-section');
   if (!key) return;
   if (node.getAttribute('data-tab')) {
@@ -275,6 +276,14 @@ function toggleSection(node){
     pendingSvg = null;
     // Явное нажатие уже прошло tapOk. Не задерживаем его до конца SCROLL_QUIET.
     lastScroll = 0;
+    if (fastTabs()) {
+      var leaving = host.querySelector('[data-tab="1"][data-folded="0"]');
+      if (leaving) {
+        // При следующем входе высота HTML-списка ещё неизвестна.
+        var oldQuery = tabQuery(leaving.getAttribute('data-section'));
+        queueTab(oldQuery.replace(/&acth=[^&]*/, ''));
+      }
+    }
     OPENED = key;
   } else if (SECT_MODE === 'accordion') {
     // В гармошке раскрыт ровно один раздел. Нажатие на свёрнутый
@@ -286,7 +295,7 @@ function toggleSection(node){
     var i = FOLDED.indexOf(key);
     if (i < 0) FOLDED.push(key); else FOLDED.splice(i, 1);
   }
-  saveFold();
+  if (!test) saveFold();
   // Это состояние свёртки уже видели - показываем его сразу, а свежие
   // данные догонят через долю секунды. Нет - притушиваем панель, чтобы
   // было видно, что нажатие принято, и ждём сервер.
@@ -644,11 +653,14 @@ function menuOutside(e){
    Снимок экрана с этой плашкой - всё, что нужно для разбора. */
 var PERF = /[?&]perf=1(?:&|$)/.test(location.search);
 var perfS = {apply: [], patched: 0, full: 0, bytes: 0, lean: 0, frames: [], why: {},
+             parse: [], dom: [], paint: [], decode: [], read: [], download: [], prepared: [], cached: [], cold: [],
+             total: 0, peak: 0, packets: 0, background: 0, readyHits: 0, changes: [0,0,0],
              tabs: [], tabWait: [], deltas: 0, hits: 0, taps: 0, missed: {}};
 /* Вкладки (1.60, для п.9 и 20 бэклога): от нажатия до новой вкладки на
    экране - всего и из них ожидание ответа; нажатия, которые панель не
    приняла, и почему (защита после окна, прокрутка перед касанием). */
 var perfTab = null, perfSample = null, perfWB = '', perfStart = Date.now();
+var perfCpuTime = 0, perfPeriod = 0, perfPeak = 0, perfRss = 0, perfMaxRss = 0, perfSamples = 0;
 function perfHost(r){
   if (!PERF || !r.headers || !r.headers.get) return;
   var raw = r.headers.get('X-Panel-Process');
@@ -657,6 +669,12 @@ function perfHost(r){
   if (a.length !== 3 || !a.every(isFinite) || (prev && a[0] <= prev[0])) return;
   if (prev && a[0] - prev[0] < 1) return;
   var cpu = prev && a[1] >= prev[1] ? ((a[1]-prev[1])*100/(a[0]-prev[0])).toFixed(1)+'%' : '…';
+  if (prev && a[1] >= prev[1]) {
+    perfPeriod += a[0]-prev[0];
+    perfCpuTime += a[1]-prev[1];
+    perfPeak = Math.max(perfPeak, 100*(a[1]-prev[1])/(a[0]-prev[0]));
+  }
+  perfRss += a[2]; perfMaxRss = Math.max(perfMaxRss,a[2]); perfSamples++;
   perfSample = a;
   perfWB = '\nПроцесс панели · CPU ' + cpu + ' · RSS ' + (a[2]/1024).toFixed(1) + ' МиБ';
   perfDraw();
@@ -665,7 +683,10 @@ function perfTabStart(cached){ if (PERF) perfTab = {t0: perfNow(), seq: reqSeq +
 function perfTabDone(seq, applyMs){
   if (!PERF || !perfTab || seq < perfTab.seq) return;
   var all = perfNow() - perfTab.t0;
+  if (perfRun) perfSeries.push(all);
   if (perfTab.cached) perfS.hits++;
+  if (perfTab.ready) perfS.readyHits++;
+  perfAdd(perfTab.ready ? perfS.prepared : perfTab.cached ? perfS.cached : perfS.cold, all);
   perfS.tabs.push(all); perfS.tabWait.push(Math.max(0, all - applyMs));
   if (perfS.tabs.length > 30) { perfS.tabs.shift(); perfS.tabWait.shift(); }
   perfTab = null; perfDraw();
@@ -696,7 +717,118 @@ function perfMissedText(){
   for (var k in perfS.missed) if (perfS.missed.hasOwnProperty(k)) { out.push(k + ' ' + perfS.missed[k]); n += perfS.missed[k]; }
   return n + (out.length ? ' (' + out.join(', ') + ')' : '');
 }
-function perfNet(len, lean){ perfS.bytes = len; if (lean) perfS.lean++; }
+function perfNet(text, lean, background){
+  var len = window.Blob ? new Blob([text]).size : unescape(encodeURIComponent(text)).length;
+  if (background) { perfS.background += len; return; }
+  perfS.bytes = len; perfS.total += len; perfS.packets++;
+  perfS.peak = Math.max(perfS.peak,len);
+  if (lean) perfS.lean++;
+}
+function perfAdd(list, value){
+  list.push(value);
+  if (list.length > 30) list.shift();
+}
+var perfParse = 0, perfObserver = null;
+function perfBeginDom(){
+  perfParse = 0;
+  if (!window.MutationObserver) return;
+  if (!perfObserver) perfObserver = new MutationObserver(function(){});
+  perfObserver.observe(host,{childList:true, attributes:true, characterData:true, subtree:true});
+}
+function perfEndDom(elapsed){
+  perfAdd(perfS.parse,perfParse);
+  perfAdd(perfS.dom,Math.max(0,elapsed-perfParse));
+  if (perfObserver) {
+    var changes = perfObserver.takeRecords();
+    perfObserver.disconnect();
+    for (var i=0;i<changes.length;i++) {
+      var m = changes[i];
+      perfS.changes[0] += m.addedNodes.length;
+      perfS.changes[1] += m.removedNodes.length;
+      if (m.type !== 'childList') perfS.changes[2]++;
+    }
+  }
+  // Два rAF дают оценку задержки до следующего кадра, не время GPU.
+  var start = perfNow();
+  if (window.requestAnimationFrame && !document.hidden) requestAnimationFrame(function(){
+    requestAnimationFrame(function(){
+      if (!document.hidden) { perfAdd(perfS.paint,perfNow()-start); perfDraw(); }
+    });
+  });
+}
+function perfDetails(){
+  var s = perfS;
+  return '\nОбновления · медиана / максимум последних 30'
+    + '\nДо заголовков (разовые запросы) ' + perfStat(s.download)
+    + ' · чтение тела ' + perfStat(s.read) + ' · дельта JSON ' + perfStat(s.decode)
+    + '\nРазбор SVG ' + perfStat(s.parse) + ' · DOM и обработчики ' + perfStat(s.dom)
+    + ' · после DOM до 2-го rAF ' + perfStat(s.paint)
+    + '\nИзменения DOM за сеанс (+узлы / −узлы / атрибуты и текст) ' + s.changes.join(' / ')
+    + '\nВкладки · подготовлено ' + s.readyHits + ' · время ' + perfStat(s.prepared)
+    + ' · из текста ' + perfStat(s.cached) + ' · без кэша ' + perfStat(s.cold)
+    + '\nТела ответов без сжатия, байт · среднее / максимум / сумма '
+    + Math.round(s.total/Math.max(1,s.packets)) + ' / ' + s.peak + ' / ' + s.total + ' · фон ' + s.background
+    + '\nWB среднее / пик · CPU ' + (perfPeriod ? (100*perfCpuTime/perfPeriod).toFixed(1)+' / '+perfPeak.toFixed(1)+'%' : '—')
+    + ' · RSS ' + (perfSamples ? (perfRss/perfSamples/1024).toFixed(1)+' / '+(perfMaxRss/1024).toFixed(1)+' МиБ' : '—');
+}
+// Только заголовки, без имитации касаний по координатам и записи выбора.
+var perfRun = null, perfSeries = [];
+function perfStop(){
+  if (!perfRun) return;
+  clearTimeout(perfRun.timer);
+  perfRun = null;
+  perfBox.querySelector('.run').textContent = '10 переходов';
+  perfDraw();
+}
+function perfTest(){
+  if (perfRun) { perfStop(); return; }
+  var current = host.querySelector('[data-tab="1"][data-folded="0"]');
+  var next = host.querySelector('[data-tab="1"][data-folded="1"]');
+  if (!current || !next || perfTab || host.classList.contains('wait')) return;
+  perfSeries = [];
+  var run = perfRun = {pair:[current.getAttribute('data-section'), next.getAttribute('data-section')], n:0};
+  function advance(){
+    if (run !== perfRun) return;
+    if (document.hidden || panelBlocked || SECT_MODE !== 'tabs' || ov.classList.contains('open') ||
+        (typeof saverOn !== 'undefined' && saverOn) || Date.now()-run.at > 12000) return perfStop();
+    if (perfTab || fingerHeld() || host.classList.contains('wait')) {
+      run.timer = setTimeout(advance,150);
+      return;
+    }
+    var selected = host.querySelector('[data-tab="1"][data-folded="0"]');
+    if (!selected || selected.getAttribute('data-section') !== run.pair[run.n%2] || run.n >= 10) return perfStop();
+    var tabs = host.querySelectorAll('[data-tab="1"][data-folded="1"]');
+    for (var i=0;i<tabs.length;i++) if (tabs[i].getAttribute('data-section') === run.pair[(run.n+1)%2]) {
+      run.at = Date.now();
+      perfBox.querySelector('.run').textContent = 'Стоп ' + (++run.n) + '/10';
+      toggleSection(tabs[i],true);
+      run.timer = setTimeout(advance,650);
+      return;
+    }
+    perfStop();
+  }
+  run.at = Date.now();
+  advance();
+}
+function perfCopy(){
+  perfRender();
+  var report = perfBox.querySelector('.summary').textContent + perfDetails();
+  var button = this;
+  function done(){ button.textContent = 'Скопировано'; setTimeout(function(){button.textContent='Копировать отчёт';},1800); }
+  function legacy(){
+    var field = document.createElement('textarea');
+    field.value = report;
+    field.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(field);
+    field.select(); field.setSelectionRange(0,report.length);
+    var copied = false;
+    try { copied = document.execCommand('copy'); } catch(e) {}
+    document.body.removeChild(field);
+    if (copied) done(); else window.prompt('Скопируйте отчёт',report);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(report).then(done,legacy);
+  else legacy();
+}
 function perfStat(a){
   if (!a.length) return '—';
   var b = a.slice().sort(function(x, y){ return x - y; });
@@ -733,23 +865,38 @@ function perfDraw(){
 function perfRender(){
   if (!perfBox) {
     perfBox = document.createElement('div'); perfBox.id = 'perf';
+    perfBox.innerHTML = '<button type="button" class="copy">Копировать отчёт</button> <button type="button" class="more">Подробнее</button> <button type="button" class="run">10 переходов</button> <button type="button" class="fold">Свернуть</button><div class="summary"></div><div class="details" hidden></div>';
+    perfBox.querySelector('.run').onclick = perfTest;
+    perfBox.querySelector('.copy').onclick = perfCopy;
+    perfBox.querySelector('.more').onclick = function(){
+      var d = perfBox.querySelector('.details');
+      d.hidden = !d.hidden;
+      this.textContent = d.hidden ? 'Подробнее' : 'Кратко';
+    };
+    perfBox.querySelector('.fold').onclick = function(){
+      this.textContent = perfBox.classList.toggle('mini') ? 'Замеры' : 'Свернуть';
+    };
     document.body.appendChild(perfBox);
     perfFeat = perfFeatures();
   }
+  perfBox.querySelector('.run').hidden = SECT_MODE !== 'tabs';
   var ua = navigator.userAgent.replace(/^Mozilla\/5\.0 /, '');
-  perfBox.textContent = ua + '\n' + perfFeat
+  perfBox.querySelector('.summary').textContent = ua + '\n' + perfFeat
     + '\nверсия панели ' + APP + (LITE ? ' · облегчённо' + (LITE_MODE === 'auto' ? ' (авто)' : '') : '')
-    + ' · тема ' + (rootTheme() || '?')
+    + ' · тема ' + (rootTheme() || '?') + ' · ' + CONTROLS.renderer
+    + (fastTabs() ? ' · подготовка вкладок' : '')
     + '\nобновление: разбор+вставка ' + perfStat(perfS.apply) + ' (медиана / худшее)'
     + '\n  точечно ' + perfS.patched + ' (со сдвигом ' + perfMerged + (TEXT_PARTS ? (HTML_PARTS ? '' : ', части XML') : ', через разбор') + '), целиком ' + perfS.full + perfWhyText()
     + ', без головы ' + perfS.lean + ', дельт ' + perfS.deltas
     + ', вкладок из кэша ' + perfS.hits
     + ', последнее ' + Math.round(perfS.bytes / 1024) + ' КБ'
     + '\nпрокрутка: кадр ' + perfStat(perfS.frames) + (perfS.frames.length ? '' : ' — полистайте панель')
-    + '\nвкладка: ' + (perfS.tabs.length ? perfStat(perfS.tabs) + ', из них ждали ответ ' + perfStat(perfS.tabWait)
+    + '\nвкладка: ' + (perfS.tabs.length ? perfStat(perfS.tabs) + ', до обработки ' + perfStat(perfS.tabWait)
                                            : '— переключите вкладки')
+    + (perfSeries.length ? '\nАвтотест · ' + perfSeries.length + '/10 · ' + perfStat(perfSeries) : '')
     + '\nнажатий по заголовкам ' + perfS.taps + ', не принято ' + perfMissedText() + perfWB
     + '\nСеанс ' + Math.floor((Date.now()-perfStart)/60000) + ' мин · DOM ' + host.getElementsByTagName('*').length;
+  perfBox.querySelector('.details').textContent = perfDetails();
 }
 /* Кадры прокрутки: пока страницу листают, меряем промежутки между кадрами. */
 var perfLast = 0, perfUntil = 0, perfRaf = false;

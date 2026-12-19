@@ -14,7 +14,8 @@ const assert = require('assert');
       try { if((await fetch(url+'healthz')).ok) break; } catch (_) {}
       await p.waitForTimeout(100);
     }
-    await p.goto(url+'tabs.html?renderer=v2&perf=1');
+    const fast = process.env.TABCACHE !== '0';
+    await p.goto(url+'tabs.html?renderer=v2&perf=1&tabcache='+(fast?'1':'0'));
     await p.waitForSelector('#tabdock [data-tab="1"][data-folded="1"]');
     await p.waitForTimeout(1500);
     const n = Number(process.env.TABS || 30), times = [], sizes = {};
@@ -28,10 +29,36 @@ const assert = require('assert');
       await p.waitForTimeout(180);
     }
     const result = await p.evaluate(() => ({renderer:CONTROLS.renderer, hits:perfS.hits,
+      fast:fastTabs(), ready:perfS.readyHits, nodes:readyCount, parse:perfStat(perfS.parse),
+      fromDOM:perfStat(perfS.prepared), fromText:perfStat(perfS.cached), dom:perfStat(perfS.dom),
       ms:perfStat(perfS.tabs), process:perfWB, cache:cacheKeys.length, taps:perfS.taps}));
     console.log({...result,n,sizes,medianTouch:times.sort((a,b)=>a-b)[Math.floor(n/2)]});
     assert.deepStrictEqual(errors,[]);
     assert(result.renderer==='v2' && result.hits && result.cache<=16 && result.taps>=n);
+    assert(result.fast === fast && result.nodes <= 4000);
+    if(n>=6) assert(fast ? result.ready>0 : result.ready===0);
+    const initial = await p.evaluate(()=>[OPENED,localStorage.getItem(FOLD_KEY+':open')]);
+    await p.locator('#perf .run').click();
+    await p.waitForFunction(()=>!perfRun && perfSeries.length===10,null,{timeout:16000});
+    assert.deepStrictEqual(await p.evaluate(()=>[OPENED,localStorage.getItem(FOLD_KEY+':open')]),initial);
+    assert.strictEqual((await (await fetch(url+'_log')).json()).length,0);
+    const report = await p.evaluate(() => {
+      let copied = '';
+      Object.defineProperty(navigator,'clipboard',{value:{writeText(t){copied=t;return Promise.resolve();}}});
+      perfRender();
+      perfBox.querySelector('.copy').click();
+      return copied;
+    });
+    if(fast) {
+      // Новое состояние под прежним ключом не должно вернуть старый DOM.
+      assert(await p.evaluate(()=>{
+        const entry=readyTabs[0];
+        if(!entry) return false;
+        remember(entry.q,entry.svg+' ');
+        return !readyTabs.includes(entry) && readyCount===readyTabs.reduce((a,t)=>a+t.count,0);
+      }));
+    }
+    assert(report.includes('v2') && report.includes('Разбор SVG') && report.includes('байт'));
     if(process.platform==='linux') assert(result.process.includes('RSS'));
     // No motion event between press and release. A tap must not replace a drag.
     for(const renderer of ['v1','v2']){

@@ -235,9 +235,55 @@ function dockBar(){
   while (dock.firstChild) dock.removeChild(dock.firstChild);
   dock.appendChild(copy);
   var btns = dock.querySelectorAll('[data-tab]');
-  for (var n = 0; n < btns.length; n++)
-    btns[n].onclick = function(){ var t0 = lastDown, ok = tapOk(); perfTap(ok, t0); if (ok) toggleSection(this); };
+  for (var n = 0; n < btns.length; n++) bindDockTab(btns[n]);
   document.documentElement.style.setProperty('--dock-h', dock.style.height);
+}
+var dockTouchUntil = 0;
+function bindDockTab(btn){
+  var start = null;
+  function select(t0){
+    var ok = tapOk(t0);
+    perfTap(ok, t0);
+    if (!ok) return;
+    var at = PERF ? perfNow() : 0;
+    if (PERF) perfAdd(perfS.beforeTap,Date.now()-t0);
+    toggleSection(btn);
+    if (PERF) {
+      perfAdd(perfS.press, Date.now()-t0);
+      if (window.requestAnimationFrame) requestAnimationFrame(function(){
+        requestAnimationFrame(function(){
+          perfAdd(perfS.touchFrame,perfNow()-at);
+          perfDraw();
+        });
+      });
+    }
+  }
+  btn.onclick = function(e){
+    if (e && e.detail && Date.now() < dockTouchUntil) return;
+    select(lastDown || Date.now());
+  };
+  // Firefox без PointerEvent может отложить синтетический click.
+  if (window.PointerEvent) return;
+  btn.addEventListener('touchstart',function(e){
+    var t = e.touches[0];
+    start = e.touches.length === 1 ? {x:t.clientX,y:t.clientY,id:t.identifier,at:Date.now()} : null;
+  },false);
+  function moved(t){
+    return !t || !start || t.identifier !== start.id ||
+      Math.abs(t.clientX-start.x)>12 || Math.abs(t.clientY-start.y)>12;
+  }
+  btn.addEventListener('touchmove',function(e){
+    if (e.touches.length !== 1 || moved(e.touches[0])) start = null;
+  },false);
+  btn.addEventListener('touchcancel',function(){ start=null; },false);
+  btn.addEventListener('touchend',function(e){
+    var tap = start && !e.touches.length && !moved(e.changedTouches[0]) && Date.now()-start.at < 650;
+    var point = start;
+    start = null;
+    dockTouchUntil = Date.now()+800;
+    if (e.cancelable) e.preventDefault();
+    if (tap) select(point.at);
+  },{passive:false});
 }
 var chromeTimer = null;
 function showChrome(){
@@ -652,7 +698,7 @@ function menuOutside(e){
    сколько миллисекунд уходит на его разбор и вставку и как идёт прокрутка.
    Снимок экрана с этой плашкой - всё, что нужно для разбора. */
 var PERF = /[?&]perf=1(?:&|$)/.test(location.search);
-var perfS = {apply: [], patched: 0, full: 0, bytes: 0, lean: 0, frames: [], why: {},
+var perfS = {beforeTap: [], press: [], touchFrame: [], apply: [], patched: 0, full: 0, bytes: 0, lean: 0, frames: [], why: {},
              parse: [], dom: [], paint: [], decode: [], read: [], download: [], prepared: [], cached: [], cold: [],
              total: 0, peak: 0, packets: 0, background: 0, readyHits: 0, changes: [0,0,0],
              tabs: [], tabWait: [], deltas: 0, hits: 0, taps: 0, missed: {}};
@@ -761,6 +807,7 @@ function perfDetails(){
   return '\nОбновления · медиана / максимум последних 30'
     + '\nДо заголовков (разовые запросы) ' + perfStat(s.download)
     + ' · чтение тела ' + perfStat(s.read) + ' · дельта JSON ' + perfStat(s.decode)
+    + '\nНажатие → начало обработки ' + perfStat(s.beforeTap) + ' · до конца ' + perfStat(s.press) + ' · от входа в обработчик до 2-го кадра ' + perfStat(s.touchFrame)
     + '\nРазбор SVG ' + perfStat(s.parse) + ' · DOM и обработчики ' + perfStat(s.dom)
     + ' · после DOM до 2-го rAF ' + perfStat(s.paint)
     + '\nИзменения DOM за сеанс (+узлы / −узлы / атрибуты и текст) ' + s.changes.join(' / ')

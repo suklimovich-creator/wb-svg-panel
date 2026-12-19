@@ -9,6 +9,7 @@ const assert = require('assert');
   try {
     const p = await browser.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true});
     const errors = [];
+    if (process.env.LEGACY) await p.addInitScript(()=>Object.defineProperty(window,"PointerEvent",{value:undefined}));
     p.on('pageerror', e => errors.push(e.message));
     for(let i=0;i<60;i++){
       try { if((await fetch(url+'healthz')).ok) break; } catch (_) {}
@@ -67,6 +68,25 @@ const assert = require('assert');
     assert((await phone.locator('article pre').first().innerText()).includes('Автотест'));
     await phone.close();
     if(process.platform==='linux') assert(result.process.includes('RSS'));
+    if (process.env.LEGACY) {
+      assert.strictEqual(result.taps,n);
+      assert(await p.evaluate(()=>{
+        const tab=host.ownerDocument.querySelector('#tabdock [data-tab="1"][data-folded="1"]');
+        const point=x=>({clientX:x,clientY:20,identifier:1});
+        const emit=(type,x)=>{
+          const e=new Event(type,{bubbles:true,cancelable:true});
+          e.changedTouches=[point(x)];
+          e.touches=type==='touchend'?[]:e.changedTouches;
+          tab.dispatchEvent(e);
+        };
+        const before=perfS.taps;
+        emit('touchstart',10);emit('touchmove',50);emit('touchend',10);
+        tab.dispatchEvent(new MouseEvent('click',{detail:1}));
+        return before===perfS.taps && perfS.press.length>0;
+      }));
+      assert.deepStrictEqual(errors,[]);
+      return;
+    }
     // No motion event between press and release. A tap must not replace a drag.
     for(const renderer of ['v1','v2']){
       await p.goto(url+'misc.html?renderer='+renderer);

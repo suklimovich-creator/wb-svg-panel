@@ -59,6 +59,13 @@ const assert = require('assert');
       }));
     }
     assert(report.includes('v2') && report.includes('Разбор SVG') && report.includes('байт'));
+    await p.locator('#perf .save').click();
+    await p.getByText('Сохранено на WB',{exact:true}).waitFor({timeout:5000});
+    const phone = await browser.newPage({viewport:{width:375,height:720}});
+    await phone.goto(url+'diagnostics');
+    await phone.locator('article summary').first().click();
+    assert((await phone.locator('article pre').first().innerText()).includes('Автотест'));
+    await phone.close();
     if(process.platform==='linux') assert(result.process.includes('RSS'));
     // No motion event between press and release. A tap must not replace a drag.
     for(const renderer of ['v1','v2']){

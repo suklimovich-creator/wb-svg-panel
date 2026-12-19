@@ -22,6 +22,7 @@ from .assemble import resolve_sections, section_mode
 from .const import BASE_DIR, TEMPLATE_DIRS
 from .state import state
 from .web import _json, app
+from . import diagnostics  # noqa: F401
 
 def panel_order(panels):
     """

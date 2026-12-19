@@ -142,6 +142,7 @@ COVERED = {"/voice/<name>", "/api/voice/panels/<name>/catalog", "/integrations/m
 # Managed success, malformed payloads and conflict cases are exercised in
 # editor_ui_check.run() below. Keep these routes in the same coverage map.
 COVERED.update({
+    "/diagnostics", "/api/diagnostics",
     "/editor", "/editor/library", "/editor/<name>", "/api/editor/state", "/api/editor/drafts",
     "/api/editor/drafts/<draft_id>/switch-channels",
     "/api/editor/drafts/<draft_id>/yaml",
@@ -175,6 +176,19 @@ def main():
             print("FAIL %-6s %-55s %s (ждали %s%s)" % (method, url, note, statuses,
                                                        ", «%s»" % needle if needle else ""))
     rules = {str(r) for r in web.app.url_map.iter_rules()}
+    assert client.get("/diagnostics").status_code == 200
+    url = "/api/diagnostics"
+    headers = {"X-WB-Editor": "1"}
+    sample = dict(mode="V2", text="test", metrics=[None]*10)
+    assert client.post(url, json=sample).status_code == 403
+    assert client.post(url, headers=headers, json={}).status_code == 400
+    for i in range(21):
+        sample["text"] = str(i)
+        assert client.post(url, headers=headers, json=sample).status_code == 201
+    saved = client.get(url).get_json()
+    assert len(saved) == 20 and saved[-1]["text"] == "1"
+    assert client.post(url, headers=headers, json={"delete": saved[0]["id"]}).status_code == 200
+    assert len(client.get(url).get_json()) == 19
     missing = sorted(rules - COVERED - {"/_log"})
     if missing:
         bad += 1

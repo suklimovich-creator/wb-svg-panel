@@ -810,9 +810,39 @@ function perfTest(){
   run.at = Date.now();
   advance();
 }
-function perfCopy(){
+function perfReport(){
   perfRender();
-  var report = perfBox.querySelector('.summary').textContent + perfDetails();
+  return perfBox.querySelector('.summary').textContent + perfDetails();
+}
+function perfSave(){
+  var btn = this;
+  if (perfRun) { btn.textContent = 'Дождитесь теста'; return; }
+  function median(a){
+    return a.length ? Math.round(a.slice().sort(function(x,y){ return x-y; })[Math.floor(a.length/2)]) : null;
+  }
+  var s = perfS, mode = fastTabs() ? 'V2 + DOM' : CONTROLS.renderer.toUpperCase();
+  var data = {mode:mode, text:perfReport(), metrics:[
+    perfSeries.length, median(perfSeries), median(s.tabs), median(s.apply), median(s.parse),
+    median(s.dom), median(s.paint), s.packets ? Math.round(s.total/s.packets) : null,
+    perfPeriod ? Math.round(100*perfCpuTime/perfPeriod) : null,
+    perfSamples ? Math.round(perfRss/perfSamples/1024) : null
+  ]};
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST','api/diagnostics');
+  xhr.timeout = 12000;
+  xhr.setRequestHeader('Content-Type','application/json');
+  xhr.setRequestHeader('X-WB-Editor','1');
+  btn.disabled = true;
+  btn.textContent = 'Сохранение…';
+  xhr.onloadend = function(){
+    btn.disabled = false;
+    btn.textContent = xhr.status === 201 ? 'Сохранено на WB' : 'Ошибка · повторить';
+    setTimeout(function(){ if (!btn.disabled) btn.textContent = 'Сохранить на WB'; },3000);
+  };
+  xhr.send(JSON.stringify(data));
+}
+function perfCopy(){
+  var report = perfReport();
   var button = this;
   function done(){ button.textContent = 'Скопировано'; setTimeout(function(){button.textContent='Копировать отчёт';},1800); }
   function legacy(){
@@ -865,8 +895,9 @@ function perfDraw(){
 function perfRender(){
   if (!perfBox) {
     perfBox = document.createElement('div'); perfBox.id = 'perf';
-    perfBox.innerHTML = '<button type="button" class="copy">Копировать отчёт</button> <button type="button" class="more">Подробнее</button> <button type="button" class="run">10 переходов</button> <button type="button" class="fold">Свернуть</button><div class="summary"></div><div class="details" hidden></div>';
+    perfBox.innerHTML = '<button type="button" class="save">Сохранить на WB</button> <a href="diagnostics">Отчёты</a> <button type="button" class="copy">Копировать отчёт</button> <button type="button" class="more">Подробнее</button> <button type="button" class="run">10 переходов</button> <button type="button" class="fold">Свернуть</button><div class="summary"></div><div class="details" hidden></div>';
     perfBox.querySelector('.run').onclick = perfTest;
+    perfBox.querySelector('.save').onclick = perfSave;
     perfBox.querySelector('.copy').onclick = perfCopy;
     perfBox.querySelector('.more').onclick = function(){
       var d = perfBox.querySelector('.details');

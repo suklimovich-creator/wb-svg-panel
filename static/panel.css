@@ -106,6 +106,7 @@
  #perf{position:fixed;left:6px;bottom:6px;z-index:50;max-width:calc(100vw - 12px);box-sizing:border-box;
        background:rgba(0,0,0,.82);color:#E8FFE8;font:12px/1.35 monospace;padding:8px 10px;border-radius:10px;
        pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere}
+ #perf a{pointer-events:auto;color:white;padding:8px;display:inline-block}
  #perf button{pointer-events:auto;font:14px sans-serif;border:0;border-radius:6px;padding:8px;margin-bottom:4px}
  #perf .summary{max-height:30vh;overflow:hidden}
  #perf .details{max-height:30vh;overflow:auto;pointer-events:auto}

@@ -1,0 +1,75 @@
+"""Локальный журнал замеров. Один процесс панели с несколькими потоками."""
+import json
+import os
+from pathlib import Path
+import tempfile
+import threading
+import time
+import uuid
+
+from flask import Response, request
+
+from . import web
+from .const import BASE_DIR
+from .web_editor import _origin_allowed
+
+_lock = threading.Lock()
+_LIMIT = 20
+
+
+def _write(path, rows):
+    path.parent.mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        try:
+            out.write(json.dumps(rows, ensure_ascii=False).encode())
+            out.flush()
+            os.fsync(out.fileno())
+            os.replace(out.name, path)
+        finally:
+            Path(out.name).unlink(missing_ok=True)
+
+
+@web.app.route("/diagnostics")
+def diagnostics():
+    return Response((Path(BASE_DIR) / "templates/diagnostics.html").read_bytes(),
+                    mimetype="text/html", headers={"Cache-Control": "no-store"})
+
+
+@web.app.route("/api/diagnostics", methods=["GET", "POST"])
+def reports():
+    path = Path(web.config.path).resolve().parent / "data" / "diagnostics.json"
+    if request.method == "POST":
+        if not _origin_allowed():
+            return web._json({"error": "Источник запроса отклонён"}, 403)
+        if not request.is_json or not 0 < (request.content_length or 0) <= 16384:
+            return web._json({"error": "Неверный размер или формат"}, 400)
+        item = request.get_json(silent=True)
+        if not isinstance(item, dict):
+            return web._json({}, 400)
+        if set(item) == {"delete"} and isinstance(item["delete"], str):
+            remove = item["delete"]
+        elif (set(item) == {"mode", "text", "metrics"} and item["mode"] in ("V1", "V2", "V2 + DOM")
+              and isinstance(item["text"], str) and 0 < len(item["text"]) <= 8000
+              and isinstance(item["metrics"], list) and len(item["metrics"]) == 10
+              and all(x is None or (type(x) is int and 0 <= x <= 10**12) for x in item["metrics"])):
+            remove = None
+        else:
+            return web._json({"error": "Неверный отчёт"}, 400)
+    try:
+        with _lock:
+            rows = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+            if not isinstance(rows, list) or not all(isinstance(r, dict) and "id" in r for r in rows):
+                raise ValueError
+            if request.method == "GET":
+                return web._json(rows)
+            if remove is not None:
+                kept = [r for r in rows if r["id"] != remove]
+                if len(kept) == len(rows):
+                    return web._json({}, 404)
+                _write(path, kept)
+                return web._json({"deleted": True})
+            item.update(id=uuid.uuid4().hex, at=int(time.time()*1000))
+            _write(path, [item] + rows[:_LIMIT-1])
+            return web._json({"id": item["id"]}, 201)
+    except (OSError, ValueError):
+        return web._json({"error": "Проверьте журнал диагностики на WB"}, 500)

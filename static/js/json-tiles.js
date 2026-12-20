@@ -528,7 +528,13 @@ function jsonSig(p){
   }
   return parts.sort().join('|');
 }
+// Diagnostic rollback, e.g. ?svgtypes=chart,forecast. Never change the command path.
+var svgTypes = (function(){
+  var m = typeof location !== 'undefined' && /[?&]svgtypes=([a-z,%0-9]+)/i.exec(location.search);
+  return m ? m[1].replace(/%2c/ig, ',').split(',') : [];
+})();
 function jsonAdapter(p){
+  if (p && svgTypes.indexOf(p.type)!==-1) return null;
   var a = p && v2Adapters[p.type];
   if (a && p.model) return controlAdapter;
   return a && a.input === 'json' ? a : null;
@@ -558,12 +564,27 @@ function jsonReplace(node, art, rebind){
   if (rebind && typeof bind === 'function')
     for (var i = 0; i < added.length; i++) bind(added[i], true);
 }
-function jsonUpgrade(node, rebind){
+function sceneBindings(p, src, art){
+  if (p.type !== 'scenes') return true;
+  var old = src.querySelectorAll('.skey'), fresh = art.querySelectorAll('.skey');
+  if (old.length !== fresh.length) return false;
+  for (var i=0; i<old.length; i++) {
+    var keys = ['data-topic','data-on','data-off','data-state','data-kind'];
+    for (var j=0; j<keys.length; j++){
+      var k=keys[j];
+      if (old[i].hasAttribute(k)) fresh[i].setAttribute(k,old[i].getAttribute(k));
+      else fresh[i].removeAttribute(k);
+    }
+  }
+  return true;
+}
+function jsonUpgrade(node, rebind, source){
   var p = jsonParse(node.getAttribute('data-v2json'));
   if (!p) { jsonFallback('data'); return false; }
   var art;
   try { art = jsonMake(p); } catch(e) { art = null; }
   if (!art) { jsonFallback('create'); return false; }
+  if (!sceneBindings(p,source || node,art)) return false;
   jsonReplace(node, art, rebind);
   if (p.type !== 'header') jDot(node,p);
   node._v2json = p;
@@ -593,7 +614,7 @@ var v2JsonDom = {
     v2Attrs(dst, src);
     if (was && was.type === p.type && (was.model && p.model || dst._v2sig === jsonSig(p))) {
       var ok = false;
-      try { ok = adapter.update(dst, p, v2Contract()); } catch(e) { ok = false; }
+      try { ok = adapter.update(dst, p, v2Contract(), src); } catch(e) { ok = false; }
       if (ok) {
         dst._v2json = p;
         dst.setAttribute('data-v2mode', 'json');
@@ -602,7 +623,7 @@ var v2JsonDom = {
         return true;
       }
     }
-    if (jsonUpgrade(dst, true)) { v2JsonStats.rebuild++; jsonTime(t0); return true; }
+    if (jsonUpgrade(dst, true, src)) { v2JsonStats.rebuild++; jsonTime(t0); return true; }
     dst._v2json = null;
     v2Paint(dst, src);
     jsonTime(t0);
@@ -1083,20 +1104,100 @@ function updateThermostat(node, p){
 
 // The same trusted graphics macros drive both rendering paths. Only the
 // presentation model crosses the wire. Keep the outer command node intact.
+// Only generated fields are localized. Never walk free-form titles, events or tasks.
+function localizedModel(p){
+  if (!p.data_rev || typeof v2Lang !== 'function' || v2Lang() !== 'en') return p;
+  var result = JSON.parse(JSON.stringify(p)), m = result.model;
+  var words = {
+    'пн':'Mon','вт':'Tue','ср':'Wed','чт':'Thu','пт':'Fri','сб':'Sat','вс':'Sun',
+    'сегодня':'Today','завтра':'Tomorrow','вчера':'Yesterday',
+    'мм':'mm','км/ч':'km/h','ч':'h','мин':'min','дождь через':'rain in',
+    'норма':'normal','приемлемо':'fair','душно':'stuffy','проветрить':'ventilate'
+  };
+  var months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+  'января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' ').forEach(function(v,i){
+    words[v]=words[v.slice(0,3)]=months[i];
+  });
+  words['май']='May'; words['сен']='Sep';
+  function local(s){
+    return typeof s !== 'string' ? s : s.replace(/дождь через|км\/ч|[а-яё]+/gi,function(x){
+      return words[x.toLowerCase()] || x;
+    });
+  }
+  if (p.type === 'clock' || p.type === 'forecast') {
+    m.clock_date=local(m.clock_date);
+    m.extra=local(m.extra);
+    (m.days||[]).forEach(function(d){d.label=local(d.label);d.precip=local(d.precip);});
+    (m.clock_fill||[]).forEach(function(r){
+      if (r.role==='date'||r.role==='extra'||r.role==='metric') r.text=local(r.text);
+    });
+  }
+  if (p.type === 'agenda' || p.type === 'today'){
+    m.date=local(m.date); m.wd=local(m.wd);
+    (m.events||m.rows||[]).forEach(function(r){
+      if (r.kind==='day'||r.kind==='date') r.text=local(r.text);
+      if (r.time==='весь день') r.time='All day';
+    });
+  }
+  if (p.type === 'chart') (m.series||[]).forEach(function(s){
+    s.unit=local(s.unit); s.word=local(s.word);
+  });
+  if (p.type === 'scenes' && !m.title) m.title='Scenes';
+  if (p.type === 'list' && !m.status) m.status='Empty';
+  if (p.type === 'valve' || p.type === 'tv'){
+    var states={'Открыт':'Open','Закрыт':'Closed','Перекрыт':'Closed','Включён':'On','Выключен':'Off'};
+    if (Object.prototype.hasOwnProperty.call(states,m.status)) m.status=states[m.status];
+  }
+  return result;
+}
 function controlArt(p){
   if (!p.model || !(p.model.w > 0 && p.model.h > 0) || typeof controlMarkup !== 'function') return null;
-  var markup = controlMarkup(p);
+  if (p.type==='camera' && p.model.src && !/^cam\/[a-zA-Z0-9._%~-]+\.jpg\?t=\d+$/.test(p.model.src)) return null;
+  var markup = controlMarkup(localizedModel(p));
   if (!markup || /\bNaN\b/.test(markup)) return null;
   var doc = new DOMParser().parseFromString('<g xmlns="'+JNS+'" xmlns:xlink="http://www.w3.org/1999/xlink">'+markup+'</g>','image/svg+xml');
   if (doc.documentElement.localName !== 'g' || doc.querySelector('parsererror')) return null;
   var art = document.importNode(doc.documentElement,true);
+  if (p.data_rev && typeof v2Lang === 'function' && v2Lang() === 'en') {
+    var more = art.querySelectorAll('.li-more');
+    for (var i=0;i<more.length;i++) more[i].textContent=more[i].textContent.replace(/^ещё (\d+)…$/, '$1 more…');
+    if (p.type==='chart' && (!p.model.series || !p.model.series.length || !p.model.series[0].geom)){
+      var empty = art.querySelector('text.status');
+      if (empty && empty.textContent==='нет истории') empty.textContent='No history';
+    }
+  }
   jZones(p,art);
   return art;
 }
+// Do not parse paths or rebind controls for a new reading on unchanged curves.
+function chartReading(node,p){
+  var was=node._v2json;
+  if (!was || !p.data_rev || was.data_rev!==p.data_rev || was.uid!==p.uid ||
+      was.scale!==p.scale || was.dark!==p.dark || was.slot!==p.slot ||
+      JSON.stringify(was.form)!==JSON.stringify(p.form)) return false;
+  var rows=localizedModel(p).model.series;
+  var labels=node.querySelectorAll('text.badge,text.badge2'), words=node.querySelectorAll('text.zword');
+  if (!rows || rows.length!==labels.length) return false;
+  for (var i=0,j=0;i<rows.length;i++){
+    var s=rows[i], label=labels[i], tail=label.lastChild;
+    if (!tail || tail.nodeType!==3) return false;
+    var value=(s.prefix?' ':'')+s.value+' '+s.unit;
+    if (tail.nodeValue!==value) tail.nodeValue=value;
+    if (s.word && s.has_value && !p.model.compact){
+      if (!words[j]) return false;
+      words[j].setAttribute('x',s.word_x);
+      words[j++].textContent=s.word;
+    }
+  }
+  jDot(node,p);
+  return true;
+}
 var controlAdapter = {
   input:'json',create:controlArt,
-  update:function(node,p){
+  update:function(node,p,contract,source){
+    if (p.type==='chart' && chartReading(node,p)) return true;
     var art = controlArt(p);
+    if (art && !sceneBindings(p,source || node,art)) return false;
     if (!art) return false;
     var copy = node.cloneNode(false);
     while (art.firstChild) copy.appendChild(art.firstChild);
@@ -1123,7 +1224,7 @@ if (typeof v2Register === 'function') {
   v2Register('leak', {input: 'json', create: artLeak, update: updateLeak});
   v2Register('link', {input: 'json', create: artLink, update: updateStatic});
   v2Register('scene', {input: 'json', create: artScene, update: updateStatic});
-  ['ac','fancoil','curtain','roller'].forEach(function(kind){v2Register(kind,controlAdapter);});
+  ['ac', 'fancoil', 'curtain', 'roller', 'chart', 'forecast', 'clock', 'camera', 'scenes', 'list', 'agenda', 'today', 'valve', 'tv'].forEach(function(kind){v2Register(kind,controlAdapter);});
   v2Register('dimmer', {input: 'json', create: artDimmer, update: updateDimmer});
   v2Register('light', {input: 'json', create: artLight, update: updateLight});
   v2Register('thermostat', {input: 'json', create: artThermostat, update: updateThermostat});

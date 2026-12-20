@@ -78,7 +78,8 @@
   {# рамку рисуем поверх заливки, чтобы она осталась чёткой #}
   <rect x="1" y="1" width="{{ t.w - 2 }}" height="{{ t.h - 2 }}" rx="{{ (t.rx|default(rx)) }}" class="rim"/>
 
-  {{ base.icon_c(t, t.icon or 'thermo', 24) }}
+  {# The CO2 glyph itself is a label. Keep the series name next to its value. #}
+  {% if not t.hide_chart_icon %}{{ base.icon_c(t, t.icon or 'thermo', 24) }}{% endif %}
   {% for s in t.series %}
   {#- Цвет через style, а не через fill: правило из <style> сильнее
       презентационного атрибута, и .badge с его fill: var(--ink) молча

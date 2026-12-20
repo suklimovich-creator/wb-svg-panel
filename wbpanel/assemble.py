@@ -362,6 +362,10 @@ def build_tile(conf, index, x, y, pw, ph, panel_conf, state, history, interactiv
     # V2-10: страница попросила JSON для простых плиток (json=1). Дочерний
     # SVG рисуется как раньше и остаётся запасным вариантом для плитки.
     # Прикрепляем в конце: в данных должны быть финальные offline/stale.
+    if tile["kind"] == "chart" and tile.get("icon") == "co2":
+        tile["hide_chart_icon"] = any(
+            str(row.get("prefix", "")).strip().lower().replace("₂", "2") == "co2"
+            for row in tile.get("series", []))
     if json_tiles:
         from .json_tiles import attribute
         conf["_svg_uid"] = json_tiles if isinstance(json_tiles, str) else "p-"

@@ -3,7 +3,7 @@
 function controlMarkup(p){
 var $base={LOW:117,BEVEL:p.form.bevel},$fs=p.scale,$uid=p.uid,$rx=p.rx,$LOW=117,$DEPTH=p.form.depth,$NEU=$DEPTH==='neumo';
 function str(x){return x==null?'':String(x);}
-function get(o,k){var v=o!=null && Object.prototype.hasOwnProperty.call(o,k)?o[k]:undefined;return Array.isArray(v) && !v.length?null:v;}
+function get(o,k){if(Array.isArray(o) && k<0)k=o.length+k;var v=o!=null && Object.prototype.hasOwnProperty.call(o,k)?o[k]:undefined;return Array.isArray(v) && !v.length?null:v;}
 function unlit(o){var r={};Object.keys(o).forEach(function(k){r[k]=o[k];});r.on=false;return r;}
 function esc(x){return str(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');}
 function round(x,d){return Number(Number(x).toFixed(d));}
@@ -14,11 +14,11 @@ out+="\n  ";
 if(get($t,"sky")){
 out+="\n  "+draw_base_plate($t)+"\n  <g clip-path=\"url(#"+esc($uid)+"clip"+esc(get($t,"i"))+")\">\n    "+draw_window($t)+"\n    <g class=\"sash\">\n      <line x1=\""+esc((get($t,"w") / 2))+"\" y1=\"0\" x2=\""+esc((get($t,"w") / 2))+"\" y2=\""+esc(get($t,"h"))+"\"/>\n      <line x1=\"0\" y1=\""+esc(round((get($t,"h") * 0.42),1))+"\" x2=\""+esc(get($t,"w"))+"\" y2=\""+esc(round((get($t,"h") * 0.42),1))+"\" class=\"bar\"/>\n    </g>\n    ";
 (get(get($t,"drape"),"panels")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $p=item;
 out+="\n    <rect x=\""+esc(get($p,"x"))+"\" y=\"0\" width=\""+esc(get($p,"w"))+"\" height=\""+esc(get($t,"h"))+"\" class=\"drape\"/>\n    ";
 (get($p,"stripes")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $x=item;
 out+="<rect x=\""+esc($x)+"\" y=\"0\" width=\""+esc(get($p,"sw"))+"\" height=\""+esc(get($t,"h"))+"\" fill=\"url(#"+esc($uid)+"plt)\"/>";
 });
@@ -62,7 +62,7 @@ out+="\n  ";
 if(get($t,"sky")){
 out+="\n  "+draw_base_plate($t)+"\n  <g clip-path=\"url(#"+esc($uid)+"clip"+esc(get($t,"i"))+")\">\n    "+draw_window($t)+"\n    <g class=\"sash\">\n      <line x1=\""+esc((get($t,"w") / 2))+"\" y1=\"0\" x2=\""+esc((get($t,"w") / 2))+"\" y2=\""+esc(get($t,"h"))+"\"/>\n    </g>\n    ";
 (get(get($t,"roman"),"folds")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $d=item;
 out+="\n    <path d=\""+esc($d)+"\" class=\"drape\"/>\n    <path d=\""+esc($d)+"\" fill=\"url(#"+esc($uid)+"rfold)\"/>\n    ";
 });
@@ -91,7 +91,7 @@ out+="\n    ";
 var $fh=(get($t,"h") * 0.6);
 out+="\n    <g class=\"frame\">\n      <rect x=\""+esc(fixed($fx,"%.1f"))+"\" y=\""+esc(fixed($fy,"%.1f"))+"\"\n            width=\""+esc(fixed($fw,"%.1f"))+"\" height=\""+esc(fixed($fh,"%.1f"))+"\" rx=\"2\"/>\n      <line x1=\""+esc(fixed(($fx + ($fw / 2)),"%.1f"))+"\" y1=\""+esc(fixed($fy,"%.1f"))+"\"\n            x2=\""+esc(fixed(($fx + ($fw / 2)),"%.1f"))+"\" y2=\""+esc(fixed(($fy + $fh),"%.1f"))+"\"/>\n      <line x1=\""+esc(fixed($fx,"%.1f"))+"\" y1=\""+esc(fixed(($fy + ($fh * 0.42)),"%.1f"))+"\"\n            x2=\""+esc(fixed(($fx + $fw),"%.1f"))+"\" y2=\""+esc(fixed(($fy + ($fh * 0.42)),"%.1f"))+"\"/>\n      <line x1=\""+esc(fixed(($fx - (get($t,"w") * 0.05)),"%.1f"))+"\" y1=\""+esc(fixed(($fy + $fh),"%.1f"))+"\"\n            x2=\""+esc(fixed((($fx + $fw) + (get($t,"w") * 0.05)),"%.1f"))+"\" y2=\""+esc(fixed(($fy + $fh),"%.1f"))+"\"\n            class=\"sill\"/>\n    </g>\n\n    <rect x=\"0\" y=\"0\" width=\""+esc(get($t,"w"))+"\" height=\""+esc(fixed($drop,"%.1f"))+"\"\n          fill=\"url(#"+esc($uid)+"weave)\"/>\n    <g class=\"pleat\">\n      ";
 ([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $k=item;
 out+="\n      ";
 var $py=($k * $step);
@@ -130,13 +130,13 @@ out+="\n  "+draw_base_plate($t);
 if(((get($t,"wheel") && (!get($t,"compact"))) && (get($t,"h")>=get($base,"LOW")))){
 out+="\n    <g class=\"wheel "+esc(((!get($t,"on"))?"off":''))+"\">\n      ";
 (get(get($t,"wheel"),"labels")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $lb=item;
 out+="\n      <text x=\""+esc(get($lb,"x"))+"\" y=\""+esc(get($lb,"y"))+"\" text-anchor=\"middle\"\n            class=\"wlab"+esc((get($lb,"near")?" near":''))+"\">"+esc(get($lb,"text"))+"</text>\n      ";
 });
 out+="\n      ";
 (get(get($t,"wheel"),"ticks")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $tk=item;
 out+="\n      <line x1=\""+esc(get($tk,"x1"))+"\" y1=\""+esc(get($tk,"y1"))+"\" x2=\""+esc(get($tk,"x2"))+"\" y2=\""+esc(get($tk,"y2"))+"\"\n            class=\"wtick"+esc((get($tk,"major")?" major":''))+"\"/>\n      ";
 });
@@ -148,7 +148,7 @@ out+="\n    <text x=\"20\" y=\""+esc((get($t,"h") - 16))+"\" class=\"dial-mode\"
 if(get($t,"louver")){
 out+="\n    <g class=\"louver\" transform=\"translate("+esc((get($t,"w") - 68))+","+esc((get($t,"h") - 40))+")\">\n      <line x1=\"0\" y1=\"1\" x2=\"19\" y2=\"1\" class=\"lvhouse\"/>\n      ";
 (get(get($t,"louver"),"blades")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="\n      <line x1=\""+esc(get($b,"x1"))+"\" y1=\""+esc(get($b,"y1"))+"\" x2=\""+esc(get($b,"x2"))+"\" y2=\""+esc(get($b,"y2"))+"\"\n            class=\"lvblade\" opacity=\""+esc(get($b,"op"))+"\"/>\n      ";
 });
@@ -158,7 +158,7 @@ out+="\n    ";
 if(get($t,"louver_h")){
 out+="\n    <g class=\"louver\" transform=\"translate("+esc((get($t,"w") - 40))+","+esc((get($t,"h") - 40))+")\">\n      <line x1=\"1\" y1=\"0\" x2=\"1\" y2=\"19\" class=\"lvhouse\"/>\n      ";
 (get(get($t,"louver_h"),"blades")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="\n      <line x1=\""+esc(get($b,"x1"))+"\" y1=\""+esc(get($b,"y1"))+"\" x2=\""+esc(get($b,"x2"))+"\" y2=\""+esc(get($b,"y2"))+"\"\n            class=\"lvblade\" opacity=\""+esc(get($b,"op"))+"\"/>\n      ";
 });
@@ -215,7 +215,7 @@ out+="<path d=\""+esc(get(get($t,"dial"),"fill"))+"\" class=\"fill\"/>";
 }
 out+="\n      ";
 (get(get($t,"dial"),"marks")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $m=item;
 out+="\n      <line x1=\""+esc(get($m,"x1"))+"\" y1=\""+esc(get($m,"y1"))+"\" x2=\""+esc(get($m,"x2"))+"\" y2=\""+esc(get($m,"y2"))+"\"\n            class=\"mark "+esc(get($m,"kind"))+"\"/>\n      ";
 if((get($m,"kind")==="current")){
@@ -239,7 +239,7 @@ out+="\n    <text x=\""+esc(get(get($t,"dial"),"cx"))+"\" y=\"20\" class=\"tag\"
 if(get($t,"corners")){
 out+="\n    <use href=\"#"+esc($uid)+"ic-"+esc(get(get(get($t,"corners"),"mode"),"icon"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc(get(get(get($t,"corners"),"mode"),"icon"))+"\"\n         x=\""+esc(get(get(get($t,"corners"),"mode"),"x"))+"\" y=\"12\" width=\"17\" height=\"17\"\n         opacity=\""+esc((get(get(get($t,"corners"),"mode"),"on")?".95":".40"))+"\"/>\n    <use href=\"#"+esc($uid)+"ic-"+esc(get(get(get($t,"corners"),"fan"),"icon"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc(get(get(get($t,"corners"),"fan"),"icon"))+"\"\n         x=\""+esc(get(get(get($t,"corners"),"fan"),"x"))+"\" y=\"12\" width=\"17\" height=\"17\"\n         opacity=\""+esc((get(get(get($t,"corners"),"fan"),"on")?".95":".40"))+"\"/>\n    <g class=\"fanbars "+esc((get($t,"on")?"live":''))+"\">\n      ";
 (get(get(get($t,"corners"),"fan"),"bars")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="\n      <rect x=\""+esc(get($b,"x"))+"\" y=\""+esc(get($b,"y"))+"\" width=\"4\" height=\""+esc(get($b,"h"))+"\" rx=\"1.5\"\n            class=\""+esc((get($b,"on")?"on":''))+"\"/>\n      ";
 });
@@ -249,13 +249,13 @@ out+="\n\n    ";
 if(get($t,"side")){
 out+="\n    ";
 (get($t,"rows")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $row=item;
 out+="\n    <use href=\"#"+esc($uid)+"ic-"+esc(get($row,"icon"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc(get($row,"icon"))+"\"\n         x=\""+esc(get(get($t,"side"),"x"))+"\" y=\""+esc((get($row,"y") - 13))+"\" width=\"17\" height=\"17\"\n         opacity=\""+esc((get($row,"on")?".95":".40"))+"\"/>\n    <text x=\""+esc(get(get($t,"side"),"text_x"))+"\" y=\""+esc(get($row,"y"))+"\"\n          class=\"siderow"+esc((get($row,"on")?" on":''))+"\">"+esc(get($row,"text"))+"</text>\n    ";
 if(get($row,"bars")){
 out+="\n    <g class=\"fanbars "+esc((get($t,"on")?"live":''))+"\">\n      ";
 (get($row,"bars")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="\n      <rect x=\""+esc(get($b,"x"))+"\" y=\""+esc(get($b,"y"))+"\" width=\"4\" height=\""+esc(get($b,"h"))+"\" rx=\"1.5\"\n            class=\""+esc((get($b,"on")?"on":''))+"\"/>\n      ";
 });
@@ -348,7 +348,7 @@ out+="<path d=\""+esc(get(get($t,"dial"),"fill"))+"\" class=\"fill\"/>";
 }
 out+="\n      ";
 (get(get($t,"dial"),"marks")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $m=item;
 out+="\n      <line x1=\""+esc(get($m,"x1"))+"\" y1=\""+esc(get($m,"y1"))+"\" x2=\""+esc(get($m,"x2"))+"\" y2=\""+esc(get($m,"y2"))+"\"\n            class=\"mark "+esc(get($m,"kind"))+"\"/>\n      ";
 if((get($m,"kind")==="current")){
@@ -415,6 +415,586 @@ out+="\n  "+draw_base_caption($t,get($t,"status"))+"\n  ";
 out+="\n";
 return out;
 }
+function draw_tile_chart($t){
+var out='';
+out+="\n  "+draw_base_plate($t)+"\n  <g clip-path=\"url(#"+esc($uid)+"clip"+esc(get($t,"i"))+")\">";
+(get($t,"ticks")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $tk=item;
+out+="\n    <line x1=\""+esc(get($tk,"x"))+"\" y1=\"0\" x2=\""+esc(get($tk,"x"))+"\" y2=\""+esc(get($t,"h"))+"\"\n          class=\"tick"+esc((get($tk,"major")?" major":''))+"\"/>\n    ";
+});
+((get($t,"bands") || [])||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $b=item;
+out+="\n    <rect x=\"0\" y=\""+esc(get($b,"y"))+"\" width=\""+esc(get($t,"w"))+"\" height=\""+esc(get($b,"h"))+"\"\n          fill=\""+esc(get($b,"color"))+"\" class=\"zone\"/>\n    ";
+});
+out+="\n    ";
+(get($t,"hlines")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $hl=item;
+out+="\n    <line x1=\"0\" y1=\""+esc(get($hl,"y"))+"\" x2=\""+esc(get($t,"w"))+"\" y2=\""+esc(get($hl,"y"))+"\"\n          class=\"hline"+esc((get($hl,"edge")?" edge":''))+"\"/>\n    ";
+});
+out+="\n    ";
+(get($t,"series")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $s=item;
+out+="\n      ";
+if(get($s,"geom")){
+out+="\n      <linearGradient id=\""+esc($uid)+"fade"+esc(get($t,"i"))+"-"+esc(get($loop,"index"))+"\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n        <stop offset=\"0\"   stop-color=\""+esc(get($s,"color"))+"\" stop-opacity=\".42\"/>\n        <stop offset=\".55\" stop-color=\""+esc(get($s,"color"))+"\" stop-opacity=\".16\"/>\n        <stop offset=\"1\"   stop-color=\""+esc(get($s,"color"))+"\" stop-opacity=\".04\"/>\n      </linearGradient>\n      <path d=\""+esc(get(get($s,"geom"),"area"))+"\" fill=\"url(#"+esc($uid)+"fade"+esc(get($t,"i"))+"-"+esc(get($loop,"index"))+")\"/>\n      <path d=\""+esc(get(get($s,"geom"),"line"))+"\" fill=\"none\" stroke=\""+esc(get($s,"color"))+"\"\n            stroke-width=\""+esc((get($t,"line_w")===undefined?2.4:get($t,"line_w")))+"\"\n            stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n      ";
+}
+out+="\n    ";
+});
+if(get($t,"time_labels")){
+out+="\n      ";
+(get($t,"times")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $tm=item;
+out+="\n      <text x=\""+esc(get($tm,"x"))+"\" y=\""+esc(((get($t,"h") * 0.82) - 3))+"\" class=\"axis\"\n            text-anchor=\""+esc(get($tm,"anchor"))+"\">"+esc(get($tm,"text"))+"</text>\n      ";
+});
+out+="\n    ";
+}
+out+="\n    ";
+if(get($t,"grid_labels")){
+(get($t,"series")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $s=item;
+out+="\n        ";
+var $first=get($loop,"first");
+out+="\n        ";
+(get($s,"labels")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $lb=item;
+out+="\n          ";
+if($first){
+out+="\n        <text x=\"7\" y=\""+esc((get($lb,"y") - 3))+"\" class=\"axis\"\n              style=\"fill:"+esc(get($s,"text_color"))+"\">"+esc(get($lb,"text"))+"</text>\n          ";
+}
+else {
+out+="\n        <text x=\""+esc((get($t,"w") - 7))+"\" y=\""+esc((get($lb,"y") - 3))+"\" text-anchor=\"end\"\n              class=\"axis\" style=\"fill:"+esc(get($s,"text_color"))+"\">"+esc(get($lb,"text"))+"</text>\n          ";
+}
+out+="\n        ";
+});
+out+="\n      ";
+});
+out+="\n    ";
+}
+out+="\n  </g>\n  "+"\n  <rect x=\"1\" y=\"1\" width=\""+esc((get($t,"w") - 2))+"\" height=\""+esc((get($t,"h") - 2))+"\" rx=\""+esc((get($t,"rx")===undefined?$rx:get($t,"rx")))+"\" class=\"rim\"/>\n\n  "+"\n  ";
+if((!get($t,"hide_chart_icon"))){
+out+=draw_base_icon_c($t,(get($t,"icon") || "thermo"),24);
+}
+out+="\n  ";
+(get($t,"series")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $s=item;
+out+="<text x=\""+esc((get($t,"w") - 20))+"\" y=\""+esc(get($s,"badge_y"))+"\" text-anchor=\"end\"\n        class=\""+esc((get($loop,"first")?"badge":"badge2"))+"\"\n        style=\"fill:"+esc(get($s,"text_color"))+"\">";
+if(get($s,"prefix")){
+out+="<tspan class=\"bname\">"+esc(get($s,"prefix"))+"</tspan> ";
+}
+out+=esc(get($s,"value"))+" "+esc(get($s,"unit"))+"</text>\n  ";
+if(((get($s,"word") && get($s,"has_value")) && (!get($t,"compact")))){
+out+="\n  <text x=\""+esc(get($s,"word_x"))+"\" y=\""+esc(get($s,"badge_y"))+"\" text-anchor=\"end\"\n        class=\"zword\" style=\"fill:"+esc(get($s,"word_color"))+"\">"+esc(get($s,"word"))+"</text>\n  ";
+}
+out+="\n  ";
+});
+((get($t,"legend") || [])||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $lg=item;
+((get($lg,"lines") || [get($lg,"parts")])||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $line=item;
+out+="\n  <text x=\"20\" y=\""+esc(get((get($lg,"ys") || [get($lg,"y")]),get($loop,"index0")))+"\" class=\"legend\">";
+if(get($loop,"first")){
+out+="<tspan class=\"lname\">"+esc(get($lg,"name"))+":</tspan>";
+}
+($line||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $p=item;
+out+="<tspan ";
+if((get($loop,"first") && get($lg,"indent"))){
+out+="x=\""+esc((get($lg,"indent") + get($lg,"gap")))+"\"";
+}
+else {
+out+="dx=\""+esc((get($lg,"gap") || 8))+"\"";
+}
+out+=" style=\"fill:"+esc(get($p,"color"))+"\">●</tspan><tspan dx=\""+esc((get($lg,"dot") || 4))+"\">"+esc(get($p,"text"))+"</tspan>";
+});
+out+="\n  </text>\n  ";
+});
+out+="\n  ";
+(get($lg,"about")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $line=item;
+out+="\n  <text x=\"20\" y=\""+esc(get(get($lg,"about_y"),get($loop,"index0")))+"\" class=\"lnote\">"+esc($line)+"</text>\n  ";
+});
+out+="\n  ";
+});
+out+="\n  ";
+if(((!get($t,"series")) || (!get(get(get($t,"series"),0),"geom")))){
+out+="\n  <text x=\"20\" y=\""+esc((get($t,"h") / 2))+"\" class=\"status\">нет истории</text>\n  ";
+}
+out+="\n  "+draw_base_caption($t,(get($t,"subtitle") || str(get($t,"range_label")).toUpperCase()))+"\n  ";
+if((get($t,"show_span") && get($t,"scale_note"))){
+out+="\n  <text x=\""+esc(get($t,"title_dx"))+"\" y=\""+esc((get($t,"h") - 20))+"\" class=\"span\">"+esc(get($t,"scale_note"))+"</text>\n  ";
+}
+out+="\n";
+return out;
+}
+function draw_tile_forecast($t){
+var out='';
+out+="\n  "+draw_base_plate($t)+"\n  ";
+if(get($t,"days")){
+out+="<g clip-path=\"url(#"+esc($uid)+"clip"+esc(get($t,"i"))+")\">\n      <linearGradient id=\""+esc($uid)+"dsep"+esc(get($t,"i"))+"\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n        <stop offset=\"0\" stop-color=\"#8A9AAE\" stop-opacity=\"0\"/>\n        <stop offset=\".5\" stop-color=\"#8A9AAE\" stop-opacity=\".60\"/>\n        <stop offset=\"1\" stop-color=\"#8A9AAE\" stop-opacity=\"0\"/>\n      </linearGradient>\n      ";
+(get($t,"days")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $d=item;
+out+="\n      <g transform=\"translate("+esc(get($d,"x"))+",0)\">\n        ";
+if((get($d,"sep_x")!==undefined)){
+out+="\n        <rect x=\""+esc(((get($d,"sep_x") - get($d,"x")) - 2))+"\" y=\""+esc((get($t,"h") * 0.12))+"\" width=\"4\" height=\""+esc((get($t,"h") * 0.76))+"\" fill=\"url(#"+esc($uid)+"dsep"+esc(get($t,"i"))+")\"/>\n        ";
+}
+out+="\n        <text x=\"0\" y=\""+esc((get($t,"h") * 0.08))+"\" class=\"axis\" text-anchor=\"middle\" style=\"font-weight:600;font-size:"+esc((11 * ($fs===undefined?1:$fs)))+"px\">"+esc(get($d,"label"))+" "+esc(get($d,"date"))+"</text>\n        <use href=\"#"+esc($uid)+"ic-"+esc(get($d,"icon"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc(get($d,"icon"))+"\" x=\""+esc(((-7) * ($fs===undefined?1:$fs)))+"\" y=\""+esc((get($t,"h") * 0.12))+"\" width=\""+esc((14 * ($fs===undefined?1:$fs)))+"\" height=\""+esc((14 * ($fs===undefined?1:$fs)))+"\" class=\"icon\"/>\n        ";
+if((get($d,"ymax")!==undefined)){
+out+="\n        <rect x=\""+esc(((-get($d,"bar_w")) / 2))+"\" y=\""+esc(get($d,"ymax"))+"\" width=\""+esc(get($d,"bar_w"))+"\" height=\""+esc((get($d,"ymin") - get($d,"ymax")))+"\" rx=\""+esc((get($d,"bar_w") / 2))+"\" fill=\"#3B8FD4\" opacity=\".85\"/>\n        <text x=\"0\" y=\""+esc((get($d,"ymax") - (9 * ($fs===undefined?1:$fs))))+"\" class=\"axis\" text-anchor=\"middle\" style=\"font-weight:600;font-size:"+esc((13 * ($fs===undefined?1:$fs)))+"px\">"+esc(get($d,"tmax"))+"</text>\n        <text x=\"0\" y=\""+esc((get($d,"ymin") + (16 * ($fs===undefined?1:$fs))))+"\" class=\"axis\" text-anchor=\"middle\" opacity=\".8\" style=\"font-size:"+esc((11 * ($fs===undefined?1:$fs)))+"px\">"+esc(get($d,"tmin"))+"</text>\n        ";
+}
+else {
+out+="\n        <text x=\"0\" y=\""+esc((get($t,"h") * 0.42))+"\" class=\"axis\" text-anchor=\"middle\" style=\"font-weight:600;font-size:"+esc((13 * ($fs===undefined?1:$fs)))+"px\">"+esc(get($d,"tmax"))+"</text>\n        <text x=\"0\" y=\""+esc((get($t,"h") * 0.55))+"\" class=\"axis\" text-anchor=\"middle\" opacity=\".8\" style=\"font-size:"+esc((11 * ($fs===undefined?1:$fs)))+"px\">"+esc(get($d,"tmin"))+"</text>\n        ";
+}
+out+="\n        ";
+if(get($d,"precip")){
+out+="\n        <text x=\"0\" y=\""+esc((get($t,"h") * 0.82))+"\" class=\"status\" text-anchor=\"middle\" data-forecast-extra=\"true\" style=\"font-size:"+esc((9.5 * ($fs===undefined?1:$fs)))+"px\">"+esc(get($d,"precip"))+"</text>\n        ";
+}
+out+="\n      </g>\n      ";
+});
+out+="\n    </g>\n    <rect x=\"1\" y=\"1\" width=\""+esc((get($t,"w") - 2))+"\" height=\""+esc((get($t,"h") - 2))+"\" rx=\""+esc((get($t,"rx")===undefined?$rx:get($t,"rx")))+"\" class=\"rim\"/>\n    <text x=\"20\" y=\""+esc((get($t,"h") - 20))+"\" class=\"name\">"+esc(get($t,"title"))+"</text>\n    <text x=\""+esc((get($t,"w") - 20))+"\" y=\""+esc((get($t,"h") - 20))+"\" class=\"status\" text-anchor=\"end\" style=\"font-size:"+esc((11 * ($fs===undefined?1:$fs)))+"px\">"+esc(get($t,"now_temp"));
+if(get($t,"desc")){
+out+=" · "+esc(get($t,"desc"));
+}
+out+="</text>\n    ";
+if(get($t,"stale_forecast")){
+out+="\n    <circle cx=\""+esc((get($t,"w") - 12))+"\" cy=\"12\" r=\"3.5\" class=\"dot-warn\"/>\n    ";
+}
+out+="\n  ";
+}
+else {
+out+="\n    <g clip-path=\"url(#"+esc($uid)+"clip"+esc(get($t,"i"))+")\">";
+(get($t,"ticks")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $tk=item;
+out+="\n    <line x1=\""+esc(get($tk,"x"))+"\" y1=\"0\" x2=\""+esc(get($tk,"x"))+"\" y2=\""+esc(get($t,"h"))+"\"\n          class=\"tick"+esc((get($tk,"major")?" major":''))+"\"/>\n    ";
+});
+out+="\n    ";
+(get($t,"hlines")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $hl=item;
+out+="\n    <line x1=\"0\" y1=\""+esc(get($hl,"y"))+"\" x2=\""+esc(get($t,"w"))+"\" y2=\""+esc(get($hl,"y"))+"\"\n          class=\"hline"+esc((get($hl,"edge")?" edge":''))+"\"/>\n    ";
+});
+((get($t,"sky") || [])||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $c=item;
+out+="\n    <rect x=\""+esc(get($c,"x"))+"\" y=\""+esc((get($t,"h") * 0.4))+"\" width=\""+esc(get($c,"w"))+"\"\n          height=\""+esc((get($t,"h") * 0.42))+"\" fill=\"#8A9AAE\" opacity=\""+esc(get($c,"opacity"))+"\"/>\n    ";
+});
+((get($t,"bars") || [])||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $b=item;
+out+="\n    <rect x=\""+esc(get($b,"x"))+"\" y=\""+esc(get($b,"y"))+"\" width=\""+esc(get($b,"w"))+"\" height=\""+esc(get($b,"h"))+"\"\n          rx=\"2\" fill=\"#3B8FD4\" opacity=\""+esc(get($b,"opacity"))+"\"/>\n    ";
+});
+((get($t,"icons") || [])||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $ic=item;
+out+="\n    <g transform=\"translate("+esc((get($ic,"x") - 7))+","+esc(((get($t,"h") * 0.4) + 3))+")\" opacity=\".38\">\n      <use href=\"#"+esc($uid)+"ic-"+esc(get($ic,"name"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc(get($ic,"name"))+"\"\n           width=\"14\" height=\"14\"/>\n    </g>\n    ";
+});
+out+="\n    ";
+if(get($t,"geom")){
+out+="\n    <linearGradient id=\""+esc($uid)+"wfade"+esc(get($t,"i"))+"\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n      <stop offset=\"0\"   stop-color=\"#5AA9E6\" stop-opacity=\".34\"/>\n      <stop offset=\".55\" stop-color=\"#5AA9E6\" stop-opacity=\".12\"/>\n      <stop offset=\"1\"   stop-color=\"#5AA9E6\" stop-opacity=\".02\"/>\n    </linearGradient>\n    <path d=\""+esc(get(get($t,"geom"),"area"))+"\" fill=\"url(#"+esc($uid)+"wfade"+esc(get($t,"i"))+")\"/>\n    <path d=\""+esc(get(get($t,"geom"),"line"))+"\" fill=\"none\" stroke=\"#3B8FD4\"\n          stroke-width=\""+esc((get($t,"line_w")===undefined?2.4:get($t,"line_w")))+"\"\n          stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n    ";
+(get($t,"marks")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $m=item;
+out+="<circle cx=\""+esc(get($m,"x"))+"\" cy=\""+esc(get($m,"y"))+"\" r=\""+esc((3.4 * ($fs===undefined?1:$fs)))+"\"\n            fill=\""+esc(((get($m,"kind")==="max")?"#C4553B":"#3B8FD4"))+"\"\n            stroke=\"var(--tile)\" stroke-width=\"1.5\"/>\n    ";
+});
+out+="\n    ";
+}
+out+="\n    ";
+if(get($t,"grid_labels")){
+out+="\n      ";
+(get($t,"hlines")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $hl=item;
+out+="\n        ";
+if(get($hl,"text")){
+out+="\n      <text x=\"7\" y=\""+esc((get($hl,"y") - 3))+"\" class=\"axis\"\n            style=\"fill:"+esc((get($t,"label_color")===undefined?"#2B6B9E":get($t,"label_color")))+"\">"+esc(get($hl,"text"))+"</text>\n        ";
+}
+out+="\n      ";
+});
+out+="\n    ";
+}
+out+="\n    ";
+if(get($t,"time_labels")){
+out+="\n      ";
+(get($t,"times")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $tm=item;
+out+="\n      <text x=\""+esc(get($tm,"x"))+"\" y=\""+esc(((get($t,"h") * 0.82) - 3))+"\" class=\"axis\"\n            text-anchor=\""+esc(get($tm,"anchor"))+"\">"+esc(get($tm,"text"))+"</text>\n      ";
+});
+out+="\n    ";
+}
+out+="\n    </g>\n    <rect x=\"1\" y=\"1\" width=\""+esc((get($t,"w") - 2))+"\" height=\""+esc((get($t,"h") - 2))+"\" rx=\""+esc((get($t,"rx")===undefined?$rx:get($t,"rx")))+"\" class=\"rim\"/>\n\n    "+draw_base_icon_c($t,((get($t,"icon") || get($t,"icon_now")) || "sun"),26)+"\n    <text x=\""+esc((get($t,"w") - 20))+"\" y=\"42\" class=\"wnow\" text-anchor=\"end\">"+esc(get($t,"now_temp"))+"</text>\n    ";
+if(get($t,"weather_desc")){
+out+="\n    <text x=\""+esc((get($t,"w") - 20))+"\" y=\""+esc((42 + (18 * ($fs===undefined?1:$fs))))+"\" class=\"status\" text-anchor=\"end\" data-forecast-desc=\"true\"\n          style=\"font-size:"+esc(get(get($t,"forecast_desc_fit"),"size"))+"px\"\n          ";
+if(get(get($t,"forecast_desc_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"forecast_desc_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"weather_desc"))+"</text>\n    ";
+}
+out+="\n\n    <text x=\"20\" y=\""+esc((get($t,"h") - 20))+"\" class=\"name\">"+esc(get($t,"title"))+"</text>\n    ";
+if(get($t,"extra")){
+out+="\n    <text x=\""+esc((get($t,"w") - 20))+"\" y=\""+esc((get($t,"h") - 20))+"\" class=\"status\" text-anchor=\"end\" data-forecast-extra=\"true\"\n          style=\"font-size:"+esc(get(get($t,"forecast_extra_fit"),"size"))+"px\"\n          ";
+if(get(get($t,"forecast_extra_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"forecast_extra_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"extra"))+"</text>\n    ";
+}
+out+="\n    ";
+if(get($t,"stale_forecast")){
+out+="\n    <circle cx=\""+esc((get($t,"w") - 12))+"\" cy=\"12\" r=\"3.5\" class=\"dot-warn\"/>\n    ";
+}
+out+="\n  ";
+}
+out+="\n";
+return out;
+}
+function draw_tile_clock($t){
+var out='';
+out+="\n  ";
+if((get($t,"view")==="pad")){
+out+="\n    "+draw_tile_forecast($t)+"\n  ";
+}
+else {
+out+="\n    "+draw_base_plate($t)+"\n    ";
+if((get($t,"clock_mode")==="clock_weather")){
+out+="\n      ";
+if(get($t,"clock_fill")){
+out+=draw_clock_narrow($t);
+}
+else {
+out+=draw_clock_composite($t);
+}
+out+="\n    ";
+}
+else if(get($t,"clock_fill")){
+out+=draw_clock_fill($t);
+}
+else {
+out+=draw_clock_single($t);
+}
+out+="\n    ";
+if(get($t,"stale_forecast")){
+out+="\n    <circle cx=\""+esc((get($t,"w") - 12))+"\" cy=\"12\" r=\"3.5\" class=\"dot-warn\"/>\n    ";
+}
+out+="\n  ";
+}
+out+="\n";
+return out;
+}
+function draw_tile_scenes($t){
+var out='';
+out+="\n  "+draw_base_plate($t)+"\n  <text x=\"16\" y=\"27\" class=\"name\">"+esc((get($t,"title") || "Сцены"))+"</text>\n  ";
+(get($t,"skeys")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $k=item;
+out+="\n  <g class=\"skey\" data-kind=\"scene\" data-topic=\""+esc(get($k,"topic"))+"\" data-on=\""+esc(get($k,"value"))+"\"\n     data-off=\""+esc(get($k,"value"))+"\" data-state=\"0\">\n    "+draw_base_soft_rect(get($k,"x"),get($k,"y"),get($k,"w"),get($k,"h"),12,2)+"\n    <rect x=\""+esc(get($k,"x"))+"\" y=\""+esc(get($k,"y"))+"\" width=\""+esc(get($k,"w"))+"\" height=\""+esc(get($k,"h"))+"\" rx=\"12\" class=\"key skey-face\"/>\n    <rect x=\""+esc(get($k,"x"))+"\" y=\""+esc(get($k,"y"))+"\" width=\""+esc(get($k,"w"))+"\" height=\""+esc(get($k,"h"))+"\" rx=\"12\" fill=\"url(#"+esc($uid)+"gl)\"/>\n    <rect x=\""+esc(get($k,"x"))+"\" y=\""+esc(get($k,"y"))+"\" width=\""+esc(get($k,"w"))+"\" height=\""+esc(get($k,"h"))+"\" rx=\"12\"\n          fill=\"url(#"+esc($uid)+"sglow)\" opacity=\""+esc((get($k,"glow") * 2))+"\"/>\n    <use href=\"#"+esc($uid)+"ic-"+esc(get($k,"icon"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc(get($k,"icon"))+"\" class=\"skey-ic\"\n         x=\""+esc(((get($k,"x") + (get($k,"w") / 2)) - (get($k,"isize") / 2)))+"\" y=\""+esc(((get($k,"y") + (get($k,"h") * 0.4)) - (get($k,"isize") / 2)))+"\"\n         width=\""+esc(get($k,"isize"))+"\" height=\""+esc(get($k,"isize"))+"\"/>\n    <text x=\""+esc((get($k,"x") + (get($k,"w") / 2)))+"\" y=\""+esc((get($k,"y") + (get($k,"h") * 0.82)))+"\" font-size=\""+esc(get($k,"font"))+"\"\n          text-anchor=\"middle\" class=\"skey-t\">"+esc(get($k,"title"))+"</text>\n    ";
+(get($k,"dots")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $d=item;
+out+="\n    <circle cx=\""+esc(((get($k,"x") + get($k,"w")) - 10))+"\" cy=\""+esc(((get($k,"y") + 34) - (get($loop,"index0") * 6)))+"\" r=\"1.7\"\n            class=\"skey-dot"+esc(($d?" on":''))+"\"/>\n    ";
+});
+out+="\n  </g>\n  ";
+});
+out+="\n";
+return out;
+}
+function draw_tile_camera($t){
+var out='';
+out+="\n  "+draw_base_plate($t)+"\n  <g clip-path=\"url(#"+esc($uid)+"clip"+esc(get($t,"i"))+")\">\n    <rect x=\"1\" y=\"1\" width=\""+esc((get($t,"w") - 2))+"\" height=\""+esc((get($t,"h") - 2))+"\" class=\"cam-hole\"/>\n    ";
+if(get($t,"src")){
+out+="\n    <image href=\""+esc(get($t,"src"))+"\" xlink:href=\""+esc(get($t,"src"))+"\"\n           x=\"1\" y=\"1\" width=\""+esc((get($t,"w") - 2))+"\" height=\""+esc((get($t,"h") - 2))+"\"\n           preserveAspectRatio=\"xMidYMid slice\"/>\n    ";
+}
+out+="<rect x=\"1\" y=\"1\" width=\""+esc((get($t,"w") - 2))+"\" height=\""+esc((get($t,"h") - 2))+"\"\n          fill=\"url(#"+esc($uid)+"scrim)\"/>\n  </g>\n  <rect x=\"1\" y=\"1\" width=\""+esc((get($t,"w") - 2))+"\" height=\""+esc((get($t,"h") - 2))+"\" rx=\""+esc((get($t,"rx")===undefined?$rx:get($t,"rx")))+"\" class=\"rim\"/>\n  ";
+if((!get($t,"src"))){
+out+="\n  "+draw_base_icon_c($t,(get($t,"icon") || "camera"),24)+"\n  ";
+}
+out+="\n  "+draw_base_caption($t,get($t,"status"))+"\n";
+return out;
+}
+function draw_tile_list($t){
+var out='';
+out+="\n  "+draw_base_plate($t)+"\n  ";
+if((get($t,"compact_list") || (!get($t,"sheet")))){
+out+="\n  "+draw_base_icon_c($t,(get($t,"icon") || "list"),24)+"\n  ";
+if((get($t,"count") && (!get($t,"compact")))){
+out+="\n  <text x=\""+esc((get($t,"w") - 20))+"\" y=\"41\" class=\"li-count\" text-anchor=\"end\">"+esc(get($t,"count"))+"</text>\n  ";
+}
+out+="\n  "+draw_base_caption($t,get($t,"status"))+"\n  ";
+}
+else {
+out+="\n  <use href=\"#"+esc($uid)+"ic-"+esc((get($t,"icon") || "list"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc((get($t,"icon") || "list"))+"\"\n       x=\"16\" y=\""+esc((15 * $fs))+"\" width=\""+esc((26 * $fs))+"\" height=\""+esc((26 * $fs))+"\"/>\n  <text x=\""+esc((16 + (34 * $fs)))+"\" y=\""+esc((35 * $fs))+"\" class=\"name\">"+esc((get($t,"head") || get($t,"title")))+"</text>\n  ";
+if(get($t,"count")){
+out+="<text x=\""+esc((get($t,"w") - 20))+"\" y=\""+esc((36 * $fs))+"\" class=\"li-count\" text-anchor=\"end\">"+esc(get($t,"count"))+"</text>";
+}
+(get($t,"rules")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $y=item;
+out+="\n  <line x1=\"14\" y1=\""+esc($y)+"\" x2=\""+esc((get($t,"w") - 14))+"\" y2=\""+esc($y)+"\" class=\"li-rule\"/>\n  ";
+});
+out+="\n  ";
+if(get($t,"rules")){
+out+="<line x1=\"32\" y1=\""+esc((get(get($t,"rules"),0) - (get($t,"size") * 1.6)))+"\" x2=\"32\" y2=\""+esc((get(get($t,"rules"),(-1)) + 4))+"\" class=\"li-margin\"/>";
+}
+out+="\n  ";
+(get($t,"rows")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $r=item;
+out+="\n  <rect x=\""+esc(16)+"\" y=\""+esc(((get($r,"y") - (get($t,"size") * 0.35)) - (get($t,"box") / 2)))+"\" width=\""+esc(get($t,"box"))+"\" height=\""+esc(get($t,"box"))+"\" rx=\"2.5\" class=\"li-box\"/>\n  <text x=\""+esc(38)+"\" y=\""+esc(get($r,"y"))+"\" font-size=\""+esc(get($t,"size"))+"\" class=\"li\">"+esc(get($r,"text"))+"</text>\n  ";
+});
+out+="\n  ";
+if((!get($t,"rows"))){
+out+="\n  <text x=\""+esc(((get($t,"w") / 2) + 3))+"\" y=\""+esc((get($t,"rules")?(get(get($t,"rules"),Math.floor((get($t,"rules").length - 1)/2)) - (get($t,"size") * 0.55)):(get($t,"h") / 2)))+"\"\n        font-size=\""+esc(get($t,"size"))+"\" text-anchor=\"middle\" class=\"li-empty\">"+esc((get($t,"status") || "пусто"))+"</text>\n  ";
+}
+out+="\n  ";
+if(get($t,"more")){
+out+="\n  <text x=\"38\" y=\""+esc(get($t,"more_y"))+"\" font-size=\""+esc((get($t,"size") * 0.9))+"\" class=\"li-more\">ещё "+esc(get($t,"more"))+"…</text>\n  ";
+}
+out+="\n  ";
+}
+out+="\n";
+return out;
+}
+function draw_tile_agenda($t){
+var out='';
+out+="\n  "+draw_base_plate($t)+"\n  ";
+if(get($t,"compact_agenda")){
+out+="\n  ";
+if((get($t,"day") && get($t,"compact"))){
+out+=draw_calpage(round(((get($t,"w") - 28) / 2),1),13,28,get($t,"day"),get($t,"wd"))+"\n  ";
+}
+else if((get($t,"day") && (get($t,"h")<get($base,"LOW")))){
+out+=draw_calpage(16,round(((get($t,"h") - 30) / 2),1),28,get($t,"day"),get($t,"wd"))+"\n  ";
+}
+else if(get($t,"day")){
+out+=draw_calpage(18,16,32,get($t,"day"),get($t,"wd"))+"\n  ";
+}
+else {
+out+=draw_base_icon_c($t,(get($t,"icon") || "calendar"),24);
+}
+out+="\n  "+draw_base_caption($t,get($t,"status"))+"\n  ";
+}
+else {
+out+="\n  ";
+if(get($t,"day")){
+out+=draw_calpage(16,14,28,get($t,"day"),get($t,"wd"));
+}
+else {
+out+="\n  <use href=\"#"+esc($uid)+"ic-"+esc((get($t,"icon") || "calendar"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc((get($t,"icon") || "calendar"))+"\"\n       x=\"16\" y=\""+esc((15 * $fs))+"\" width=\""+esc((26 * $fs))+"\" height=\""+esc((26 * $fs))+"\"/>";
+}
+out+="\n  <text x=\""+esc((16 + (34 * $fs)))+"\" y=\""+esc((35 * $fs))+"\" class=\"name\">"+esc(get($t,"title"))+"</text>\n  ";
+if(get($t,"date")){
+out+="\n  <text x=\""+esc((get($t,"w") - 20))+"\" y=\""+esc((35 * $fs))+"\" class=\"ag-date\" font-size=\"13.5\" text-anchor=\"end\">"+esc(get($t,"date"))+"</text>\n  ";
+}
+out+="\n  ";
+(get($t,"rows")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $r=item;
+out+="\n  ";
+if((get($r,"kind")==="ev")){
+out+="\n  <g class=\""+esc(((get($r,"state")==="past")?"ag-past":''))+"\">\n    <circle cx=\"24\" cy=\""+esc(get($r,"dot_y"))+"\" r=\"4\" fill=\""+esc(get($r,"color"))+"\"/>\n    <text x=\"34\" y=\""+esc(get($r,"y"))+"\" font-size=\""+esc((get($r,"small")?12:get($t,"size")))+"\"\n          class=\"ag-time "+esc((get($r,"small")?"small":''))+" "+esc(((get($r,"state")==="now")?"ag-now":''))+"\">"+esc(get($r,"time"))+"</text>\n    <text x=\""+esc(get($t,"text_x"))+"\" y=\""+esc(get($r,"y"))+"\" font-size=\""+esc(get($t,"size"))+"\" class=\"ag-txt\">"+esc(get($r,"text"))+"</text>\n  </g>\n  ";
+}
+else if((get($r,"kind")==="sep")){
+out+="\n  <text x=\"20\" y=\""+esc(get($r,"y"))+"\" font-size=\"12.5\" class=\"ag-sep\">"+esc(str(get($r,"text")).toUpperCase())+"</text>\n  ";
+}
+else {
+out+="\n  <text x=\"20\" y=\""+esc(get($r,"y"))+"\" font-size=\""+esc(get($t,"size"))+"\" class=\"ag-empty\">"+esc(get($r,"text"))+"</text>\n  ";
+}
+out+="\n  ";
+});
+out+="\n  ";
+if(get($t,"more")){
+out+="\n  <text x=\"34\" y=\""+esc(get($t,"more_y"))+"\" font-size=\""+esc((get($t,"size") * 0.9))+"\" class=\"li-more\">ещё "+esc(get($t,"more"))+"…</text>\n  ";
+}
+out+="\n  ";
+}
+out+="\n";
+return out;
+}
+function draw_tile_today($t){
+var out='';
+out+="\n  "+draw_base_plate($t)+"\n  ";
+if(get($t,"compact_today")){
+out+="\n  ";
+if(get($t,"compact")){
+out+=draw_calpage(round(((get($t,"w") - 28) / 2),1),13,28,get($t,"day"),get($t,"wd"))+"\n  ";
+}
+else if((get($t,"h")<get($base,"LOW"))){
+out+=draw_calpage(16,round(((get($t,"h") - 30) / 2),1),28,get($t,"day"),get($t,"wd"))+"\n  ";
+}
+else {
+out+=draw_calpage(18,16,32,get($t,"day"),get($t,"wd"));
+}
+out+="\n  "+draw_base_caption($t,get($t,"status"))+"\n  ";
+}
+else {
+out+="\n  "+draw_calpage(16,14,28,get($t,"day"),get($t,"wd"))+"\n  <text x=\""+esc((16 + (34 * $fs)))+"\" y=\""+esc((35 * $fs))+"\" class=\"name\">"+esc(get($t,"title"))+"</text>\n  ";
+if(get($t,"date")){
+out+="\n  <text x=\""+esc((get($t,"w") - 20))+"\" y=\""+esc((35 * $fs))+"\" class=\"ag-date\" font-size=\"13.5\" text-anchor=\"end\">"+esc(get($t,"date"))+"</text>\n  ";
+}
+out+="\n  ";
+(get($t,"rules")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $y=item;
+out+="\n  <line x1=\"14\" y1=\""+esc($y)+"\" x2=\""+esc((get($t,"w") - 14))+"\" y2=\""+esc($y)+"\" class=\"li-rule\"/>\n  ";
+});
+out+="\n  ";
+(get($t,"tasks")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $r=item;
+out+="\n  <rect x=\"16\" y=\""+esc(((get($r,"y") - (get($t,"size") * 0.35)) - (get($t,"box") / 2)))+"\" width=\""+esc(get($t,"box"))+"\" height=\""+esc(get($t,"box"))+"\" rx=\"2.5\" class=\"li-box\"/>\n  <text x=\"34\" y=\""+esc(get($r,"y"))+"\" font-size=\""+esc(get($t,"size"))+"\" class=\"li\">"+esc(get($r,"text"))+"</text>\n  ";
+});
+out+="\n  ";
+if(get($t,"tasks_empty")){
+out+="\n  <text x=\"34\" y=\""+esc(get(get($t,"tasks_empty"),"y"))+"\" font-size=\""+esc(get($t,"size"))+"\" class=\"li-empty\">"+esc(get(get($t,"tasks_empty"),"text"))+"</text>\n  ";
+}
+out+="\n  ";
+if(get($t,"more_t")){
+out+="\n  <text x=\"34\" y=\""+esc(get($t,"more_t_y"))+"\" font-size=\""+esc((get($t,"size") * 0.9))+"\" class=\"li-more\">ещё "+esc(get($t,"more_t"))+"…</text>\n  ";
+}
+out+="\n  ";
+if(get($t,"div_y")){
+out+="\n  <line x1=\"14\" y1=\""+esc(get($t,"div_y"))+"\" x2=\""+esc((get($t,"w") - 14))+"\" y2=\""+esc(get($t,"div_y"))+"\" class=\"td-div\"/>\n  ";
+}
+out+="\n  ";
+(get($t,"events")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $r=item;
+out+="\n  ";
+if((get($r,"kind")==="ev")){
+out+="\n  <g class=\""+esc(((get($r,"state")==="past")?"ag-past":''))+"\">\n    <circle cx=\"21\" cy=\""+esc(get($r,"dot_y"))+"\" r=\"4\" fill=\""+esc(get($r,"color"))+"\"/>\n    <text x=\"30\" y=\""+esc(get($r,"y"))+"\" font-size=\""+esc((get($r,"small")?12:get($t,"size")))+"\"\n          class=\"ag-time "+esc((get($r,"small")?"small":''))+" "+esc(((get($r,"state")==="now")?"ag-now":''))+"\">"+esc(get($r,"time"))+"</text>\n    <text x=\""+esc(get($t,"text_x"))+"\" y=\""+esc(get($r,"y"))+"\" font-size=\""+esc(get($t,"size"))+"\" class=\"ag-txt\">"+esc(get($r,"text"))+"</text>\n  </g>\n  ";
+}
+else if((get($r,"kind")==="sep")){
+out+="\n  <text x=\"16\" y=\""+esc(get($r,"y"))+"\" font-size=\"12.5\" class=\"ag-sep\">"+esc(str(get($r,"text")).toUpperCase())+"</text>\n  ";
+}
+else {
+out+="\n  <text x=\"30\" y=\""+esc(get($r,"y"))+"\" font-size=\""+esc(get($t,"size"))+"\" class=\"ag-empty\">"+esc(get($r,"text"))+"</text>\n  ";
+}
+out+="\n  ";
+});
+out+="\n  ";
+if(get($t,"more_e")){
+out+="\n  <text x=\"30\" y=\""+esc(get($t,"more_e_y"))+"\" font-size=\""+esc((get($t,"size") * 0.9))+"\" class=\"li-more\">ещё "+esc(get($t,"more_e"))+"…</text>\n  ";
+}
+out+="\n  ";
+}
+out+="\n";
+return out;
+}
+function draw_tile_valve($t){
+var out='';
+out+="\n  <rect x=\"1\" y=\"1\" width=\""+esc((get($t,"w") - 2))+"\" height=\""+esc((get($t,"h") - 2))+"\" rx=\""+esc((get($t,"rx")===undefined?$rx:get($t,"rx")))+"\"\n        class=\"plate "+esc((get($t,"closed")?"closed":''))+"\"/>\n  "+draw_base_sheen($t);
+if(((get($t,"ball") && (!get($t,"compact"))) && (get($t,"h")>=117))){
+out+="\n  "+draw_valve_big($t)+"\n  ";
+}
+else if((((!get($t,"compact")) && (get($t,"h")>=117)) && (!get($t,"icon_set")))){
+out+="\n  "+draw_faucet(16,13,0.74,(get($t,"open")!==false),get($t,"water_color"),(get($t,"open")===true))+"\n  ";
+}
+else {
+out+=draw_base_icon_c($t,(get($t,"icon") || "tap"),24);
+}
+out+="\n  ";
+if(((get($t,"ball") && (!get($t,"compact"))) && (get($t,"h")>=117))){
+out+="\n  ";
+}
+else if(((!get($t,"compact")) && (get($t,"h")>=117))){
+out+="\n  <circle cx=\""+esc((get($t,"w") - 26))+"\" cy=\"29\" r=\"7\" fill=\""+esc(get($t,"water_color"))+"\"/>\n  ";
+}
+else if((!get($t,"compact"))){
+out+="<circle cx=\""+esc(41)+"\" cy=\""+esc((((get($t,"h") - 27) / 2) + 4))+"\" r=\"5\" fill=\""+esc(get($t,"water_color"))+"\"\n          stroke=\"var(--tile)\" stroke-width=\"1.5\"/>\n  ";
+}
+else {
+out+="\n  <circle cx=\""+esc((get($t,"w") - 12))+"\" cy=\"12\" r=\"4.5\" fill=\""+esc(get($t,"water_color"))+"\"/>\n  ";
+}
+out+="\n  "+draw_base_caption($t,get($t,"status"))+"\n";
+return out;
+}
+function draw_tile_tv($t){
+var out='';
+out+="\n  ";
+var $k=get($t,"tvk");
+out+="\n  ";
+var $wh=get($k,"wheel");
+out+="\n  "+draw_base_plate($t)+"\n  <g class=\"tvw"+esc((get($t,"on")?"":" off"))+"\">\n    "+draw_base_soft_round(get($wh,"cx"),get($wh,"cy"),get($wh,"R"),get($wh,"sh"))+"\n    ";
+var $gid=str($uid)+str("tg")+str(get($t,"i"));
+out+="\n    <defs><path id=\""+esc($gid)+"\" d=\""+esc(get($wh,"gear"))+"\"/></defs>\n    <use href=\"#"+esc($gid)+"\" xlink:href=\"#"+esc($gid)+"\" class=\"key\"/>\n    ";
+if((get($base,"BEVEL")==="round")){
+out+="\n    <use href=\"#"+esc($gid)+"\" xlink:href=\"#"+esc($gid)+"\" fill=\"url(#"+esc($uid)+"gl)\"/>\n    ";
+}
+else if((get($base,"BEVEL")==="sharp")){
+out+="\n    <use href=\"#"+esc($gid)+"\" xlink:href=\"#"+esc($gid)+"\" fill=\"url(#"+esc($uid)+"bev)\"/>\n    <circle cx=\""+esc(get($wh,"cx"))+"\" cy=\""+esc(get($wh,"cy"))+"\" r=\""+esc(round((get($wh,"R") * 0.84),1))+"\" class=\"key kface\"/>\n    ";
+}
+out+="\n    ";
+(get($wh,"arrows")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $a=item;
+out+="<path d=\""+esc(get($a,"tri"))+"\" class=\"tvw-ar\" data-k=\""+esc(get($a,"key"))+"\"/>";
+});
+out+="\n    "+draw_base_soft_round(get($wh,"cx"),get($wh,"cy"),get($wh,"ok"),(get($wh,"sh") * 0.5))+"\n    <circle cx=\""+esc(get($wh,"cx"))+"\" cy=\""+esc(get($wh,"cy"))+"\" r=\""+esc(get($wh,"ok"))+"\" class=\"tvw-ok\" data-k=\"ok\"/>\n    <circle cx=\""+esc(get($wh,"cx"))+"\" cy=\""+esc(get($wh,"cy"))+"\" r=\""+esc(get($wh,"ok"))+"\" fill=\"url(#"+esc($uid)+"gl)\"/>\n    ";
+if((get($wh,"R")>=30)){
+out+="\n    <text x=\""+esc(get($wh,"cx"))+"\" y=\""+esc((get($wh,"cy") + (get($wh,"ok_font") * 0.36)))+"\" font-size=\""+esc(get($wh,"ok_font"))+"\"\n          text-anchor=\"middle\" class=\"tvw-okt\">OK</text>\n    ";
+}
+out+="\n    ";
+(get($k,"buttons")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $b=item;
+out+="\n    "+draw_base_soft_round(get($b,"cx"),get($b,"cy"),get($b,"r"),1.2)+"\n    <circle cx=\""+esc(get($b,"cx"))+"\" cy=\""+esc(get($b,"cy"))+"\" r=\""+esc(get($b,"r"))+"\" class=\"key\" data-k=\""+esc(get($b,"key"))+"\"/>\n    <use href=\"#"+esc($uid)+"ic-"+esc(((get($b,"key")==="back")?"undo":"home"))+"\"\n         xlink:href=\"#"+esc($uid)+"ic-"+esc(((get($b,"key")==="back")?"undo":"home"))+"\"\n         x=\""+esc((get($b,"cx") - (get($b,"icon") / 2)))+"\" y=\""+esc((get($b,"cy") - (get($b,"icon") / 2)))+"\" width=\""+esc(get($b,"icon"))+"\" height=\""+esc(get($b,"icon"))+"\"\n         class=\"tvw-ic\"/>\n    ";
+});
+out+="\n  </g>\n  ";
+if((get($k,"kind")==="low")){
+out+="\n  <text x=\"18\" y=\""+esc(((get($t,"h") / 2) - 2))+"\" class=\"name\">"+esc(get($t,"low_title"))+"</text>\n  <text x=\"18\" y=\""+esc(((get($t,"h") / 2) + 16))+"\" class=\"status"+esc(((get($t,"on") && get($t,"app"))?" tv-app":''))+"\">"+esc(get($t,"low_sub"))+"</text>\n  ";
+}
+else {
+out+="\n  "+draw_base_caption($t,get($t,"status"))+"\n  ";
+}
+out+="\n  ";
+if(get($wh,"arrows")){
+(get($wh,"arrows")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $a=item;
+out+="<path d=\""+esc(get($a,"zone"))+"\" fill=\"transparent\" data-zone=\"tv:"+esc(get($a,"key"))+"\"/>";
+});
+out+="\n  <circle cx=\""+esc(get($wh,"cx"))+"\" cy=\""+esc(get($wh,"cy"))+"\" r=\""+esc(get($wh,"ok"))+"\" fill=\"transparent\" data-zone=\"tv:ok\"/>\n  ";
+}
+out+="\n  ";
+(get($k,"buttons")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $b=item;
+out+="\n  <circle cx=\""+esc(get($b,"cx"))+"\" cy=\""+esc(get($b,"cy"))+"\" r=\""+esc((get($b,"r") + 6))+"\" fill=\"transparent\" data-zone=\"tv:"+esc(get($b,"key"))+"\"/>\n  ";
+});
+out+="\n";
+return out;
+}
+function draw_tile_switch($t){
+var out='';
+out+="\n  "+draw_base_plate($t)+"\n  ";
+if(get($t,"key")){
+out+="\n    "+draw_base_rocker($t)+"\n  ";
+}
+else if(((get($t,"icon")==="toggle") && (!get($t,"compact")))){
+out+="\n    "+draw_base_toggle($t)+"\n  ";
+}
+else {
+out+="\n    "+draw_base_icon_c($t,((get($t,"icon")!=="toggle")?get($t,"icon"):"power"),24)+"\n  ";
+}
+out+="\n  ";
+if((!get($t,"key"))){
+out+=draw_base_value_tr($t);
+}
+out+="\n  "+draw_base_caption($t,get($t,"status"))+"\n";
+return out;
+}
 function draw_base_plate($t){
 var out='';
 out+="\n  <rect x=\"1\" y=\"1\" width=\""+esc((get($t,"w") - 2))+"\" height=\""+esc((get($t,"h") - 2))+"\" rx=\""+esc((get($t,"rx")===undefined?$rx:get($t,"rx")))+"\"\n        class=\"plate "+esc((get($t,"on")?"on":''))+"\"/>";
@@ -451,7 +1031,7 @@ out+="\n    <linearGradient id=\""+esc($id)+"fog\" x1=\"0\" y1=\"0\" x2=\"0\" y2
 }
 out+="\n  </defs>\n  <rect width=\""+esc(get($t,"w"))+"\" height=\""+esc(get($t,"h"))+"\" fill=\"url(#"+esc($id)+"sky)\"/>\n  ";
 (get($k,"stars")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $s=item;
 out+="<circle cx=\""+esc(get($s,"x"))+"\" cy=\""+esc(get($s,"y"))+"\" r=\""+esc(get($s,"r"))+"\" fill=\"#FFFFFF\" opacity=\""+esc(get($s,"op"))+"\"/>";
 });
@@ -473,13 +1053,13 @@ out+="\n  ";
 }
 out+="\n  ";
 (get($k,"clouds")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $c=item;
 out+="<ellipse cx=\""+esc(get($c,"cx"))+"\" cy=\""+esc(get($c,"cy"))+"\" rx=\""+esc(get($c,"rx"))+"\" ry=\""+esc(get($c,"ry"))+"\" fill=\"url(#"+esc($id)+"cl)\"/>";
 });
 out+="\n  ";
 (get($k,"hills")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $hl=item;
 out+="<path d=\""+esc(get($hl,"d"))+"\" fill=\""+esc(get($hl,"fill"))+"\"/>";
 });
@@ -491,7 +1071,7 @@ out+="\n  ";
 if(get($k,"rain")){
 out+="<g stroke=\""+esc(get($k,"rain_color"))+"\" stroke-width=\""+esc(round((1.1 * Number($fs)),2))+"\" stroke-linecap=\"round\" opacity=\".55\">\n  ";
 (get($k,"rain")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $r=item;
 out+="<line x1=\""+esc(get($r,"x1"))+"\" y1=\""+esc(get($r,"y1"))+"\" x2=\""+esc(get($r,"x2"))+"\" y2=\""+esc(get($r,"y2"))+"\"/>";
 });
@@ -501,7 +1081,7 @@ out+="\n  ";
 if(get($k,"snow")){
 out+="<g fill=\"#FFFFFF\" opacity=\".85\">\n  ";
 (get($k,"snow")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $f=item;
 out+="<circle cx=\""+esc(get($f,"x"))+"\" cy=\""+esc(get($f,"y"))+"\" r=\""+esc(get($f,"r"))+"\"/>";
 });
@@ -580,7 +1160,7 @@ out+="\n  ";
 var $y0=(((get($t,"h") / 2) + 5) - ((($n - 1) * 17) / 2));
 out+="\n  ";
 ($lines||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $line=item;
 out+="\n  <text x=\""+esc($lx)+"\" y=\""+esc(($y0 + (get($loop,"index0") * 17)))+"\" class=\"name\">"+esc($line)+"</text>\n  ";
 });
@@ -605,13 +1185,13 @@ out+="\n  ";
 var $s=get($t,"screen");
 out+="\n  <defs>\n    <filter id=\""+esc($uid)+"acpg\" filterUnits=\"userSpaceOnUse\" x=\"-100\" y=\"-100\" width=\""+esc((get($s,"w") + 200))+"\" height=\""+esc((get($s,"h") + 200))+"\"><feGaussianBlur stdDeviation=\""+esc(get(get($s,"blur"),0))+"\"/></filter>\n    <filter id=\""+esc($uid)+"acps\" filterUnits=\"userSpaceOnUse\" x=\"-100\" y=\"-100\" width=\""+esc((get($s,"w") + 200))+"\" height=\""+esc((get($s,"h") + 200))+"\"><feGaussianBlur stdDeviation=\""+esc(get(get($s,"blur"),1))+"\"/></filter>\n    <clipPath id=\""+esc($uid)+"acp-clip\"><rect width=\""+esc(get($s,"wl"))+"\" height=\""+esc(get($s,"h"))+"\"/></clipPath>\n  </defs>\n  <g class=\"acs acp acw "+esc(get($s,"tone"))+esc(((!get($t,"on"))?" off":''))+"\"\n     data-cx=\""+esc(get($s,"cx"))+"\" data-cy=\""+esc(get($s,"cy"))+"\" data-r=\""+esc(get($s,"r"))+"\" data-rr=\""+esc(get($s,"rr"))+"\" data-dpd=\""+esc(get($s,"dpd"))+"\"\n     data-asp=\""+esc(get($s,"a_sp"))+"\" data-val=\""+esc(get($s,"value"))+"\" data-lo=\""+esc(get($s,"lo"))+"\" data-hi=\""+esc(get($s,"hi"))+"\"\n     data-cur=\""+esc(((!(get($s,"cur")===null))?get($s,"cur"):""))+"\" data-box=\""+esc(get($s,"box").join(","))+"\" data-labr=\""+esc(get($s,"lab_r"))+"\"\n     data-w=\""+esc(get($s,"w"))+"\" data-h=\""+esc(get($s,"h"))+"\" data-wl=\""+esc(get($s,"wl"))+"\" data-fs=\""+esc(get($s,"fs"))+"\" data-on=\""+esc((get($t,"on")?"1":"0"))+"\"\n     data-notarget=\""+esc((get($s,"no_target")?"1":"0"))+"\" data-orient=\""+esc(get($s,"orient"))+"\" data-arc=\"1\"\n     data-fanstate=\""+esc(get($s,"fan_state"))+"\">\n    <rect width=\""+esc(get($s,"w"))+"\" height=\""+esc(get($s,"h"))+"\" class=\"acs-bg\"/>"+"<g data-z=\"wheel\" clip-path=\"url(#"+esc($uid)+"acp-clip)\">\n      <rect x=\""+esc(get(get($s,"wheel_hit"),0))+"\" y=\""+esc(get(get($s,"wheel_hit"),1))+"\" width=\""+esc(get(get($s,"wheel_hit"),2))+"\" height=\""+esc(get(get($s,"wheel_hit"),3))+"\" fill=\"transparent\"/>\n      <path d=\""+esc(get($s,"inner"))+"\" class=\"acw-inner\"/>\n      <path d=\""+esc(get($s,"rim"))+"\" class=\"acw-rim\"/>\n      <g class=\"acw-col\">\n        <path d=\""+esc((get($s,"seg") || "M 0,0"))+"\" data-k=\"g1\" class=\"acs-seg"+esc(((!get($s,"seg"))?" acs-hid":''))+"\" stroke-width=\""+esc(get(get($s,"glow"),0))+"\" filter=\"url(#"+esc($uid)+"acpg)\"/>\n        <path d=\""+esc((get($s,"seg") || "M 0,0"))+"\" data-k=\"g2\" class=\"acs-seg"+esc(((!get($s,"seg"))?" acs-hid":''))+"\" stroke-width=\""+esc(get(get($s,"glow"),1))+"\" filter=\"url(#"+esc($uid)+"acps)\"/>\n        <path d=\""+esc((get($s,"seg") || "M 0,0"))+"\" data-k=\"g3\" class=\"acs-seg"+esc(((!get($s,"seg"))?" acs-hid":''))+"\" stroke-width=\""+esc(get(get($s,"glow"),2))+"\"/>\n      </g>\n      <g class=\"acs-scale\">\n        ";
 (get($s,"ticks")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $k=item;
 out+="\n        <g class=\"acs-tk"+esc((((get($k,"t")<get($s,"lo")) || (get($k,"t")>get($s,"hi")))?" acs-hid":''))+"\" data-t=\""+esc(get($k,"t"))+"\">\n          <line x1=\""+esc(get($k,"x1"))+"\" y1=\""+esc(get($k,"y1"))+"\" x2=\""+esc(get($k,"x2"))+"\" y2=\""+esc(get($k,"y2"))+"\" class=\"acw-tk"+esc((get($k,"major")?" mj":''))+"\"\n                stroke-width=\""+esc((get($k,"major")?get($s,"tk_w"):get($s,"tk_w2")))+"\"/>\n        </g>\n        ";
 });
 out+="\n        ";
 (get($s,"labels")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $l=item;
 out+="\n        <text x=\""+esc(get($l,"x"))+"\" y=\""+esc(get($l,"y"))+"\" font-size=\""+esc(get($s,"lab"))+"\" text-anchor=\"middle\" data-t=\""+esc(get($l,"t"))+"\"\n              class=\"acs-lab"+esc((get($l,"sel")?" sel":''))+esc((get($l,"hide")?" acs-hid":''))+"\" transform=\"rotate("+esc(get($l,"rot"))+" "+esc(get($l,"x"))+" "+esc(get($l,"ry"))+")\">"+esc(get($l,"text"))+"</text>\n        ";
 });
@@ -637,7 +1217,7 @@ out+="<tspan\n          class=\"acd-deg\" font-size=\""+esc(get($n,"deg"))+"\" d
 }
 out+="</text>";
 (get($s,"discs")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $d=item;
 out+="\n    <g data-z=\""+esc(get($d,"zone"))+"\"";
 if((get($d,"zone")!=="fan")){
@@ -652,11 +1232,11 @@ out+="\n    <g data-z=\"back\">\n      <circle cx=\""+esc(get($b,"x"))+"\" cy=\"
 var $p=get($s,"power");
 out+="\n    <g data-z=\"power\">\n      <circle cx=\""+esc(get($p,"x"))+"\" cy=\""+esc(get($p,"y"))+"\" r=\""+esc(get($p,"r"))+"\" class=\"acs-pw\"/>\n      <path d=\"M "+esc((get($p,"x") - (get($p,"r") * 0.27)))+","+esc((get($p,"y") - (get($p,"r") * 0.27)))+" A "+esc((get($p,"r") * 0.38))+","+esc((get($p,"r") * 0.38))+" 0 1 0 "+esc((get($p,"x") + (get($p,"r") * 0.27)))+","+esc((get($p,"y") - (get($p,"r") * 0.27)))+" M "+esc(get($p,"x"))+","+esc((get($p,"y") - (get($p,"r") * 0.52)))+" L "+esc(get($p,"x"))+","+esc((get($p,"y") - (get($p,"r") * 0.08)))+"\"\n            class=\"acs-pw-ink\" stroke-width=\""+esc((get($p,"r") * 0.1))+"\"/>\n    </g>";
 (get($s,"sheets")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $sh=item;
 out+="\n    <g class=\"acs-ch\" data-sheet=\""+esc(get($sh,"name"))+"\">\n      <rect width=\""+esc(get($s,"w"))+"\" height=\""+esc(get($sh,"h"))+"\" class=\"acs-ch-bg\" data-z=\"ch-bg\"/>\n      <rect y=\""+esc((get($sh,"h") - 1))+"\" width=\""+esc(get($s,"w"))+"\" height=\"1\" class=\"acs-ch-line\"/>\n      ";
 (get($sh,"items")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $c=item;
 out+="\n      <g data-z=\"pick\" ";
 if((get($sh,"name")==="mode")){
@@ -709,13 +1289,13 @@ out+="<path d=\""+esc(get($s,"teeth"))+"\" class=\"acs-disk\"/>";
 }
 out+="\n        ";
 (get($s,"ticks")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $k=item;
 out+="\n        <g class=\"acs-tk"+esc((get($k,"hide")?" acs-hid":''))+"\" data-t=\""+esc(get($k,"t"))+"\">\n        <line x1=\""+esc(get($k,"ox1"))+"\" y1=\""+esc(get($k,"oy1"))+"\" x2=\""+esc(get($k,"ox2"))+"\" y2=\""+esc(get($k,"oy2"))+"\" class=\"acs-to"+esc((get($k,"major")?" mj":''))+"\"\n              stroke-width=\""+esc((get($k,"major")?get($s,"tk_w"):get($s,"tk_w2")))+"\"/>\n        <line x1=\""+esc(get($k,"ix1"))+"\" y1=\""+esc(get($k,"iy1"))+"\" x2=\""+esc(get($k,"ix2"))+"\" y2=\""+esc(get($k,"iy2"))+"\" class=\"acs-ti"+esc((get($k,"major")?" mj":''))+"\"\n              stroke-width=\""+esc((get($k,"major")?get($s,"tk_w"):get($s,"tk_w2")))+"\"/>\n        </g>\n        ";
 });
 out+="\n        ";
 (get($s,"labels")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $l=item;
 out+="\n        <text x=\""+esc(get($l,"x"))+"\" y=\""+esc(get($l,"y"))+"\" font-size=\""+esc(get($s,"lab_size"))+"\" text-anchor=\"middle\" dominant-baseline=\"central\"\n              data-t=\""+esc(get($l,"t"))+"\" class=\"acs-lab"+esc((get($l,"hide")?" acs-hid":''))+"\" transform=\"rotate("+esc(get($l,"rot"))+" "+esc(get($l,"x"))+" "+esc(get($l,"y"))+")\">"+esc(get($l,"text"))+"</text>\n        ";
 });
@@ -741,7 +1321,7 @@ out+=draw_shade(get($f,"x"),get($f,"y"),(get($f,"r") + (3 * get($f,"rg"))),$s)+"
 }
 out+="\n      <circle cx=\""+esc(get($f,"x"))+"\" cy=\""+esc(get($f,"y"))+"\" r=\""+esc(get($f,"hit"))+"\" fill=\"transparent\"/>\n      ";
 (get($f,"rings")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $g=item;
 out+="\n      <circle cx=\""+esc(get($f,"x"))+"\" cy=\""+esc(get($f,"y"))+"\" r=\""+esc(get($g,"r"))+"\" data-ring=\""+esc(get($g,"i"))+"\"\n              class=\"acs-ring in"+esc((((get($t,"on") && get($f,"ring")) && (get($g,"i")<=get($f,"ring")))?" on":''))+esc(((get($t,"on") && (["auto","quiet"].indexOf(get($f,"state"))>=0))?" auto":''))+"\"\n              stroke-width=\""+esc(((get($t,"on") && (get($g,"i")===get($f,"ring")))?get($f,"sw_on"):get($f,"sw")))+"\"/>\n      ";
 });
@@ -754,7 +1334,7 @@ out+="\n        <text x=\""+esc(get($f,"bx"))+"\" y=\""+esc(get($f,"by"))+"\" fo
 }
 out+="\n      </g>\n    </g>";
 (["vdial","hdial"]||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $key=item;
 out+="\n    ";
 var $d=get($s,$key);
@@ -769,7 +1349,7 @@ out+="\n      <path d=\""+esc(get($d,"gear"))+"\" fill=\"url(#"+esc($uid)+"bev)\
 }
 out+="\n      ";
 (get($d,"arrows")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $a=item;
 out+="\n      <path d=\""+esc(get($a,"d"))+"\" data-i=\""+esc(get($a,"i"))+"\" class=\"acs-arrow"+esc((get($a,"on")?" on":''))+"\"\n            stroke-width=\""+esc(((get($a,"on") && (!get($d,"auto")))?get($d,"aw_on"):get($d,"aw")))+"\"/>\n      ";
 });
@@ -786,7 +1366,7 @@ out+="\n    <g data-z=\"back\">\n      "+draw_shade(get($b,"x"),get($b,"y"),get(
 var $p=get($s,"power");
 out+="\n    <g data-z=\"power\">\n      "+draw_shade(get($p,"x"),get($p,"y"),get($p,"r"),$s)+"\n      <circle cx=\""+esc(get($p,"x"))+"\" cy=\""+esc(get($p,"y"))+"\" r=\""+esc(get($p,"r"))+"\" class=\"acs-pw\"/>\n      <path d=\"M "+esc((get($p,"x") - (get($p,"r") * 0.27)))+","+esc((get($p,"y") - (get($p,"r") * 0.27)))+" A "+esc((get($p,"r") * 0.38))+","+esc((get($p,"r") * 0.38))+" 0 1 0 "+esc((get($p,"x") + (get($p,"r") * 0.27)))+","+esc((get($p,"y") - (get($p,"r") * 0.27)))+" M "+esc(get($p,"x"))+","+esc((get($p,"y") - (get($p,"r") * 0.52)))+" L "+esc(get($p,"x"))+","+esc((get($p,"y") - (get($p,"r") * 0.08)))+"\"\n            class=\"acs-pw-ink\" stroke-width=\""+esc((get($p,"r") * 0.1))+"\"/>\n    </g>"+"<g class=\"acs-ch\">\n      <rect width=\""+esc(get($s,"w"))+"\" height=\""+esc((get($s,"ch_h") + 18))+"\" class=\"acs-ch-bg\" data-z=\"ch-bg\"/>\n      <rect y=\""+esc((get($s,"ch_h") + 17))+"\" width=\""+esc(get($s,"w"))+"\" height=\"1\" class=\"acs-ch-line\"/>\n      ";
 (get($s,"chooser")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $c=item;
 out+="\n      <g data-z=\"pick\" data-mode=\""+esc(get($c,"key"))+"\">\n        <rect x=\""+esc(get($c,"x"))+"\" y=\""+esc(get($s,"ch_y"))+"\" width=\""+esc(get($c,"w"))+"\" height=\""+esc(get($s,"ch_pill"))+"\" rx=\""+esc((get($s,"ch_pill") / 2))+"\"\n              class=\"acs-pill"+esc((get($c,"on")?" on":''))+"\"/>\n        ";
 if((get($c,"key")==="auto")){
@@ -812,13 +1392,13 @@ out+="<tspan\n          font-size=\""+esc(get(get($a,"num"),"deg"))+"\" dy=\""+e
 }
 out+="</text>\n    <path d=\""+esc(get($a,"inner"))+"\" class=\"acw-inner\"/>\n    ";
 (get($a,"ticks")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $k=item;
 out+="\n    <line x1=\""+esc(get($k,"x1"))+"\" y1=\""+esc(get($k,"y1"))+"\" x2=\""+esc(get($k,"x2"))+"\" y2=\""+esc(get($k,"y2"))+"\" class=\"acw-tk"+esc((get($k,"major")?" mj":''))+"\"/>\n    ";
 });
 out+="\n    ";
 (get($a,"labels")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $l=item;
 out+="\n    <text x=\""+esc(get($l,"x"))+"\" y=\""+esc(get($l,"y"))+"\" font-size=\""+esc((get($l,"sel")?get($a,"lab_sel"):get($a,"lab")))+"\" text-anchor=\"middle\"\n          class=\"acw-lab"+esc((get($l,"sel")?" sel":''))+"\" transform=\"rotate("+esc(get($l,"rot"))+" "+esc(get($l,"x"))+" "+esc(get($l,"ry"))+")\">"+esc(get($l,"text"))+"</text>\n    ";
 });
@@ -838,14 +1418,14 @@ out+="<tspan\n          class=\"acd-deg\" font-size=\""+esc(get($n,"deg"))+"\" d
 }
 out+="</text>\n    ";
 (get($a,"discs")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $kind=item[0];
 var $ic=item[1];
 out+="\n    ";
 if(($kind==="fan")){
 out+="\n    <g class=\"acl"+esc((get($ic,"auto")?" swing":''))+"\">\n      <circle cx=\""+esc(get($ic,"cx"))+"\" cy=\""+esc(get($ic,"cy"))+"\" r=\""+esc(get($ic,"r"))+"\" class=\"acl-bg\"/>\n      ";
 (get($ic,"blades")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="\n      <path d=\""+esc(get($b,"d"))+"\" class=\"acl-b acw-blade"+esc((get($b,"act")?" act":''))+"\" stroke-width=\""+esc((((get($b,"act") && (!get($ic,"auto")))?1.6:1.15) * get($a,"fs")))+"\"/>\n      ";
 });
@@ -854,7 +1434,7 @@ out+="\n      <circle cx=\""+esc(get($ic,"cx"))+"\" cy=\""+esc(get($ic,"cy"))+"\
 else {
 out+="\n    <g class=\"acl"+esc(((get($ic,"swing") && get($t,"on"))?" swing":''))+"\">\n      <circle cx=\""+esc(get($ic,"cx"))+"\" cy=\""+esc(get($ic,"cy"))+"\" r=\""+esc(get($ic,"r"))+"\" class=\"acl-bg\"/>\n      ";
 (get($ic,"blades")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="\n      <line x1=\""+esc(get($b,"x1"))+"\" y1=\""+esc(get($b,"y1"))+"\" x2=\""+esc(get($b,"x2"))+"\" y2=\""+esc(get($b,"y2"))+"\" stroke-width=\""+esc(get($b,"w"))+"\"\n            class=\"acl-b"+esc(((get($b,"act") && get($t,"on"))?" act":''))+"\"/>\n      ";
 });
@@ -875,13 +1455,13 @@ out+="<path d=\""+esc(get($d,"teeth"))+"\" class=\"acd-disk\"/>";
 }
 out+="\n    <path d=\""+esc((get($d,"seg") || "M 0,0"))+"\" class=\"acd-seg"+esc(((!get($d,"seg"))?" acd-hid":''))+"\" stroke-width=\""+esc(get($d,"seg_w"))+"\"/>\n    <g class=\"acd-scale\">\n      ";
 (get($d,"ticks")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $k=item;
 out+="\n      <g class=\"acd-tk"+esc((get($k,"hide")?" acd-hid":''))+"\" data-t=\""+esc(get($k,"t"))+"\">\n      <line x1=\""+esc(get($k,"ox1"))+"\" y1=\""+esc(get($k,"oy1"))+"\" x2=\""+esc(get($k,"ox2"))+"\" y2=\""+esc(get($k,"oy2"))+"\" class=\"acd-to"+esc((get($k,"major")?" mj":''))+"\"\n            stroke-width=\""+esc((get($k,"major")?get($d,"tk_w"):get($d,"tk_w2")))+"\"/>\n      <line x1=\""+esc(get($k,"ix1"))+"\" y1=\""+esc(get($k,"iy1"))+"\" x2=\""+esc(get($k,"ix2"))+"\" y2=\""+esc(get($k,"iy2"))+"\" class=\"acd-ti"+esc((get($k,"major")?" mj":''))+"\"\n            stroke-width=\""+esc((get($k,"major")?get($d,"tk_w"):get($d,"tk_w2")))+"\"/>\n      </g>\n      ";
 });
 out+="\n      ";
 (get($d,"labels")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $l=item;
 out+="\n      <text x=\""+esc(get($l,"x"))+"\" y=\""+esc(get($l,"y"))+"\" font-size=\""+esc(get($d,"lab_size"))+"\" text-anchor=\"middle\" data-t=\""+esc(get($l,"t"))+"\"\n            class=\"acd-lab"+esc((get($l,"hide")?" acd-hid":''))+"\" transform=\"rotate("+esc(get($l,"rot"))+" "+esc(get($l,"x"))+" "+esc(get($l,"ry"))+")\">"+esc(get($l,"text"))+"</text>\n      ";
 });
@@ -893,7 +1473,7 @@ out+="\n    </g>\n    <line x1=\""+esc(get(get($d,"mark"),"x1"))+"\" y1=\""+esc(
 var $m=get($d,"mode");
 out+="\n    <g class=\"acd-ic\"><use href=\"#"+esc($uid)+"ic-"+esc(get($m,"icon"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc(get($m,"icon"))+"\"\n         x=\""+esc(get($m,"ix"))+"\" y=\""+esc(get($m,"iy"))+"\" width=\""+esc(get($m,"isize"))+"\" height=\""+esc(get($m,"isize"))+"\"/></g>\n    <text x=\""+esc(get($m,"x"))+"\" y=\""+esc(get($m,"y"))+"\" font-size=\""+esc(get($m,"size"))+"\" text-anchor=\"end\" class=\"acd-word\">"+esc(get($m,"word"))+"</text>\n    ";
 (get($m,"bars")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="\n    <rect x=\""+esc(get($b,"x"))+"\" y=\""+esc(get($b,"y"))+"\" width=\""+esc(get($b,"w"))+"\" height=\""+esc(get($b,"h"))+"\" rx=\"1.4\" class=\"acd-bar"+esc((get($b,"on")?" on":''))+"\"/>\n    ";
 });
@@ -903,11 +1483,11 @@ out+="\n    <text x=\""+esc(get($m,"fan_x"))+"\" y=\""+esc(get($m,"fan_y"))+"\" 
 }
 out+="\n  </g>\n  </g>\n  <rect x=\"1\" y=\"1\" width=\""+esc((get($t,"w") - 2))+"\" height=\""+esc((get($t,"h") - 2))+"\" rx=\""+esc((get($t,"rx")===undefined?$rx:get($t,"rx")))+"\" class=\"rim\"/>\n  ";
 (get($d,"icons")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $ic=item;
 out+="\n  <g class=\"acl"+esc(((get($ic,"swing") && get($t,"on"))?" swing":''))+"\">\n    <circle cx=\""+esc(get($ic,"cx"))+"\" cy=\""+esc(get($ic,"cy"))+"\" r=\""+esc(get($ic,"r"))+"\" class=\"acl-bg\"/>\n    ";
 (get($ic,"blades")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="\n    <line x1=\""+esc(get($b,"x1"))+"\" y1=\""+esc(get($b,"y1"))+"\" x2=\""+esc(get($b,"x2"))+"\" y2=\""+esc(get($b,"y2"))+"\" stroke-width=\""+esc(get($b,"w"))+"\"\n          class=\"acl-b"+esc(((get($b,"act") && get($t,"on"))?" act":''))+"\"/>\n    ";
 });
@@ -925,7 +1505,7 @@ var $p=get($t,"pad");
 var $id=str($uid)+str("fcpad");
 out+="\n  "+draw_fc_defs($id)+"\n  <rect width=\""+esc(get($p,"w"))+"\" height=\""+esc(get($p,"h"))+"\" class=\"fcp-bg\"/>\n  <g transform=\"translate("+esc(get($p,"dx"))+" "+esc(get($p,"dy"))+") scale("+esc(get($p,"k"))+")\" class=\"fcp fcpad "+esc(get($p,"tone"))+esc(((!get($t,"enabled"))?" off":''))+"\"\n     data-fcpad=\"1\" data-top=\""+esc(get($p,"top"))+"\" data-bot=\""+esc(get($p,"bot"))+"\" data-smin=\""+esc(get($p,"smin"))+"\" data-smax=\""+esc(get($p,"smax"))+"\"\n     data-lo=\""+esc(get($p,"lo"))+"\" data-hi=\""+esc(get($p,"hi"))+"\" data-step=\""+esc(get($p,"step"))+"\" data-sx=\""+esc(get($p,"sx"))+"\"\n     data-cur=\""+esc(((!(get($p,"cur_y")===null))?get($p,"cur_y"):""))+"\" data-cap=\""+esc(get($p,"cap_y"))+"\"\n     data-target=\""+esc(((!(get($p,"target")===null))?get($p,"target"):""))+"\" data-seg=\""+esc(get(get($p,"lcd"),"seg").join(","))+"\"\n     data-on=\""+esc((get($t,"enabled")?"1":"0"))+"\">"+"<g data-z=\"back\">\n      <circle cx=\"30\" cy=\"34\" r=\"20\" class=\"fcp-btn\"/>\n      <path d=\"M33.6,25 L24,34 L33.6,43\" class=\"fcp-btn-ink\"/>\n    </g>\n    <text x=\"195\" y=\"40\" font-size=\"17\" font-weight=\"600\" text-anchor=\"middle\" class=\"fcp-ink\">"+esc(get($p,"title"))+"</text>\n    <g data-z=\"power\">\n      <circle cx=\"360\" cy=\"34\" r=\"20\" class=\"fcp-pw"+esc((get($t,"enabled")?" on":''))+"\"/>\n      <path d=\"M354.6,28.6 A7.6,7.6 0 1 0 365.4,28.6 M360,23.6 L360,32.4\" class=\"fcp-pw-ink\"/>\n    </g>";
 (get($p,"modes")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $m=item;
 out+="\n    <g data-z=\"mode\" data-v=\""+esc(get($m,"value"))+"\" class=\""+esc((get($m,"on")?"fcp-col":''))+"\">\n      <rect x=\""+esc(get($m,"x"))+"\" y=\""+esc(get($p,"my"))+"\" width=\""+esc(get($m,"w"))+"\" height=\""+esc(get($p,"mh"))+"\" rx=\""+esc((get($p,"mh") / 2))+"\" class=\"fcp-pill"+esc((get($m,"on")?" on":''))+"\"/>\n      <use href=\"#"+esc($uid)+"ic-"+esc(get($m,"icon"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc(get($m,"icon"))+"\" x=\""+esc(get($m,"ix"))+"\" y=\""+esc((get($p,"my") + 13))+"\" width=\"18\" height=\"18\" class=\"fcp-pill-ic"+esc((get($m,"on")?" on":''))+"\"/>\n      <text x=\""+esc(get($m,"tx"))+"\" y=\""+esc((get($p,"my") + 27))+"\" font-size=\"14\" font-weight=\"600\" class=\"fcp-pill-t"+esc((get($m,"on")?" on":''))+"\">"+esc(get($m,"word"))+"</text>\n    </g>\n    ";
 });
@@ -938,7 +1518,7 @@ if((!(get($p,"valve")===null))){
 out+="\n    <g class=\""+esc(((get($p,"valve") && get($t,"enabled"))?"fcp-col":"fcp-dimc"))+"\">\n      <use href=\"#"+esc($uid)+"ic-drop\" xlink:href=\"#"+esc($uid)+"ic-drop\" x=\""+esc((get($p,"now_x") + 128))+"\" y=\""+esc((get($p,"now_y") - 34))+"\" width=\"16\" height=\"16\"/>\n      <text x=\""+esc((get($p,"now_x") + 214))+"\" y=\""+esc((get($p,"now_y") - 21))+"\" font-size=\"13\" font-weight=\"600\" text-anchor=\"end\" class=\"fcp-word\">"+esc((get($p,"valve")?"клапан":"закрыт"))+"</text>\n    </g>\n    ";
 }
 (get($p,"keys")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $k=item;
 out+="\n    <g data-z=\"key\" data-v=\""+esc(get($k,"value"))+"\">"+draw_fc_key($k,get($p,"ky"),get($p,"kh"),$id,20)+"</g>\n    ";
 });
@@ -960,7 +1540,7 @@ var $p=get($t,"panel");
 var $id=str($uid)+str("fc")+str(get($t,"i"));
 out+="\n  "+draw_fc_defs($id)+"\n  <g transform=\"translate("+esc(get($p,"dx"))+" "+esc(get($p,"dy"))+") scale("+esc(get($p,"k"))+")\" class=\"fcp "+esc(get($p,"tone"))+esc(((!get($t,"enabled"))?" off":''))+"\"\n data-fcl=\"1\" data-top=\""+esc(get($p,"top"))+"\" data-bot=\""+esc(get($p,"bot"))+"\" data-smin=\""+esc(get($p,"smin"))+"\" data-smax=\""+esc(get($p,"smax"))+"\"\n     data-cap=\""+esc(get($p,"cap_y"))+"\" data-cur=\""+esc(((!(get($p,"cur_y")===null))?get($p,"cur_y"):""))+"\" data-seg=\""+esc(get(get($p,"lcd"),"seg").join(","))+"\">\n    "+draw_fc_slider($p,$id)+"\n    "+draw_fc_grille(get($p,"grille"))+"\n    "+draw_fc_lcd(get($p,"lcd"))+"\n    <g class=\"fcp-capg\">"+draw_fc_cap($p,$id)+"</g>"+"<text x=\"340\" y=\"26\" text-anchor=\"end\" font-size=\"11\" class=\"tag\">"+esc(get($p,"title"))+"</text>\n    <text x=\""+esc(get($p,"right"))+"\" y=\"26\" font-size=\"11\" class=\"fcp-dim\">сейчас</text>\n    <text x=\""+esc(get($p,"right"))+"\" y=\"52\" font-size=\"24\" class=\"fcp-num\">"+esc(get($p,"current"))+"<tspan font-size=\"13\" dy=\"-10\">°</tspan></text>\n    ";
 (get($p,"keys")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $k=item;
 out+=draw_fc_key($k,get($p,"ky"),get($p,"kh"),$id);
 });
@@ -985,7 +1565,7 @@ out+="<path d=\""+esc(get($k,"b_fill"))+"\" class=\"sph-fill\" stroke-width=\""+
 }
 out+="\n    ";
 (get($k,"dots")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $d=item;
 out+="\n    <circle cx=\""+esc(get($d,"x"))+"\" cy=\""+esc(get($d,"y"))+"\" r=\""+esc(get($k,"dot_r"))+"\" fill=\""+esc(get($d,"c"))+"\" opacity=\""+esc((get($t,"on")?".95":".8"))+"\"/>\n    ";
 });
@@ -1002,13 +1582,13 @@ out+="\n  ";
 var $k=get($t,"knob");
 out+="\n  <g class=\"knob "+esc(get($k,"state"))+"\">\n    ";
 (get($k,"ticks")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $x=item;
 out+="\n    <line x1=\""+esc(get($x,"x1"))+"\" y1=\""+esc(get($x,"y1"))+"\" x2=\""+esc(get($x,"x2"))+"\" y2=\""+esc(get($x,"y2"))+"\"\n          class=\"kt"+esc((get($x,"major")?" mj":''))+"\" stroke-width=\""+esc((get($x,"major")?get($k,"tick_w2"):get($k,"tick_w")))+"\"/>\n    ";
 });
 out+="\n    ";
 (get($k,"labels")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $l=item;
 out+="\n    <text x=\""+esc(get($l,"x"))+"\" y=\""+esc(get($l,"y"))+"\" font-size=\""+esc(get($k,"lab"))+"\" text-anchor=\"middle\" class=\"kl\">"+esc(get($l,"text"))+"</text>\n    ";
 });
@@ -1059,7 +1639,7 @@ out+="\n  ";
 var $horiz=(get($k,"kind")==="wide");
 out+="\n  <g class=\"roller "+esc((get($t,"on")?"on":''))+"\">\n    <rect x=\""+esc((get($k,"kx") - 4))+"\" y=\""+esc((get($k,"ky") - 4))+"\" width=\""+esc((get($k,"kw") + 8))+"\" height=\""+esc((get($k,"kh") + 8))+"\" rx=\"5\" class=\"slot\"/>\n    <rect x=\""+esc(get($k,"kx"))+"\" y=\""+esc(get($k,"ky"))+"\" width=\""+esc(get($k,"kw"))+"\" height=\""+esc(get($k,"kh"))+"\" rx=\"2\" class=\"drum\"/>\n    ";
 (get($k,"ribs")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $r=item;
 out+="\n    <line x1=\""+esc(get($r,"x1"))+"\" y1=\""+esc(get($r,"y1"))+"\" x2=\""+esc(get($r,"x2"))+"\" y2=\""+esc(get($r,"y2"))+"\" class=\"rib\" stroke-width=\""+esc(get($r,"w"))+"\" opacity=\""+esc(get($r,"op"))+"\"/>\n    ";
 if($horiz){
@@ -1086,6 +1666,154 @@ out+="\n    "+draw_base_diode({"x":(get(get($k,"led"),"x") - 13),"y":(get(get($k
 out+="\n  </g>\n";
 return out;
 }
+function draw_clock_narrow($t){
+var out='';
+out+="\n  <g data-clock-layout=\"low\" data-clock-mode=\"clock_weather\">\n    <g data-clock-block=\"clock-fill\">"+draw_fill_items((get($t,"clock_fill")||[]).filter(function(x){return ["time","date"].indexOf(get(x,"role"))>=0;}))+"</g>\n    <g data-clock-block=\"weather-fill\">"+draw_fill_items((get($t,"clock_fill")||[]).filter(function(x){return ["time","date"].indexOf(get(x,"role"))<0;}))+"</g>\n    <line x1=\""+esc(get($t,"clock_fill_split"))+"\" y1=\"6\" x2=\""+esc(get($t,"clock_fill_split"))+"\" y2=\""+esc((get($t,"h") - 6))+"\" class=\"tick\" style=\"stroke-width:1px;opacity:.35\"/>\n  </g>\n";
+return out;
+}
+function draw_clock_composite($t){
+var out='';
+out+="\n  ";
+if((get($t,"clock_layout")==="low")){
+out+="\n    ";
+var $bw=354;
+var $bh=75;
+out+="\n  ";
+}
+else if((get($t,"clock_layout")==="wide")){
+out+="\n    ";
+var $bw=354;
+var $bh=170;
+out+="\n  ";
+}
+else if((get($t,"clock_layout")==="tall")){
+out+="\n    ";
+var $bw=177;
+var $bh=255;
+out+="\n  ";
+}
+else if((get($t,"clock_layout")==="tower")){
+out+="\n    ";
+var $bw=177;
+var $bh=340;
+out+="\n  ";
+}
+else {
+out+="\n    ";
+var $bw=170;
+var $bh=170;
+out+="\n  ";
+}
+out+="\n  ";
+var $s=Math.min.apply(null,[(get($t,"w") / $bw),(get($t,"h") / $bh)]);
+out+="\n  ";
+var $dx=((get($t,"w") - ($bw * $s)) / 2);
+out+="\n  ";
+var $dy=((get($t,"h") - ($bh * $s)) / 2);
+out+="\n  <g data-clock-layout=\""+esc(get($t,"clock_layout"))+"\" data-clock-mode=\"clock_weather\"\n     ";
+if(((($s!==1) || $dx) || $dy)){
+out+="transform=\"translate("+esc($dx)+","+esc($dy)+") scale("+esc($s)+")\"";
+}
+out+=">\n    ";
+if((get($t,"clock_layout")==="low")){
+out+="\n      "+draw_clock_low($t)+"\n      <g transform=\"translate(177,0)\">"+draw_weather_low($t)+"</g>\n      <line x1=\"177\" y1=\"6\" x2=\"177\" y2=\"69\" class=\"tick\" style=\"stroke-width:1px;opacity:.35\"/>\n    ";
+}
+else if((get($t,"clock_layout")==="wide")){
+out+="\n      "+draw_clock_square($t)+"\n      <g transform=\"translate(177,0)\">"+draw_weather_square($t)+"</g>\n      <line x1=\"177\" y1=\"25\" x2=\"177\" y2=\"145\" class=\"tick\" style=\"stroke-width:1px;opacity:.35\"/>\n    ";
+}
+else if((get($t,"clock_layout")==="tall")){
+out+="\n      "+draw_clock_square($t)+"\n      <g transform=\"translate(3.5,170)\">"+draw_weather_half($t)+"</g>\n      <line x1=\"16\" y1=\"170\" x2=\"161\" y2=\"170\" class=\"tick\" style=\"stroke-width:1px;opacity:.35\"/>\n    ";
+}
+else if((get($t,"clock_layout")==="tower")){
+out+="\n      "+draw_clock_square($t)+"\n      <g transform=\"translate(0,170)\">"+draw_weather_square($t)+"</g>\n      <line x1=\"16\" y1=\"170\" x2=\"161\" y2=\"170\" class=\"tick\" style=\"stroke-width:1px;opacity:.35\"/>\n    ";
+}
+else {
+out+="\n      "+draw_clock_half($t)+"\n      <g transform=\"translate(0,85)\">"+draw_weather_half($t)+"</g>\n      <line x1=\"16\" y1=\"85\" x2=\"154\" y2=\"85\" class=\"tick\" style=\"stroke-width:1px;opacity:.35\"/>\n    ";
+}
+out+="\n  </g>\n";
+return out;
+}
+function draw_clock_fill($t){
+var out='';
+out+="\n  <g data-clock-layout=\"single-"+esc(get($t,"clock_mode"))+"\" data-clock-mode=\""+esc(get($t,"clock_mode"))+"\">\n    <g data-clock-block=\""+esc(((get($t,"clock_mode")==="clock")?"clock":"weather"))+"-fill\">"+draw_fill_items(get($t,"clock_fill"))+"</g>\n  </g>\n";
+return out;
+}
+function draw_clock_single($t){
+var out='';
+out+="\n  ";
+if((get($t,"clock_layout")==="low")){
+out+="\n    ";
+var $bw=177;
+var $bh=75;
+out+="\n  ";
+}
+else {
+out+="\n    ";
+var $bw=177;
+var $bh=170;
+out+="\n  ";
+}
+out+="\n  ";
+var $s=Math.min.apply(null,[(get($t,"w") / $bw),(get($t,"h") / $bh)]);
+out+="\n  ";
+var $dx=((get($t,"w") - ($bw * $s)) / 2);
+out+="\n  ";
+var $dy=((get($t,"h") - ($bh * $s)) / 2);
+out+="\n  <g data-clock-layout=\"single-"+esc(get($t,"clock_mode"))+"\" data-clock-mode=\""+esc(get($t,"clock_mode"))+"\"\n     transform=\"translate("+esc($dx)+","+esc($dy)+") scale("+esc($s)+")\">\n    ";
+if((get($t,"clock_mode")==="clock")){
+out+="\n      ";
+if((get($t,"clock_layout")==="low")){
+out+=draw_clock_low($t);
+}
+else {
+out+=draw_clock_square($t);
+}
+out+="\n    ";
+}
+else {
+out+="\n      ";
+if((get($t,"clock_layout")==="low")){
+out+=draw_weather_low($t);
+}
+else {
+out+=draw_weather_square($t);
+}
+out+="\n    ";
+}
+out+="\n  </g>\n";
+return out;
+}
+function draw_base_soft_rect($x,$y,$w,$h,$r,$dy){
+var out='';
+out+="\n  ";
+if(($DEPTH==="neumo")){
+out+="\n  ";
+var $o=round((($dy * 0.9) + 1),1);
+out+="\n  ";
+([3.0,1.8,0.6]||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $g=item;
+out+="\n  <rect x=\""+esc(round((($x - $g) - $o),1))+"\" y=\""+esc(round((($y - $g) - $o),1))+"\" width=\""+esc(round(($w + (2 * $g)),1))+"\"\n        height=\""+esc(round(($h + (2 * $g)),1))+"\" rx=\""+esc(round(($r + $g),1))+"\" class=\"key-hl\" opacity=\".3\"/>\n  <rect x=\""+esc(round((($x - $g) + $o),1))+"\" y=\""+esc(round((($y - $g) + $o),1))+"\" width=\""+esc(round(($w + (2 * $g)),1))+"\"\n        height=\""+esc(round(($h + (2 * $g)),1))+"\" rx=\""+esc(round(($r + $g),1))+"\" class=\"key-sh\" opacity=\".16\"/>\n  ";
+});
+out+="\n  ";
+}
+else if(($DEPTH!=="flat")){
+out+="\n  ";
+([3.0,1.8,0.6]||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $g=item;
+out+="\n  <rect x=\""+esc(round(($x - $g),1))+"\" y=\""+esc(round((($y + $dy) - ($g * 0.5)),1))+"\" width=\""+esc(round(($w + (2 * $g)),1))+"\"\n        height=\""+esc(round(($h + (2 * $g)),1))+"\" rx=\""+esc(round(($r + $g),1))+"\" class=\"key-sh\" opacity=\".07\"/>\n  ";
+});
+out+="\n  ";
+}
+out+="\n";
+return out;
+}
+function draw_calpage($x,$y,$s,$day,$wd){
+var out='';
+out+="\n  <g class=\"calp\">\n    "+draw_base_soft_rect($x,$y,$s,($s * 1.06),5,1.5)+"\n    <rect x=\""+esc($x)+"\" y=\""+esc($y)+"\" width=\""+esc($s)+"\" height=\""+esc(round(($s * 1.06),1))+"\" rx=\"5\" class=\"calp-page\"/>\n    <path d=\"M"+esc($x)+","+esc(($y + 5))+" a5,5 0 0 1 5,-5 h"+esc(($s - 10))+" a5,5 0 0 1 5,5 v"+esc(round((($s * 0.3) - 5),1))+" h"+esc((-$s))+"z\" class=\"calp-band\"/>\n    <text x=\""+esc(($x + ($s / 2)))+"\" y=\""+esc(round(($y + ($s * 0.235)),1))+"\" font-size=\""+esc(round(($s * 0.2),1))+"\" text-anchor=\"middle\" class=\"calp-wd\">"+esc(str($wd).toUpperCase())+"</text>\n    <text x=\""+esc(($x + ($s / 2)))+"\" y=\""+esc(round(($y + ($s * 0.88)),1))+"\" font-size=\""+esc(round(($s * 0.5),1))+"\" text-anchor=\"middle\" class=\"calp-day\">"+esc($day)+"</text>\n    <rect x=\""+esc(round((($x + ($s * 0.27)) - 1.5),1))+"\" y=\""+esc(($y - 3))+"\" width=\"3\" height=\"7\" rx=\"1.5\" class=\"calp-ring\"/>\n    <rect x=\""+esc(round((($x + ($s * 0.73)) - 1.5),1))+"\" y=\""+esc(($y - 3))+"\" width=\"3\" height=\"7\" rx=\"1.5\" class=\"calp-ring\"/>\n  </g>\n";
+return out;
+}
 function draw_base_sheen($t,$on){
 var out='';
 if($on===undefined)$on=false;
@@ -1096,6 +1824,90 @@ out+="\n  <rect x=\"1.5\" y=\"1.5\" width=\""+esc((get($t,"w") - 3))+"\" height=
 out+="\n";
 return out;
 }
+function draw_valve_big($t){
+var out='';
+out+="\n  ";
+var $py=round((get($t,"h") * 0.46),1);
+var $cx=round((get($t,"w") / 2),1);
+out+="\n  ";
+var $sy=($py - 21);
+out+="\n  <g class=\"vlv"+esc((get($t,"closed")?" shut":''))+esc(((get($t,"open")===null)?" nodata":''))+"\" clip-path=\"url(#"+esc($uid)+"clip"+esc(get($t,"i"))+")\">\n    <rect x=\"-2\" y=\""+esc(($py - 9))+"\" width=\""+esc((get($t,"w") + 4))+"\" height=\"18\" class=\"vlv-pipe\"/>\n    <line x1=\"0\" y1=\""+esc(($py - 9))+"\" x2=\""+esc(get($t,"w"))+"\" y2=\""+esc(($py - 9))+"\" class=\"vlv-hl\"/>\n    <line x1=\"0\" y1=\""+esc(($py + 9))+"\" x2=\""+esc(get($t,"w"))+"\" y2=\""+esc(($py + 9))+"\" class=\"vlv-edge\"/>\n    ";
+if(get($t,"open")){
+out+="\n    <rect x=\"0\" y=\""+esc(($py - 3))+"\" width=\""+esc(get($t,"w"))+"\" height=\"6\" rx=\"3\" fill=\""+esc(get($t,"water_color"))+"\" class=\"vlv-water\"/>\n    ";
+}
+else if(get($t,"closed")){
+out+="\n    <rect x=\"0\" y=\""+esc(($py - 3))+"\" width=\""+esc(($cx - 26))+"\" height=\"6\" rx=\"3\" fill=\""+esc(get($t,"water_color"))+"\" class=\"vlv-water\"/>\n    ";
+}
+out+="\n  </g>\n  <g class=\"vlv"+esc((get($t,"closed")?" shut":''))+esc(((get($t,"open")===null)?" nodata":''))+"\">\n    "+draw_base_soft_rect(($cx - 27),($py - 15),54,30,9,2)+"\n    ";
+([($cx - 40),($cx + 27)]||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $nx=item;
+out+="\n    <rect x=\""+esc($nx)+"\" y=\""+esc(($py - 13))+"\" width=\"13\" height=\"26\" rx=\"2.5\" class=\"vlv-nut\"/>\n    <line x1=\""+esc(($nx + 4.3))+"\" y1=\""+esc(($py - 12))+"\" x2=\""+esc(($nx + 4.3))+"\" y2=\""+esc(($py + 12))+"\" class=\"vlv-facet\"/>\n    <line x1=\""+esc(($nx + 8.7))+"\" y1=\""+esc(($py - 12))+"\" x2=\""+esc(($nx + 8.7))+"\" y2=\""+esc(($py + 12))+"\" class=\"vlv-facet\"/>\n    ";
+});
+out+="\n    <rect x=\""+esc(($cx - 27))+"\" y=\""+esc(($py - 15))+"\" width=\"54\" height=\"30\" rx=\"9\" class=\"vlv-body\"/>\n    <line x1=\""+esc(($cx - 20))+"\" y1=\""+esc(($py - 13.5))+"\" x2=\""+esc(($cx + 20))+"\" y2=\""+esc(($py - 13.5))+"\" class=\"vlv-hl\"/>\n    <rect x=\""+esc(($cx - 4.5))+"\" y=\""+esc($sy)+"\" width=\"9\" height=\"8\" rx=\"1.5\" class=\"vlv-nut\"/>\n    <g transform=\"rotate("+esc((get($t,"closed")?(-90):0))+" "+esc($cx)+" "+esc($sy)+")\">\n      "+draw_base_soft_rect(($cx - 7),($sy - 6),56,12,6,2)+"\n      <rect x=\""+esc(($cx - 7))+"\" y=\""+esc(($sy - 6))+"\" width=\"56\" height=\"12\" rx=\"6\" fill=\""+esc(get($t,"water_color"))+"\" class=\"vlv-lever\"/>\n      <line x1=\""+esc(($cx + 4))+"\" y1=\""+esc(($sy - 4.2))+"\" x2=\""+esc(($cx + 45))+"\" y2=\""+esc(($sy - 4.2))+"\" class=\"vlv-lever-hl\"/>\n    </g>\n    <circle cx=\""+esc($cx)+"\" cy=\""+esc($sy)+"\" r=\"5.5\" class=\"vlv-cap\"/>\n  </g>\n";
+return out;
+}
+function draw_faucet($x,$y,$k,$opened,$color,$drop){
+var out='';
+out+="\n  <g transform=\"translate("+esc($x)+" "+esc($y)+") scale("+esc($k)+")\" class=\"fct"+esc(((!$opened)?" shut":''))+"\">\n    <rect x=\"1\" y=\"28\" width=\"10\" height=\"38\" rx=\"5\"/>\n    <path d=\"M11,32.4H20M11,48H20M47,32.4H64A19,19 0 0 1 83,51.4V60.5M47,48H56.6A7.8,7.8 0 0 1 64.4,55.8V60.5M30,15.6V25M37.2,15.6V25\"/>\n    <rect x=\"64.4\" y=\"60.5\" width=\"18.6\" height=\"10.5\" rx=\"1.5\"/>\n    <rect x=\"20\" y=\"25\" width=\"27\" height=\"30\" rx=\"4\"/>\n    ";
+if($opened){
+out+="\n    <path d=\"M27.4,3H17A6,6 0 0 0 17,15H27.4M39.8,3H50A6,6 0 0 1 50,15H39.8\"/>\n    ";
+}
+else {
+out+="\n    <rect x=\"26.4\" y=\"2.2\" width=\"14.4\" height=\"13.6\" rx=\"5\"/>\n    ";
+}
+out+="\n    <circle cx=\"33.6\" cy=\"9\" r=\"6.4\"/>\n    ";
+if($drop){
+out+="\n    <path d=\"M73.7,77C70,83 66.3,86.6 66.3,91.3a7.4,7.4 0 0 0 14.8,0C81.1,86.6 77.4,83 73.7,77z\"\n          class=\"fct-drop\" style=\"fill:"+esc($color)+";stroke:"+esc($color)+"\"/>\n    ";
+}
+out+="\n  </g>\n";
+return out;
+}
+function draw_base_soft_round($cx,$cy,$r,$dy){
+var out='';
+out+="\n  ";
+if(($DEPTH==="neumo")){
+out+="\n  ";
+var $o=round((($dy * 1.3) + 1.5),1);
+out+="\n  <circle cx=\""+esc(round(($cx - $o),1))+"\" cy=\""+esc(round(($cy - $o),1))+"\" r=\""+esc(round(($r * 1.14),1))+"\" fill=\"url(#"+esc($uid)+"sphhl)\"/>\n  <circle cx=\""+esc(round(($cx + $o),1))+"\" cy=\""+esc(round(($cy + $o),1))+"\" r=\""+esc(round(($r * 1.14),1))+"\" fill=\"url(#"+esc($uid)+"sphsh)\"/>\n  ";
+}
+else if(($DEPTH!=="flat")){
+out+="\n  <circle cx=\""+esc($cx)+"\" cy=\""+esc(round(($cy + $dy),1))+"\" r=\""+esc(round(($r * 1.16),1))+"\" fill=\"url(#"+esc($uid)+"sphsh)\"/>\n  ";
+}
+out+="\n";
+return out;
+}
+function draw_base_rocker($t){
+var out='';
+out+="\n  ";
+var $k=get($t,"key");
+out+="\n  ";
+var $r=((get($k,"kw")>50)?16:11);
+out+="\n  <g class=\"rocker "+esc((get($t,"on")?"on":''))+"\">\n    "+draw_base_soft_rect(get($k,"kx"),get($k,"ky"),get($k,"kw"),get($k,"kh"),$r,2.5)+"\n    <rect x=\""+esc(get($k,"kx"))+"\" y=\""+esc(get($k,"ky"))+"\" width=\""+esc(get($k,"kw"))+"\" height=\""+esc(get($k,"kh"))+"\" rx=\""+esc($r)+"\" class=\"key\"/>";
+if(($BEVEL==="sharp")){
+out+="\n    <rect x=\""+esc(get($k,"kx"))+"\" y=\""+esc(get($k,"ky"))+"\" width=\""+esc(get($k,"kw"))+"\" height=\""+esc(get($k,"kh"))+"\" rx=\""+esc($r)+"\" fill=\"url(#"+esc($uid)+"bev)\"/>\n    <rect x=\""+esc((get($k,"kx") + 3))+"\" y=\""+esc((get($k,"ky") + 3))+"\" width=\""+esc((get($k,"kw") - 6))+"\" height=\""+esc((get($k,"kh") - 6))+"\" rx=\""+esc(($r - 2.5))+"\" class=\"key kface\"/>\n    ";
+}
+out+="\n    ";
+if(($BEVEL!=="none")){
+out+="\n    ";
+var $ins=(($BEVEL==="sharp")?3:0);
+out+="\n    <rect x=\""+esc((get($k,"kx") + $ins))+"\" y=\""+esc((get($k,"ky") + $ins))+"\" width=\""+esc((get($k,"kw") - (2 * $ins)))+"\" height=\""+esc((get($k,"kh") - (2 * $ins)))+"\" rx=\""+esc(($r - ($ins * 0.8)))+"\"\n          fill=\"url(#"+esc($uid)+esc((get($k,"horiz")?"keyh":"key"))+"-"+esc((get($t,"on")?"on":"off"))+")\"/>\n    ";
+}
+out+="\n    ";
+if(get($k,"horiz")){
+out+="\n    <line x1=\""+esc((get($k,"kx") + (get($k,"kw") / 2)))+"\" y1=\""+esc((get($k,"ky") + 8))+"\" x2=\""+esc((get($k,"kx") + (get($k,"kw") / 2)))+"\" y2=\""+esc(((get($k,"ky") + get($k,"kh")) - 8))+"\" class=\"key-split\"/>\n    ";
+}
+else {
+out+="\n    <line x1=\""+esc((get($k,"kx") + 8))+"\" y1=\""+esc((get($k,"ky") + (get($k,"kh") / 2)))+"\" x2=\""+esc(((get($k,"kx") + get($k,"kw")) - 8))+"\" y2=\""+esc((get($k,"ky") + (get($k,"kh") / 2)))+"\" class=\"key-split\"/>\n    ";
+}
+out+="\n    "+draw_base_diode(get($k,"led"),(!get($t,"on")),get($k,"horiz"))+"\n  </g>\n";
+return out;
+}
+function draw_base_toggle($t){
+var out='';
+out+="<g transform=\"translate(18,"+esc((((get($t,"h")<$LOW) && (!get($t,"compact")))?((get($t,"h") - 20) / 2):20))+")\">\n    <rect x=\"0\" y=\"0\" width=\"34\" height=\"20\" rx=\"10\" fill=\"none\"\n          stroke=\""+esc((get($t,"on")?"var(--active)":"var(--stroke)"))+"\" stroke-width=\"2.2\"/>\n    <circle cx=\""+esc((get($t,"on")?23:11))+"\" cy=\"10\" r=\"6.2\"\n            fill=\""+esc((get($t,"on")?"var(--active)":"var(--stroke)"))+"\"/>\n  </g>\n";
+return out;
+}
 function draw_base_title_text($t,$x,$y,$cls,$anchor){
 var out='';
 if($anchor===undefined)$anchor="start";
@@ -1103,7 +1915,7 @@ out+="\n  ";
 var $lines=(get($t,"title_lines") || [get($t,"title")]);
 out+="\n  ";
 ($lines||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $line=item;
 out+="\n  <text x=\""+esc($x)+"\" y=\""+esc(($y - ((($lines.length - 1) - get($loop,"index0")) * 17)))+"\"\n        class=\""+esc($cls)+"\" text-anchor=\""+esc($anchor)+"\">"+esc($line)+"</text>\n  ";
 });
@@ -1116,7 +1928,7 @@ out+="\n  ";
 if(($kind==="fan")){
 out+="\n    <g class=\"acl"+esc((get($ic,"auto")?" swing":''))+"\">\n      <circle cx=\""+esc(get($ic,"cx"))+"\" cy=\""+esc(get($ic,"cy"))+"\" r=\""+esc(get($ic,"r"))+"\" class=\"acl-bg\"/>\n      ";
 (get($ic,"blades")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="\n      <path d=\""+esc(get($b,"d"))+"\" class=\"acl-b acw-blade"+esc((get($b,"act")?" act":''))+"\" stroke-width=\""+esc((((get($b,"act") && (!get($ic,"auto")))?1.6:1.15) * $k))+"\"/>\n      ";
 });
@@ -1125,7 +1937,7 @@ out+="\n      <circle cx=\""+esc(get($ic,"cx"))+"\" cy=\""+esc(get($ic,"cy"))+"\
 else {
 out+="\n    <g class=\"acl"+esc(((get($ic,"swing") && $on)?" swing":''))+"\">\n      <circle cx=\""+esc(get($ic,"cx"))+"\" cy=\""+esc(get($ic,"cy"))+"\" r=\""+esc(get($ic,"r"))+"\" class=\"acl-bg\"/>\n      ";
 (get($ic,"blades")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="\n      <line x1=\""+esc(get($b,"x1"))+"\" y1=\""+esc(get($b,"y1"))+"\" x2=\""+esc(get($b,"x2"))+"\" y2=\""+esc(get($b,"y2"))+"\" stroke-width=\""+esc(get($b,"w"))+"\"\n            class=\"acl-b"+esc(((get($b,"act") && $on)?" act":''))+"\"/>\n      ";
 });
@@ -1177,7 +1989,7 @@ var out='';
 if($labels===undefined)$labels=true;
 out+="\n    ";
 (get($p,"ticks")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $k=item;
 out+="\n    <line x1=\""+esc(get($k,"x1"))+"\" y1=\""+esc(get($k,"y"))+"\" x2=\""+esc(get($k,"x2"))+"\" y2=\""+esc(get($k,"y"))+"\" class=\"fcp-tk"+esc((get($k,"major")?" mj":''))+"\"/>\n    ";
 if(($labels && (!(get($k,"label")===null)))){
@@ -1200,7 +2012,7 @@ function draw_fc_cap($p,$id){
 var out='';
 out+="\n    <rect x=\""+esc((get($p,"sx") - 20))+"\" y=\""+esc((get($p,"cap_y") - 9))+"\" width=\"40\" height=\"24\" rx=\"6\" class=\"fcp-shadow\" filter=\"url(#"+esc($id)+"sh)\"/>\n    <rect x=\""+esc((get($p,"sx") - 20))+"\" y=\""+esc((get($p,"cap_y") - 11))+"\" width=\"40\" height=\"22\" rx=\"6\" fill=\"url(#"+esc($id)+"cap)\" class=\"fcp-edge\"/>\n    ";
 ([(-5),0,5]||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $d=item;
 out+="\n    <line x1=\""+esc((get($p,"sx") - 13))+"\" y1=\""+esc((get($p,"cap_y") + $d))+"\" x2=\""+esc((get($p,"sx") + 13))+"\" y2=\""+esc((get($p,"cap_y") + $d))+"\" class=\"fcp-rib\"/>\n    <line x1=\""+esc((get($p,"sx") - 13))+"\" y1=\""+esc(((get($p,"cap_y") + $d) + 1.2))+"\" x2=\""+esc((get($p,"sx") + 13))+"\" y2=\""+esc(((get($p,"cap_y") + $d) + 1.2))+"\" class=\"fcp-hl\"/>\n    ";
 });
@@ -1213,7 +2025,7 @@ out+="\n    ";
 var $rx=round((get($g,"w") * 0.13),1);
 out+="\n    <rect x=\""+esc(get($g,"x"))+"\" y=\""+esc(get($g,"y"))+"\" width=\""+esc(get($g,"w"))+"\" height=\""+esc(get($g,"w"))+"\" rx=\""+esc($rx)+"\" class=\"fcp-well\"/>\n    <g class=\"fcp-col\">\n      <g>\n        ";
 (get($g,"blades")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="<path d=\""+esc($b)+"\" class=\"fcp-blade\"/>";
 });
@@ -1223,7 +2035,7 @@ out+="<animateTransform attributeName=\"transform\" type=\"rotate\" from=\"0 "+e
 }
 out+="\n      </g>\n    </g>\n    ";
 (get($g,"slats")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $y=item;
 out+="\n    <rect x=\""+esc((get($g,"x") + 4))+"\" y=\""+esc($y)+"\" width=\""+esc((get($g,"w") - 8))+"\" height=\""+esc(((get($g,"w") - 8) / 16))+"\" rx=\"1.5\" class=\"fcp-slat\"/>\n    <line x1=\""+esc((get($g,"x") + 5))+"\" y1=\""+esc(($y + 0.6))+"\" x2=\""+esc(((get($g,"x") + get($g,"w")) - 5))+"\" y2=\""+esc(($y + 0.6))+"\" class=\"fcp-hl\"/>\n    ";
 });
@@ -1234,13 +2046,13 @@ function draw_fc_lcd($l){
 var out='';
 out+="\n    <rect x=\""+esc(get($l,"x"))+"\" y=\""+esc(get($l,"y"))+"\" width=\""+esc(get($l,"w"))+"\" height=\""+esc(get($l,"h"))+"\" rx=\"9\" class=\"fcp-well\"/>\n    <rect x=\""+esc((get($l,"x") + 3))+"\" y=\""+esc((get($l,"y") + 3))+"\" width=\""+esc((get($l,"w") - 6))+"\" height=\""+esc((get($l,"h") - 6))+"\" rx=\"6.5\" class=\"fcp-lcd\"/>\n    <g class=\"fcp-lcdg\">\n    ";
 (get($l,"polys")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $q=item;
 out+="<polygon points=\""+esc(get($q,"p"))+"\" class=\""+esc((get($q,"on")?"fcp-ink":"fcp-ghost"))+"\"/>";
 });
 out+="\n    ";
 (get($l,"dots")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $d=item;
 out+="<circle cx=\""+esc(get($d,"x"))+"\" cy=\""+esc(get($d,"y"))+"\" r=\""+esc(get($d,"r"))+"\" class=\"fcp-ink\"/>";
 });
@@ -1250,7 +2062,7 @@ out+="<text x=\""+esc(get($l,"cx"))+"\" y=\""+esc(get($l,"cy"))+"\" font-size=\"
 }
 out+="\n    ";
 (get($l,"bars")||[]).forEach(function(item,index){
-var $loop={index0:index};
+var $loop={index0:index,index:index+1,first:index===0};
 var $b=item;
 out+="<rect x=\""+esc(get($b,"x"))+"\" y=\""+esc(get($b,"y"))+"\" width=\""+esc(get($b,"w"))+"\" height=\""+esc(get($b,"h"))+"\" rx=\"1\" class=\""+esc((get($b,"on")?"fcp-ink":"fcp-ghost"))+"\"/>";
 });
@@ -1303,20 +2115,125 @@ out+="\n  <rect x=\""+esc((get($d,"x") + 3))+"\" y=\""+esc((get($d,"y") + 1.2))+
 out+="\n";
 return out;
 }
-function draw_base_soft_round($cx,$cy,$r,$dy){
+function draw_fill_items($items){
 var out='';
 out+="\n  ";
-if(($DEPTH==="neumo")){
+($items||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $it=item;
+out+="\n    ";
+if((get($it,"kind")==="icon")){
+out+="\n    <use href=\"#"+esc($uid)+"ic-"+esc(get($it,"name"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc(get($it,"name"))+"\"\n         x=\""+esc(get($it,"x"))+"\" y=\""+esc(get($it,"y"))+"\" width=\""+esc(get($it,"size"))+"\" height=\""+esc(get($it,"size"))+"\" class=\"icon\"/>\n    ";
+}
+else {
+out+="\n    <text x=\""+esc(get($it,"x"))+"\" y=\""+esc(get($it,"y"))+"\" text-anchor=\""+esc(get($it,"anchor"))+"\" class=\""+esc(get($it,"cls"))+"\"\n          data-clock-"+esc(get($it,"role"))+"=\"true\" data-clock-fit=\""+esc(get($it,"fit_w"))+"\"\n          style=\"font-size:"+esc(get($it,"size"))+"px;"+esc(get($it,"style"))+"\"\n          ";
+if(get($it,"length")){
+out+="textLength=\""+esc(get($it,"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($it,"text"))+"</text>\n    ";
+}
 out+="\n  ";
-var $o=round((($dy * 1.3) + 1.5),1);
-out+="\n  <circle cx=\""+esc(round(($cx - $o),1))+"\" cy=\""+esc(round(($cy - $o),1))+"\" r=\""+esc(round(($r * 1.14),1))+"\" fill=\"url(#"+esc($uid)+"sphhl)\"/>\n  <circle cx=\""+esc(round(($cx + $o),1))+"\" cy=\""+esc(round(($cy + $o),1))+"\" r=\""+esc(round(($r * 1.14),1))+"\" fill=\"url(#"+esc($uid)+"sphsh)\"/>\n  ";
-}
-else if(($DEPTH!=="flat")){
-out+="\n  <circle cx=\""+esc($cx)+"\" cy=\""+esc(round(($cy + $dy),1))+"\" r=\""+esc(round(($r * 1.16),1))+"\" fill=\"url(#"+esc($uid)+"sphsh)\"/>\n  ";
-}
+});
 out+="\n";
 return out;
 }
+function draw_clock_low($t){
+var out='';
+out+="\n  <g data-clock-block=\"clock-low\">\n    <text x=\"88.5\" y=\"38\" text-anchor=\"middle\" class=\"wnow\" data-clock-time=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_low_time_fit"),"size"))+"px;letter-spacing:-1.2px;font-variant-numeric:tabular-nums\"\n          ";
+if(get(get($t,"clock_low_time_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_low_time_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"clock_time"))+"</text>\n    <text x=\"88.5\" y=\"55\" text-anchor=\"middle\" class=\"status\" data-clock-date=\"true\"\n          style=\"font-size:11.5px;font-weight:500\">"+esc(get($t,"clock_date"))+"</text>\n  </g>\n";
+return out;
+}
+function draw_weather_low($t){
+var out='';
+out+="\n  <g data-clock-block=\"weather-low\">\n    <use href=\"#"+esc($uid)+"ic-"+esc((get($t,"icon_now") || "sun"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc((get($t,"icon_now") || "sun"))+"\"\n         x=\"13\" y=\"6\" width=\"24\" height=\"24\" class=\"icon\"/>\n    <text x=\"161\" y=\"38\" text-anchor=\"end\" class=\"wnow\" data-clock-temp=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_low_temp_fit"),"size"))+"px;letter-spacing:-1px\"\n          ";
+if(get(get($t,"clock_low_temp_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_low_temp_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"now_temp"))+"</text>\n    ";
+if(get($t,"weather_desc")){
+out+="\n    <text x=\"88.5\" y=\"53\" text-anchor=\"middle\" class=\"status\" data-clock-desc=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_low_desc_fit"),"size"))+"px;font-weight:500\"\n          ";
+if(get(get($t,"clock_low_desc_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_low_desc_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"weather_desc"))+"</text>\n    ";
+}
+out+="\n    <text x=\"88.5\" y=\"68\" text-anchor=\"middle\" class=\"status\" data-clock-extra=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_low_extra_fit"),"size"))+"px;font-weight:500\"\n          ";
+if(get(get($t,"clock_low_extra_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_low_extra_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc((get($t,"extra") || "—"))+"</text>\n  </g>\n";
+return out;
+}
+function draw_clock_square($t){
+var out='';
+out+="\n  <g data-clock-block=\"clock-square\">\n    <text x=\"88.5\" y=\"93\" text-anchor=\"middle\" class=\"wnow\" data-clock-time=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_square_time_fit"),"size"))+"px;letter-spacing:-2px;font-variant-numeric:tabular-nums\"\n          ";
+if(get(get($t,"clock_square_time_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_square_time_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"clock_time"))+"</text>\n    <text x=\"88.5\" y=\"120\" text-anchor=\"middle\" class=\"status\" data-clock-date=\"true\"\n          style=\"font-size:15px;font-weight:500\">"+esc(get($t,"clock_date"))+"</text>\n  </g>\n";
+return out;
+}
+function draw_weather_square($t){
+var out='';
+out+="\n  <g data-clock-block=\"weather-square\">\n    <use href=\"#"+esc($uid)+"ic-"+esc((get($t,"icon_now") || "sun"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc((get($t,"icon_now") || "sun"))+"\"\n         x=\"13\" y=\"28\" width=\"36\" height=\"36\" class=\"icon\"/>\n    <text x=\"164\" y=\"66\" text-anchor=\"end\" class=\"wnow\" data-clock-temp=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_square_temp_fit"),"size"))+"px;letter-spacing:-1.5px\"\n          ";
+if(get(get($t,"clock_square_temp_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_square_temp_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"now_temp"))+"</text>\n    ";
+if(get($t,"weather_desc")){
+out+="\n    <text x=\"88.5\" y=\"92\" text-anchor=\"middle\" class=\"status\" data-clock-desc=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_square_desc_fit"),"size"))+"px;font-weight:500\"\n          ";
+if(get(get($t,"clock_square_desc_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_square_desc_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"weather_desc"))+"</text>\n    ";
+}
+out+="\n    ";
+(get($t,"clock_metrics")||[]).forEach(function(item,index){
+var $loop={index0:index,index:index+1,first:index===0};
+var $metric=item;
+out+="\n    <text x=\"164\" y=\""+esc((110 + (get($loop,"index0") * 17)))+"\" text-anchor=\"end\" class=\"status\" data-clock-metric=\"true\"\n          style=\"font-size:"+esc(get(get($metric,"fit"),"size"))+"px;font-weight:500\"\n          ";
+if(get(get($metric,"fit"),"length")){
+out+="textLength=\""+esc(get(get($metric,"fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($metric,"text"))+"</text>\n    ";
+});
+out+="\n  </g>\n";
+return out;
+}
+function draw_weather_half($t){
+var out='';
+out+="\n  <g data-clock-block=\"weather-half\">\n    <use href=\"#"+esc($uid)+"ic-"+esc((get($t,"icon_now") || "sun"))+"\" xlink:href=\"#"+esc($uid)+"ic-"+esc((get($t,"icon_now") || "sun"))+"\"\n         x=\""+esc(get($t,"clock_half_icon_x"))+"\" y=\"9\" width=\"24\" height=\"24\" class=\"icon\"/>\n    <text x=\""+esc(get($t,"clock_half_temp_x"))+"\" y=\"35\" class=\"wnow\" data-clock-temp=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_half_temp_fit"),"size"))+"px;letter-spacing:-1px\"\n          ";
+if(get(get($t,"clock_half_temp_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_half_temp_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"now_temp"))+"</text>\n    ";
+if(get($t,"weather_desc")){
+out+="\n    <text x=\"85\" y=\"51\" text-anchor=\"middle\" class=\"status\" data-clock-desc=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_half_desc_fit"),"size"))+"px;font-weight:500\"\n          ";
+if(get(get($t,"clock_half_desc_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_half_desc_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"weather_desc"))+"</text>\n    ";
+}
+out+="\n    <text x=\"85\" y=\"66\" text-anchor=\"middle\" class=\"status\" data-clock-extra=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_half_extra_fit"),"size"))+"px;font-weight:500\"\n          ";
+if(get(get($t,"clock_half_extra_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_half_extra_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc((get($t,"extra") || "—"))+"</text>\n  </g>\n";
+return out;
+}
+function draw_clock_half($t){
+var out='';
+out+="\n  <g data-clock-block=\"clock-half\">\n    <text x=\"85\" y=\"56\" text-anchor=\"middle\" class=\"wnow\" data-clock-time=\"true\"\n          style=\"font-size:"+esc(get(get($t,"clock_half_time_fit"),"size"))+"px;letter-spacing:-1.5px;font-variant-numeric:tabular-nums\"\n          ";
+if(get(get($t,"clock_half_time_fit"),"length")){
+out+="textLength=\""+esc(get(get($t,"clock_half_time_fit"),"length"))+"\" lengthAdjust=\"spacingAndGlyphs\"";
+}
+out+=">"+esc(get($t,"clock_time"))+"</text>\n    <text x=\"85\" y=\"77\" text-anchor=\"middle\" class=\"status\" data-clock-date=\"true\"\n          style=\"font-size:14px;font-weight:500\">"+esc(get($t,"clock_date"))+"</text>\n  </g>\n";
+return out;
+}
+if(p.type==='tv'&&!p.model.tvk)return draw_tile_switch(p.model);
 switch(p.type){
 case 'curtain':return draw_tile_curtain(p.model);
 case 'roller':return draw_tile_roller(p.model);
@@ -1325,4 +2242,15 @@ case 'fancoil':return draw_tile_fancoil(p.model);
 case 'light':return draw_tile_light(p.model);
 case 'thermostat':return draw_tile_thermostat(p.model);
 case 'dimmer':return draw_tile_dimmer(p.model);
+case 'chart':return draw_tile_chart(p.model);
+case 'forecast':return draw_tile_forecast(p.model);
+case 'clock':return draw_tile_clock(p.model);
+case 'scenes':return draw_tile_scenes(p.model);
+case 'camera':return draw_tile_camera(p.model);
+case 'list':return draw_tile_list(p.model);
+case 'agenda':return draw_tile_agenda(p.model);
+case 'today':return draw_tile_today(p.model);
+case 'valve':return draw_tile_valve(p.model);
+case 'tv':return draw_tile_tv(p.model);
+case 'switch':return draw_tile_switch(p.model);
 }}

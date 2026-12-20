@@ -1,0 +1,18 @@
+mqtt: {host: 127.0.0.1}
+panels:
+  data:
+    title: Данные
+    cols: 4
+    tiles:
+      - type: chart
+        title: Воздух
+        icon: co2
+        series:
+          - {channel: air/CO2, label: CO₂, unit: ppm}
+          - {channel: air/VOC, label: VOC}
+      - type: chart
+        icon: co2
+        series: [{channel: air/CO2, unit: ppm}]
+      - {type: clock, device: weather, w: 2, h: 1}
+      - {type: forecast, device: weather, w: 3, h: 2}
+      - {type: forecast, device: weather, w: 1, h: 1}

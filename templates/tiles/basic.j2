@@ -191,7 +191,7 @@
   {% else %}
   {{ base.caption(t, t.status) }}
   {% endif %}
-  {% if k.keys %}
+  {% if wh.arrows %}
   {#- зоны поверх всего: нажатие ловит самый верхний элемент -#}
   {% for a in wh.arrows %}<path d="{{ a.zone }}" fill="transparent" data-zone="tv:{{ a.key }}"/>{% endfor %}
   <circle cx="{{ wh.cx }}" cy="{{ wh.cy }}" r="{{ wh.ok }}" fill="transparent" data-zone="tv:ok"/>

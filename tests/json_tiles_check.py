@@ -21,9 +21,8 @@ client = web.app.test_client()
 
 JSON_TYPES = {"switch", "value", "header", "leak", "link", "scene",
               "dimmer", "light", "thermostat", "curtain", "roller", "ac", "fancoil"}
-# Сложные и не перенесённые в 1.123.0 типы: у них data-v2json быть не должно.
-SVG_ONLY = {"chart", "forecast", "clock", "camera", "calendar", "valve", "scenes", "list", "agenda", "today", "tv",
-            "screen"}
+JSON_TYPES.update(['chart', 'forecast', 'clock', 'camera', 'scenes', 'list', 'agenda', 'today', 'valve', 'tv'])
+SVG_ONLY = {"calendar", "screen"}
 ATTR = re.compile(r'<g data-art="([\w-]+)"[^>]*data-v2json=([\'"])(.*?)\2')
 
 
@@ -57,14 +56,14 @@ for name in _cfg.panels:
     # Слоты уникальны внутри панели (номер плитки - ключ полноэкранного вида).
     assert len(panel_slots) == len(set(panel_slots)), "%s: слоты повторяются" % name
 
-# 2) Переносятся ровно простые и интерактивные типы; сложные без атрибута.
+# 2) JSON получают только зарегистрированные типы.
 assert set(seen_json) <= JSON_TYPES, seen_json - JSON_TYPES
 assert {"switch", "value", "header", "leak", "link", "dimmer", "light",
         "thermostat"} <= seen_json, \
     "не хватает JSON-типов: %s" % ({"switch", "value", "header", "leak", "link",
                                     "dimmer", "light", "thermostat"} - seen_json)
 assert not (seen_json & SVG_ONLY), "сложные типы не должны иметь data-v2json"
-assert {"curtain","roller","ac","fancoil"} <= seen_json
+assert {"curtain","roller","ac","fancoil","chart","clock","camera","forecast","agenda","today","list","valve"} <= seen_json
 assert seen_svg >= {"ac", "fancoil", "curtain", "roller", "chart", "camera",
                     "valve"}, "в pilot не хватает сложных типов для смешанной панели"
 
@@ -90,7 +89,7 @@ for kind in ("scene", "link", "dimmer", "light", "thermostat"):
     assert json_tiles.payload(tile, conf) is not None, kind
 assert json_tiles.payload({"kind": "thermostat", "i": 0, "w": 170, "h": 170},
                           dict(theme="light", fs=1, look="classic")) is not None
-for kind in ("chart", "camera"):
+for kind in ("unknown", "screen"):
     assert json_tiles.payload({"kind": kind, "i": 0, "w": 170, "h": 170},
                               conf) is None, kind
 

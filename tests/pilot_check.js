@@ -18,6 +18,9 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   await p.waitForSelector("h1");
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await p.goto(base+'pilot.html');
+  await p.waitForSelector('#host [data-art="switch"][data-v2mode="json"]');
+  assert(await p.evaluate(()=>localFrames()));
+  await p.goto(base+'pilot.html?renderer=v1');
   await p.click('[data-nav="menu"]');
   await p.waitForSelector('#navmenu [data-renderer="v2"]');
   for (const [width,height] of [[390,844],[844,390],[320,520],[390,844]]){
@@ -35,7 +38,9 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   assert(await p.evaluate(()=>CONTROLS.renderer==='v2'));
   await p.click('[data-nav="menu"]');
   await p.click('#navmenu [data-renderer="v1"]');
-  await p.waitForURL(base+'pilot.html');
+  await p.waitForURL(base+'pilot.html?renderer=v1');
+  await p.reload();
+  assert.strictEqual(await p.evaluate(()=>CONTROLS.renderer),'v1');
   const kinds=new Set(), localKinds=new Set();
   for(const [name,theme] of [['pilot','light'],['devices','autumn'],['other','dark'],['unsupported','light'],['combined','graphite'],['equipment','autumn'],['planner','light']]){
     const url=base+name+'.html?theme='+theme;
@@ -44,7 +49,7 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
     await p.route('**/'+name+'.svg*',r=>r.fulfill({contentType:'image/svg+xml',body:svg}));
     let original;
     for(const mode of ['v1','v2']){
-      await p.goto(url+(mode==='v2'?'&renderer=v2&frames=0':''));
+      await p.goto(url+(mode==='v2'?'&renderer=v2&frames=0':'&renderer=v1'));
       await p.waitForSelector('#host [data-art]');
       await p.evaluate(()=>document.fonts.ready);
       assert.strictEqual(await p.evaluate(()=>CONTROLS.renderer),mode);

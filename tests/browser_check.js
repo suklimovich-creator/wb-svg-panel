@@ -441,7 +441,7 @@ async function editorFlow(browser) {
     //    и на экране ровно то, что прислал сервер
     {
       // Сравниваем с исходным русским SVG, включая заголовок уведомлений.
-      const p = await page('acc.html?lang=ru');
+      const p = await page('acc.html?lang=ru&renderer=v1');
       await p.evaluate(() => { MODE = 'list'; saveFold(); refresh(true); });
       await p.waitForTimeout(1500);
       const before = await p.evaluate(() => ({merged: perfMerged, n: document.querySelectorAll('#host [data-main] > *').length}));
@@ -556,7 +556,8 @@ async function editorFlow(browser) {
       const sent = (await log()).slice(n0);
       const val = topic => sent.filter(s => s[0] === topic).map(s => +s[1]);
       const bright = sent.filter(s => /Channel 1\/on$/.test(s[0])).map(s => +s[1]);
-      st.bright = bright; st.tgt2 = val('th/tgt/on'); st.ac2 = val(st.acTopic); st.temp2 = val(st.tempTopic);
+      st.bright = bright; st.tgt2 = val('th/tgt/on'); st.ac2 = val(st.acTopic.startsWith('@v2/') ? '/devices/ac_cool/controls/target_temp/on' : st.acTopic);
+      st.temp2 = val(st.tempTopic.startsWith('@v2/') ? '/devices/led/controls/CCT1 Temperature/on' : st.tempTopic);
       st.toggled = sent.some(s => s[0] === '/devices/dm/controls/K1/on' && s[1] === '0');
       ok('жесты на плитках', /tdrag/.test(st.cls) && st.ta === 'none'
          && bright.length && bright[bright.length - 1] > st.lvl * 100

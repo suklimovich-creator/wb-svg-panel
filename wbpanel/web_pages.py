@@ -327,7 +327,10 @@ def panel_html(name):
     preview = web.config.get("v2_enabled", True) is True and name in web.config.panels
     from .panel_contract import descriptor, LANGUAGES
     contract = None
-    if preview and request.args.get("renderer") == "v2":
+    # Old clients used fallback=render without an explicit renderer.
+    use_v2 = (preview and request.args.get("renderer", "v2") == "v2"
+              and (request.args.get("fallback") != "render" or "renderer" in request.args))
+    if use_v2:
         contract = descriptor(panel_conf, web.config.panels, request.args.get("lang"))
     html_page = wrapper_html()
     palette.refresh(0)
@@ -341,7 +344,7 @@ def panel_html(name):
             ("__CONTROLS__", json.dumps({
                 "voice": voice_enabled(web.config, name),
                 "v2": preview, "contract": contract,
-                "renderer": "v2" if preview and request.args.get("renderer") == "v2" else "v1",
+                "renderer": "v2" if use_v2 else "v1",
                 "section_mode": section_mode(panel_conf),
                 # V2-10: страница строит простые плитки из data-v2json.
                 "json": preview,

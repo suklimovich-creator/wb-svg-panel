@@ -26,6 +26,9 @@ for i in range(160):
     cases.append((client_grid.shape(tiles), cols, [y*32+x for _,y,x,w,h in placed]))
 
 client = web.app.test_client()
+for suffix in ("?renderer=v1", "?fallback=render"):
+    assert b'"renderer": "v1"' in client.get("/pilot.html" + suffix).data
+assert b'"renderer": "v2"' in client.get("/pilot.html").data
 html = client.get("/pilot.html?renderer=v2").get_data(as_text=True)
 controls = json.JSONDecoder().raw_decode(html.split("var CONTROLS = ", 1)[1])[0]
 payload = client.get("/api/v2/panels/pilot").get_json()

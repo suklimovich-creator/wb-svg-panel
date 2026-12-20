@@ -420,8 +420,10 @@ function applySvg(svg, seq, fresh){
   catch (error) {
     // Только повторный показ. Не повторяем запросы управления.
     var back = new URL(location.href);
-    if (localFrames()) back.searchParams.set('frames','0');
-    else back.searchParams.delete('renderer');
+    if (localFrames()) {
+      back.searchParams.set('renderer','v2');
+      back.searchParams.set('frames','0');
+    } else back.searchParams.set('renderer','v1');
     back.searchParams.set('fallback','render');
     location.replace(back.href);
   }

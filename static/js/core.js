@@ -448,7 +448,7 @@ function changeRenderer(mode){
   if (mode === CONTROLS.renderer) { closeMenu(); return; }
   var url = new URL(location.href);
   ['fallback','kinds','v2theme','v2cols','renderer'].forEach(function(k){url.searchParams.delete(k);});
-  if (mode === 'v2') url.searchParams.set('renderer','v2');
+  url.searchParams.set('renderer',mode === 'v2' ? 'v2' : 'v1');
   location.assign(url.href);
 }
 function drawCols(){

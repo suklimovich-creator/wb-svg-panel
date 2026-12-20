@@ -2,6 +2,42 @@
    сцена сохраняется между кадрами, включая привязки жестов и пультов.
    Тип задаёт реестр сервера через data-art. Вложенные кнопки и зоны
    не являются самостоятельными плитками. */
+// Major 2 is additive. Unknown or absent metadata keeps the SVG adapter.
+function v2Contract(c){
+  if (!arguments.length) c = typeof CONTROLS !== 'undefined' && CONTROLS.contract;
+  return c && c.schema === 'wb.panel' && /^2[.][0-9]+$/.test(c.version) &&
+    c.unit === 0.5 && c.renderer === 'svg' ? c : null;
+}
+function v2Text(key, fallback){
+  var c = v2Contract(), words = c && c.messages;
+  return words && typeof words[key] === 'string' ? words[key] : fallback;
+}
+var v2Adapters = Object.create(null);
+function v2Register(kind, adapter){
+  if (!kind || v2Adapters[kind] || !adapter || typeof adapter.create !== 'function' ||
+      typeof adapter.update !== 'function') throw Error('Invalid V2 renderer');
+  v2Adapters[kind] = adapter;
+}
+function v2Adapter(node){
+  var adapter = v2Kind(node) && v2Adapters[node.getAttribute('data-art')];
+  return adapter && adapter.input !== 'json' ? adapter : v2Svg;
+}
+// Только явно зарегистрированные типы. null оставляет плитку на SVG.
+function v2JsonTile(snapshot, tile, previous){
+  var c = snapshot && snapshot.version === 2 && v2Contract(snapshot.contract);
+  var adapter = tile && v2Adapters[tile.type];
+  if (!c || !adapter || adapter.input !== 'json' || !tile.supported ||
+      typeof tile.slot !== 'string' || !tile.state || !tile.actions) return null;
+  var binding = [snapshot.panel, snapshot.revision, tile.slot, tile.type, tile.id].join('|');
+  if (previous && previous._v2Binding === binding && adapter.update(previous,tile,c)) return previous;
+  var node = adapter.create(tile,c);
+  if (node) node._v2Binding = binding;
+  return node || null;
+}
+var v2Svg = {
+  create:function(src){ return document.importNode(src,true); },
+  update:function(dst,src){ v2Paint(dst,src); return true; }
+};
 function v2Supported(){
   try {
     var probe = document.createElementNS('http://www.w3.org/2000/svg','g');
@@ -35,7 +71,7 @@ function v2Attrs(dst, src){
 }
 function v2Create(src){
   // Перенос всего поддерева за один вызов, без JS-цикла по атрибутам SVG.
-  return document.importNode(src, true);
+  return v2Adapter(src).create(src);
 }
 function v2Panel(root){
   var group = root.querySelector('[data-main="1"]'), svg = document.importNode(root,false);
@@ -85,8 +121,7 @@ function v2Paint(dst,src){
 }
 function v2Update(dst,src){
   if (!v2Kind(src) || !v2SameControl(dst,src)) return false;
-  v2Paint(dst,src);
-  return true;
+  return v2Adapter(src).update(dst,src);
 }
 
 /* Сетка в полуячейках. Сначала закреплённые плитки, затем свободные.
@@ -135,18 +170,18 @@ function v2Layout(block, cols){
 }
 var v2Grids = {};
 function v2Grid(){
-  var plan=CONTROLS.grid;
+  var c=v2Contract(), plan=c ? c.grid : CONTROLS.grid;
   if (CONTROLS.renderer!=='v2' || !plan || !window.btoa) return null;
   var cols=COLS ? Math.min(12,Math.max(1,+COLS))*2 : plan.cols;
   if (!(cols>0 && cols<=24)) return null;
-  if (!v2Grids[cols]) {
+  if (!v2Grids[cols] || v2Grids[cols].id !== plan.id) {
     var bytes='';
     plan.blocks.forEach(function(block){
       v2Layout(block,cols).forEach(function(n){
         bytes+=String.fromCharCode(n>>8,n&255);
       });
     });
-    v2Grids[cols]={body:plan.id+'.'+btoa(bytes),ref:''};
+    v2Grids[cols]={id:plan.id,body:plan.id+'.'+btoa(bytes),ref:''};
   }
   return v2Grids[cols];
 }

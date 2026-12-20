@@ -16,7 +16,8 @@ const assert = require('assert');
       await p.waitForTimeout(100);
     }
     const fast = process.env.TABCACHE !== '0';
-    await p.goto(url+'tabs.html?renderer=v2&perf=1&tabcache='+(fast?'1':'0'));
+    const english = !!process.env.LEGACY;
+    await p.goto(url+'tabs.html?renderer=v2&perf=1&tabcache='+(fast?'1':'0')+(english?'&lang=en':''));
     await p.waitForSelector('#tabdock [data-tab="1"][data-folded="1"]');
     await p.waitForTimeout(1500);
     const n = Number(process.env.TABS || 30), times = [], sizes = {};
@@ -26,6 +27,7 @@ const assert = require('assert');
       await p.locator('#tabdock [data-tab="1"][data-section="'+target+'"]').first().tap({timeout:3000});
       await p.waitForFunction(k => !perfTab && document.querySelector('#tabdock [data-tab="1"][data-folded="0"]').dataset.section === k, target,{timeout:4000});
       times.push(Date.now()-start);
+      assert.strictEqual(await p.locator('#host svg > [data-main="1"]').count(),1);
       sizes[target] = await p.evaluate(() => host.getElementsByTagName('*').length);
       await p.waitForTimeout(180);
     }
@@ -61,7 +63,7 @@ const assert = require('assert');
     }
     assert(report.includes('v2') && report.includes('Разбор SVG') && report.includes('байт'));
     await p.locator('#perf .save').click();
-    await p.getByText('Сохранено на WB',{exact:true}).waitFor({timeout:5000});
+    await p.getByText(english?'Saved to WB':'Сохранено на WB',{exact:true}).waitFor({timeout:5000});
     const phone = await browser.newPage({viewport:{width:375,height:720}});
     await phone.goto(url+'diagnostics');
     await phone.locator('article summary').first().click();

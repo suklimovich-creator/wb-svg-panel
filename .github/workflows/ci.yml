@@ -76,6 +76,8 @@ jobs:
         # иначе.
         run: |
           pip install flask paho-mqtt pillow
+          pip install "jsonschema>=4.18,<5"
+          python tests/panel_schema_check.py
           python tests/render_check.py --soft
 
       - name: Инвентаризация и контракты элементов
@@ -116,6 +118,7 @@ jobs:
         run: |
           npm install --no-save --silent acorn@8 jsdom@26
           node tests/js_check.js
+          python tests/client_grid_check.py
           node tests/editor_dom_check.js
           node tests/editor_library_dom_check.js
           node tests/topic_picker_check.js

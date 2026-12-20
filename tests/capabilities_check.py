@@ -66,11 +66,23 @@ panels:
     assert registry.build(thermo, state)["data"]["enabled"] is None
     assert items["inline:home:s"]["actions"] == {}
     assert items["inline:home:d"]["state"]["brightness"]["value"] == 50
+    assert client.get(url+"home?version=3").status_code == 406
+    base = client.get(url+"home?version=2.1").get_json()
+    assert base["contract"]["locale"] == "ru"
+    assert client.get(url+"home?lang=xx").get_json() == base
+    assert client.get(url+"home?cols=3").get_json()["revision"] != base["revision"]
+    state.on_message("raw/b/level", "254")
+    changed = client.get(url+"home?version=2").get_json()
+    assert changed["sections"] != base["sections"] and changed["revision"] == base["revision"]
+    state.on_message("raw/b/level", "127")
     for name in ("home", "view"):
         result = client.get(url+name).get_json()
         tiles = result["sections"][0]["blocks"][0]["tiles"]
         assert result["version"] == 2 and tiles[0]["w"] == 3
         assert bool(tiles[0]["actions"]) == (name == "home")
+        assert result["interactive"] == (name == "home")
+        assert len({t["slot"] for t in tiles}) == len(tiles)
+        assert tiles[0]["id"] == "library:lamp"
         assert not tiles[-1]["supported"]
         for secret in ("sw/K1", "private", "raw/b", "/devices/", "command_topic"):
             assert secret not in json.dumps([exported, result])

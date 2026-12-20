@@ -1,7 +1,8 @@
 """Каталог из текущей конфигурации. Хранить между запросами нельзя."""
 from urllib.parse import quote
 
-from .assemble import resolve_sections
+from .assemble import resolve_sections, tile_blocks
+from .panel_contract import descriptor, revision
 from .capabilities import Capability
 from .const import STALE_AFTER
 from .editor_model import tile_lists
@@ -122,7 +123,7 @@ class Catalog:
         return dict(version=1, rooms=rooms, elements=list(self.items.values()),
                     diagnostics=self.diagnostics)
 
-    def panel(self, name, columns=None):
+    def panel(self, name, columns=None, language=None):
         panel = self.cfg.panels[name]
         interactive = panel.get("interactive", self.cfg.get("interactive", False)) is True
         cols = int(columns or panel.get("cols", 4)) * 2
@@ -141,14 +142,8 @@ class Catalog:
             for i, tile in enumerate(tiles):
                 indices.setdefault(id(tile), []).append(offset + i)
             offset += len(tiles)
-            blocks = [[]]
-            for conf in tiles:
-                if conf.get("auto_header"):
-                    blocks.append([])
-                else:
-                    blocks[-1].append(conf)
             section = []
-            for block in blocks:
+            for block in tile_blocks(tiles):
                 placed, rows = layout(block, cols)
                 items = []
                 for conf, y, x, w, h in placed:
@@ -156,11 +151,15 @@ class Catalog:
                     cap = self.capability(conf, panel)
                     entry = self.items.get(uid, {})
                     kind = resolve_type(conf, self.state)
-                    items.append(dict(index=indices[id(conf)].pop(0), id=uid, unit=unit if unit and len(unit) <= 12 else None, type=kind if kind in REGISTRY else "unknown",
+                    index = indices[id(conf)].pop(0)
+                    items.append(dict(index=index, slot="t%d" % index, id=uid, unit=unit if unit and len(unit) <= 12 else None, type=kind if kind in REGISTRY else "unknown",
                         title=title, room=room, x=x, y=y, w=w, h=h,
                         supported=bool(cap), state=cap.read() if cap else {},
                         actions=entry.get("actions", {}) if interactive else {}))
                 section.append(dict(rows=rows, tiles=items))
             sections.append(dict(title=titles.get(heading) if isinstance(heading, str) else None, blocks=section))
-        return dict(version=2, panel=name, columns=cols, sections=sections,
+        result = dict(version=2, panel=name, columns=cols, sections=sections,
+                    contract=descriptor(panel, self.cfg.panels, language), interactive=interactive,
                     title=field(doc, ("panels", name, "title"), panel.get("title")))
+        result["revision"] = revision(result)
+        return result

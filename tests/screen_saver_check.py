@@ -16,6 +16,13 @@ def main():
     response = client.get("/api/screen/panel-test")
     assert response.status_code == 200
     layout = response.get_json()
+    assert layout["version"] == 1
+    sections = _cfg.panels[layout["panel"]]["sections"]
+    sections.insert(0, {"title": "Пустая", "tiles": []})
+    try:
+        assert client.get("/api/screen/panel-test").get_json() == layout
+    finally:
+        sections.pop(0)
     assert "swipe" not in layout, "без swipe: true прежняя раскладка не меняется"
     saver = layout["screensaver"]
     assert saver["after"] == 300 and saver["every"] == 300

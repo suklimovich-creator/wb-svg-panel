@@ -69,7 +69,7 @@ ValueError для значения, ConnectionError при отсутствии 
 ## HTTP только для чтения
 
 GET /api/v2/panels/home возвращает JSON с полями version=2, panel, columns,
-title, sections[].title, sections[].blocks[].rows и tiles[]. Параметр cols задаёт 2–9 колонок. Координаты x, y от нуля и размеры w, h
+title, sections[].title, sections[].blocks[].rows и tiles[]. Параметр cols задаёт 1–12 колонок. Расширения и схема описаны в [контракте 2.1](../PANEL_CONTRACT.md). Координаты x, y от нуля и размеры w, h
 указаны в половинах плитки внутри блока. Поле index задаёт номер в плоском списке V1 с учётом автоматических заголовков. Для снимка используется GET /tile/home/{index}.svg?view=v2. В плитке доступны id, type, title,
 room, supported, state, actions. Остальные типы занимают место в сетке с
 supported=false и пустыми состояниями и действиями. Разметка SVG, произвольные

@@ -69,12 +69,15 @@ function prepareTab(){
   while (readyTabs.length >= 3 || readyCount + n > 4000) forgetTab(readyTabs[0].q);
   // Каждый подготовленный узел используется один раз. В кэш после
   // показа никогда не возвращается DOM с изменениями пользователя.
+  var group = document.createElementNS(SVG_NS, 'g');
+  group.setAttribute('data-main','1');
   for (var j = 0; j < nodes.length; j++) {
-    nodes[j] = document.importNode(nodes[j], true);
+    nodes[j] = v2Create(nodes[j]);
+    group.appendChild(nodes[j]);
     bind(nodes[j], true);
   }
   readyCount += n;
-  readyTabs.push({q:q, svg:hit.svg, strs:strs, nodes:nodes, count:n});
+  readyTabs.push({q:q, svg:hit.svg, strs:strs, group:group, count:n});
 }
 function remember(q, svg){
   if (svgCache[q] && svgCache[q].svg !== svg) forgetTab(q);
@@ -268,7 +271,7 @@ function sync(strs, nodesFor, cg){
   if (!need.length && same) { shownParts = strs; return true; }
   var fresh = nodesFor(need);
   if (!fresh) return false;
-  if (CONTROLS.renderer === 'v2' && same && !fresh.prepared) {
+  if (CONTROLS.renderer === 'v2' && same) {
     var replacements = [];
     replacements.local = fresh.local;
     for (var v = 0; v < need.length; v++) {
@@ -291,7 +294,9 @@ function sync(strs, nodesFor, cg){
     } else {
       var next = fresh[f++];
       // createContextualFragment уже дал локальный SVG. Не копируем его повторно.
-      var node = fresh.local ? next : document.importNode(next, true);
+      var adapter = CONTROLS.renderer === 'v2' ? v2Adapter(next) : null;
+      var node = adapter && adapter !== v2Svg ? adapter.create(next) :
+        (fresh.local ? next : document.importNode(next, true));
       cg.insertBefore(node, cursor);
       added.push(node);
     }
@@ -299,13 +304,13 @@ function sync(strs, nodesFor, cg){
   shownParts = strs;
   holds = newHolds;
   if (!same) perfMerged++;
-  if (!fresh.prepared) for (var b = 0; b < added.length; b++) bind(added[b], true);
+  for (var b = 0; b < added.length; b++) bind(added[b], true);
   if (added.length) bindPanel();
   return true;
 }
 
 /* Без разбора всей картинки - по тексту (1.48). false - не вышло. */
-function patchText(svg, at, headRaw){
+function patchText(svg, at, headRaw, switching){
   var cur = host.querySelector('svg');
   patchWhy = !cur || !shownParts ? 'первая' : '';
   if (patchWhy) return false;
@@ -314,21 +319,28 @@ function patchText(svg, at, headRaw){
   if (!cg) { patchWhy = 'нет группы'; return false; }
   if (kids(cg).length !== shownParts.length) { patchWhy = 'раскладка'; return false; }
   var prepared = null, tp = PERF ? perfNow() : 0;
-  if (fastTabs() && svg !== shownSvg) {
+  if (switching && fastTabs() && svg !== shownSvg && cg.attributes.length === 1 &&
+      cg.getAttribute('data-main') === '1') {
     for (var z = 0; z < readyTabs.length; z++)
       if (readyTabs[z].svg === svg) { prepared = readyTabs[z]; break; }
   }
   var strs = prepared ? prepared.strs : splitMain(svg, at);
   if (PERF) perfParse += perfNow() - tp;
   if (!strs) { patchWhy = 'не разрезать'; return false; }
+  if (prepared) {
+    // Только переход из кэша. Обратная связь от устройств продолжает
+    // обновлять отдельные узлы. Активные жесты сюда не допускаются.
+    forgetTab(prepared.q);
+    cur.replaceChild(prepared.group,cg);
+    shownParts = strs;
+    holds = {};
+    var dims = sizeOfHead(headRaw);
+    sizeTo(cur,dims.h,dims.vb);
+    bindPanel();
+    if (PERF && perfTab) perfTab.ready = true;
+    return true;
+  }
   var ok = sync(strs, function(need){
-    if (prepared) {
-      forgetTab(prepared.q);
-      var cached = need.map(function(i){ return prepared.nodes[i]; });
-      cached.local = cached.prepared = true;
-      if (PERF && perfTab) perfTab.ready = true;
-      return cached;
-    }
     var start = PERF ? perfNow() : 0, list = [];
     for (var i = 0; i < need.length; i++) list.push(strs[need[i]]);
     var nodes = parseParts(list, cg);
@@ -425,7 +437,7 @@ function paintPanel(svg, seq, fresh){
   if (PERF) perfBeginDom();
   var at = svg.indexOf(MAIN_MARK), headRaw = at > 0 ? svg.slice(0, at) : null;
   var root = null, patched = false;
-  if (TEXT_PARTS && headRaw && XP) patched = patchText(svg, at, headRaw);
+  if (TEXT_PARTS && headRaw && XP) patched = patchText(svg, at, headRaw, !fresh && !holding);
   if (!patched) {
     var parseStart = PERF ? perfNow() : 0;
     root = parseSvg(svg);
@@ -457,7 +469,7 @@ function paintPanel(svg, seq, fresh){
   var shown = host.querySelector('svg');
   if (LITE && shown && shown.pauseAnimations) shown.pauseAnimations();
   pageBg(root);
-  dockBar();
+  dockBar(patched && fastTabs());
   host.dispatchEvent(new Event('panelbound'));
   if (SECT_MODE === 'tabs' && fresh) warmTabs(svg);
   glassScroll();

@@ -264,7 +264,10 @@ def panel_v2(name):
         if web.config.get("v2_enabled", True) is not True or name not in web.config.panels:
             abort(404)
         cols = request.args.get("cols", type=int)
-        return _json(_catalog().panel(name, cols if cols and 2 <= cols <= 9 else None))
+        if request.args.get("version", "2") not in ("2", "2.1"):
+            return _json({"error": "unsupported_version", "supported": ["2", "2.1"]}, 406)
+        return _json(_catalog().panel(name, cols if cols and 1 <= cols <= 12 else None,
+                                      request.args.get("lang")))
 
 
 @app.route("/api/voice/panels/<name>/catalog")

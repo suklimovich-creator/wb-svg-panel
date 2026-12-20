@@ -178,7 +178,7 @@ var MODES = [['', 'как в конфиге'], ['list', 'списком'],
    прокрутке длинной комнаты вкладки остаются под пальцем. Сама полоса в
    картинке невидима и держит под копию место. */
 var DOCK = '';
-function dockBar(){
+function dockBar(reuseSize){
   var bar = host.querySelector('[data-tabbar]');
   var dock = document.getElementById('tabdock');
   var cls = document.documentElement.classList;
@@ -194,8 +194,12 @@ function dockBar(){
     dock.id = 'tabdock';
     document.body.appendChild(dock);
   }
-  var width = svg.getBoundingClientRect().width || W;
-  var viewport = document.documentElement.clientWidth || window.innerWidth;
+  // У вкладок ширина панели стабильна до resize. Не заставляем браузер
+  // раскладывать весь новый SVG ради размеров закреплённой полосы.
+  var cached = reuseSize === true && layoutWidth && dock._width && dock._layout === layoutWidth;
+  var width = cached ? dock._width : (svg.getBoundingClientRect().width || W);
+  var viewport = cached ? dock._viewport : (document.documentElement.clientWidth || window.innerWidth);
+  dock._width = width; dock._layout = layoutWidth; dock._viewport = viewport;
   var signature = [width, viewport, W, y, h, svg.getAttribute('class'), svg.getAttribute('style')].join('|');
   if (dock._source === bar && dock._size === signature) return;
   dock._source = bar;
@@ -309,6 +313,7 @@ function saveFold(){
   } catch(e) {}
 }
 
+var tabGeneration = 0;
 function toggleSection(node, test){
   if (!test && perfRun) perfStop();
   var key = node.getAttribute('data-section');
@@ -341,6 +346,7 @@ function toggleSection(node, test){
     var i = FOLDED.indexOf(key);
     if (i < 0) FOLDED.push(key); else FOLDED.splice(i, 1);
   }
+  var generation = ++tabGeneration;
   if (!test) saveFold();
   // Это состояние свёртки уже видели - показываем его сразу, а свежие
   // данные догонят через долю секунды. Нет - притушиваем панель, чтобы
@@ -355,8 +361,22 @@ function toggleSection(node, test){
   } else {
     host.classList.add('wait');
   }
-  refresh(true);
-  restartPoll();
+  if (hit && fastTabs() && window.requestAnimationFrame) {
+    // Даём браузеру вывести первый кадр до обработки повторного ответа.
+    var target = Q(), resumed = false;
+    function resume(){
+      if (resumed || generation !== tabGeneration || target !== Q()) return;
+      resumed = true;
+      clearTimeout(timer);
+      refresh(true);
+      restartPoll();
+    }
+    var timer = setTimeout(resume,180);
+    requestAnimationFrame(function(){ requestAnimationFrame(resume); });
+  } else {
+    refresh(true);
+    restartPoll();
+  }
 }
 
 function mobileWidth(){
@@ -824,7 +844,7 @@ function perfStop(){
   if (!perfRun) return;
   clearTimeout(perfRun.timer);
   perfRun = null;
-  perfBox.querySelector('.run').textContent = '10 переходов';
+  perfBox.querySelector('.run').textContent = v2Text('test','10 переходов');
   perfDraw();
 }
 function perfTest(){
@@ -847,7 +867,7 @@ function perfTest(){
     var tabs = host.querySelectorAll('[data-tab="1"][data-folded="1"]');
     for (var i=0;i<tabs.length;i++) if (tabs[i].getAttribute('data-section') === run.pair[(run.n+1)%2]) {
       run.at = Date.now();
-      perfBox.querySelector('.run').textContent = 'Стоп ' + (++run.n) + '/10';
+      perfBox.querySelector('.run').textContent = v2Text('stop','Стоп') + ' ' + (++run.n) + '/10';
       toggleSection(tabs[i],true);
       run.timer = setTimeout(advance,650);
       return;
@@ -863,7 +883,7 @@ function perfReport(){
 }
 function perfSave(){
   var btn = this;
-  if (perfRun) { btn.textContent = 'Дождитесь теста'; return; }
+  if (perfRun) { btn.textContent = v2Text('wait','Дождитесь теста'); return; }
   function median(a){
     return a.length ? Math.round(a.slice().sort(function(x,y){ return x-y; })[Math.floor(a.length/2)]) : null;
   }
@@ -880,18 +900,18 @@ function perfSave(){
   xhr.setRequestHeader('Content-Type','application/json');
   xhr.setRequestHeader('X-WB-Editor','1');
   btn.disabled = true;
-  btn.textContent = 'Сохранение…';
+  btn.textContent = v2Text('saving','Сохранение…');
   xhr.onloadend = function(){
     btn.disabled = false;
-    btn.textContent = xhr.status === 201 ? 'Сохранено на WB' : 'Ошибка · повторить';
-    setTimeout(function(){ if (!btn.disabled) btn.textContent = 'Сохранить на WB'; },3000);
+    btn.textContent = xhr.status === 201 ? v2Text('saved','Сохранено на WB') : v2Text('retry','Ошибка · повторить');
+    setTimeout(function(){ if (!btn.disabled) btn.textContent = v2Text('save','Сохранить на WB'); },3000);
   };
   xhr.send(JSON.stringify(data));
 }
 function perfCopy(){
   var report = perfReport();
   var button = this;
-  function done(){ button.textContent = 'Скопировано'; setTimeout(function(){button.textContent='Копировать отчёт';},1800); }
+  function done(){ button.textContent = v2Text('copied','Скопировано'); setTimeout(function(){button.textContent=v2Text('copy','Копировать отчёт');},1800); }
   function legacy(){
     var field = document.createElement('textarea');
     field.value = report;
@@ -901,7 +921,7 @@ function perfCopy(){
     var copied = false;
     try { copied = document.execCommand('copy'); } catch(e) {}
     document.body.removeChild(field);
-    if (copied) done(); else window.prompt('Скопируйте отчёт',report);
+    if (copied) done(); else window.prompt(v2Text('manual','Скопируйте отчёт'),report);
   }
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(report).then(done,legacy);
   else legacy();
@@ -934,25 +954,30 @@ var perfQueued = false;
 function perfDraw(){
   if (!PERF || perfQueued) return;
   perfQueued = true;
-  (window.requestAnimationFrame || setTimeout)(function(){
+  // Частые перезаписи длинного отчёта тормозят измеряемый кадр.
+  setTimeout(function(){
     perfQueued = false;
-    perfRender();
-  });
+    if (!perfBox || !perfBox.classList.contains('mini')) perfRender();
+  }, 250);
 }
 function perfRender(){
   if (!perfBox) {
     perfBox = document.createElement('div'); perfBox.id = 'perf';
     perfBox.innerHTML = '<button type="button" class="save">Сохранить на WB</button> <a href="diagnostics">Отчёты</a> <button type="button" class="copy">Копировать отчёт</button> <button type="button" class="more">Подробнее</button> <button type="button" class="run">10 переходов</button> <button type="button" class="fold">Свернуть</button><div class="summary"></div><div class="details" hidden></div>';
+    var buttons = ['save','reports','copy','more','test','fold'];
+    var items = perfBox.querySelectorAll('button,a');
+    for (var i=0;i<items.length;i++) items[i].textContent = v2Text(buttons[i],items[i].textContent);
     perfBox.querySelector('.run').onclick = perfTest;
     perfBox.querySelector('.save').onclick = perfSave;
     perfBox.querySelector('.copy').onclick = perfCopy;
     perfBox.querySelector('.more').onclick = function(){
       var d = perfBox.querySelector('.details');
       d.hidden = !d.hidden;
-      this.textContent = d.hidden ? 'Подробнее' : 'Кратко';
+      this.textContent = d.hidden ? v2Text('more','Подробнее') : v2Text('less','Кратко');
     };
     perfBox.querySelector('.fold').onclick = function(){
-      this.textContent = perfBox.classList.toggle('mini') ? 'Замеры' : 'Свернуть';
+      perfDraw();
+      this.textContent = perfBox.classList.toggle('mini') ? v2Text('expand','Замеры') : v2Text('fold','Свернуть');
     };
     document.body.appendChild(perfBox);
     perfFeat = perfFeatures();

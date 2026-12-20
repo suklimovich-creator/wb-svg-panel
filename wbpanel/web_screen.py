@@ -80,7 +80,7 @@ from urllib.parse import quote
 from flask import Response, abort, request
 
 from . import air, cameras, palette, web
-from .assemble import resolve_sections
+from .assemble import resolved_sections as _screen_sections
 from .calendars import Calendars, MONTHS, WEEKDAYS, calendars, day_label
 from .geometry import cells, field_color, parse_duration
 from .lists import lists
@@ -368,15 +368,6 @@ def screen_tile(conf, cols, config=None):
         return package.adapter.esp_tile(kind, conf, bound, title, w, config)
 
     return _info(title or kind, w, note="на панели")
-
-
-def _screen_sections(panel, panels):
-    """(секция конфига, результат resolve_sections), в исходном порядке."""
-    rows = resolve_sections(panel, panels)
-    configured = [s for s in panel.get("sections", []) or [] if isinstance(s, dict)]
-    if not configured:
-        return [(None, rows[0])] if rows else []
-    return list(zip(configured, rows))
 
 
 def _screen_status(panel):

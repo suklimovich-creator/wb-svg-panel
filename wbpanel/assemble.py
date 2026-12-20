@@ -59,8 +59,12 @@ def _panel_tiles(name, all_panels, seen=()):
 
 
 def resolve_sections(panel_conf, all_panels):
+    return [row for _, row in resolved_sections(panel_conf, all_panels)]
+
+
+def resolved_sections(panel_conf, all_panels):
     """
-    Разделы панели -> [(заголовок или None, список плиток)].
+    Общий порядок для SVG, JSON и ESP32. Каждая строка остаётся со своей секцией.
 
     Раздел можно задать своими плитками либо ссылкой `from:` на другую
     панель - тогда её плитки подтягиваются целиком и не дублируются в
@@ -71,7 +75,7 @@ def resolve_sections(panel_conf, all_panels):
     """
     sections = panel_conf.get("sections")
     if not sections:
-        return [(None, panel_conf.get("tiles", []) or [], panel_conf, "")]
+        return [(None, (None, panel_conf.get("tiles", []) or [], panel_conf, ""))]
 
     out = []
     for section in sections:
@@ -119,8 +123,19 @@ def resolve_sections(panel_conf, all_panels):
             # годится: добавили раздел в середину - и свёрнутым оказался
             # чужой.
             key = section.get("key") or "-".join(names) or title or ""
-            out.append((title, tiles, src, key))
-    return out or [(None, [], panel_conf, "")]
+            out.append((section, (title, tiles, src, key)))
+    return out or [(None, (None, [], panel_conf, ""))]
+
+
+def tile_blocks(tiles):
+    """Split only at synthetic headings. Preserve offsets for /tile."""
+    blocks = [[]]
+    for tile in tiles:
+        if tile.get("auto_header"):
+            blocks.append([])
+        else:
+            blocks[-1].append(tile)
+    return blocks
 
 
 #: Плитка в половину высоты: одна ячейка. Тот же порог, что LOW в

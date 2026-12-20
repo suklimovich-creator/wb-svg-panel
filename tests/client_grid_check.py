@@ -28,19 +28,52 @@ for i in range(160):
 client = web.app.test_client()
 html = client.get("/pilot.html?renderer=v2").get_data(as_text=True)
 controls = json.JSONDecoder().raw_decode(html.split("var CONTROLS = ", 1)[1])[0]
+payload = client.get("/api/v2/panels/pilot").get_json()
+assert controls["contract"] == payload["contract"]
+en = client.get("/api/v2/panels/pilot?lang=en-US").get_json()["contract"]
+assert en["locale"] == "en" and en["messages"]["save"] == "Save to WB"
 script = """
 const fs=require('fs'),vm=require('vm');
-const [cases,controls]=JSON.parse(fs.readFileSync(0,'utf8'));
+const [cases,controls,snapshot]=JSON.parse(fs.readFileSync(0,'utf8'));
 const context={window:{btoa:true},btoa:s=>Buffer.from(s,'binary').toString('base64'),COLS:''};
 vm.runInNewContext(fs.readFileSync('static/js/renderer.js','utf8'),context);
 context.CONTROLS=controls;
+const assert=require('assert'), c=controls.contract;
+assert.strictEqual(context.v2Contract(),c);
+assert.strictEqual(context.v2Text('save','?'),'Сохранить на WB');
+assert.strictEqual(context.v2Text('missing','default'),'default');
+for(const invalid of [null,{...c,version:'3.0'},{...c,schema:'other'},{...c,unit:1}]){
+ controls.contract=invalid;
+ assert.strictEqual(context.v2Contract(),null);
+ assert.strictEqual(context.v2Grid(),null);
+}
+controls.contract=c;
+const el={nodeType:1,localName:'g',getAttribute:k=>k==='data-art'?'sample':null,hasAttribute:k=>k==='data-art'};
+assert.strictEqual(context.v2Adapter(el),context.v2Svg);
+const adapter={create:src=>src,update:()=>true};
+context.v2Register('sample',adapter);
+assert.throws(()=>context.v2Register('sample',adapter));
+assert.strictEqual(context.v2Create(el),el);
+assert(context.v2Update(el,el));
+const tile=snapshot.sections[0].blocks[0].tiles[0];
+assert.strictEqual(context.v2JsonTile(snapshot,tile),null);
+context.v2Register(tile.type,{input:'json',
+ create:(t,c)=>({slot:t.slot,locale:c.locale}),
+ update:(node,t)=>{node.state=t.state;return true;}});
+const node=context.v2JsonTile(snapshot,tile);
+assert.strictEqual(node.slot,tile.slot);
+assert.strictEqual(context.v2JsonTile(snapshot,tile,node),node);
+assert.strictEqual(node.state,tile.state);
+assert.notStrictEqual(context.v2JsonTile({...snapshot,revision:'changed'},tile,node),node);
+assert.strictEqual(context.v2JsonTile({...snapshot,version:3},tile,node),null);
+assert.strictEqual(context.v2JsonTile(snapshot,{...tile,supported:false},node),null);
 for(const [tiles,cols,expected] of cases){
  const actual=context.v2Layout(tiles,cols);
  if(String(expected)!==String(actual))throw Error(JSON.stringify({tiles,cols,expected,actual}));
 }
 console.log(context.v2Grid().body);
 """
-body = subprocess.check_output(["node", "-e", script], input=json.dumps([cases, controls]), text=True).strip()
+body = subprocess.check_output(["node", "-e", script], input=json.dumps([cases, controls, payload]), text=True).strip()
 url = "/pilot.svg?delta=1"
 key = "X-Panel-Grid"
 baseline = client.get(url)

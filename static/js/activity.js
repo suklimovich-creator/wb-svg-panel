@@ -221,6 +221,11 @@ function position(){
   var wrap = host.parentNode;
   var sec = host.querySelector('[data-section="activities"]');
   var area = host.querySelector('[data-act-area]');
+  if (sec && sec.getAttribute('data-tab') && !area) {
+    if (head) head.style.display = 'none';
+    if (list) list.classList.remove('open');
+    return;
+  }
   var w = wrap.getBoundingClientRect();
   // Бейдж/чип — поверх заголовка раздела. Во вкладках заголовка нет,
   // а на маленькой вкладке им не место.
@@ -463,7 +468,17 @@ function init(){
     var id = strip.getAttribute('data-id'); openSection(); expanded = id; scrollTo = id; render();
   });
   // Сигнал после полной и точечной замены SVG, включая перенос вкладок.
-  host.addEventListener('panelbound', render);
+  host.addEventListener('panelbound', function(){
+    // На соседней вкладке нет списка и бейджа. Изменения самих уведомлений
+    // по-прежнему идут через render(), включая полосу аварий и таймеры.
+    var section = sectionEl();
+    if (section && section.getAttribute('data-tab') && !isOpen() && !actHeight && !list.firstChild &&
+        head.style.display === 'none') {
+      clockTiles();
+      return;
+    }
+    render();
+  });
   window.addEventListener('resize', function(){ position(); syncHeight(); });
   // Касание часов ставит таймер (timer_picker - пока только барабаны);
   // остальная плитка часов открывает прогноз, как раньше.

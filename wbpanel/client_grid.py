@@ -26,19 +26,12 @@ def _put(cache, key, value):
 
 
 def plan(panel, panels):
-    from .assemble import resolve_sections
+    from .assemble import resolve_sections, tile_blocks
     blocks = {}
     for _, tiles, _, _ in resolve_sections(panel, panels):
-        block = []
-        for tile in tiles:
-            if tile.get("auto_header"):
-                if block:
-                    blocks[shape(block)] = None
-                block = []
-            else:
-                block.append(tile)
-        if block:
-            blocks[shape(block)] = None
+        for block in tile_blocks(tiles):
+            if block:
+                blocks[shape(block)] = None
     specs = tuple(blocks)
     if (not specs or sum(map(len, specs)) > 1024 or
             any(sum(t[1] for t in b) > 2048 for b in specs)):

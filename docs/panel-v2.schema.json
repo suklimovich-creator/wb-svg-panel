@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "wb.panel 2.1",
+  "type": "object",
+  "required": ["version", "contract", "panel", "title", "columns", "interactive", "revision", "sections"],
+  "properties": {
+    "version": {"const": 2},
+    "panel": {"type": "string"},
+    "title": {"$ref": "#/$defs/text"},
+    "columns": {"$ref": "#/$defs/size"},
+    "interactive": {"type": "boolean"},
+    "revision": {"$ref": "#/$defs/hash"},
+    "contract": {
+      "type": "object",
+      "required": ["schema", "version", "renderer", "unit", "mode", "dock", "locale", "messages", "grid"],
+      "properties": {
+        "schema": {"const": "wb.panel"},
+        "version": {"const": "2.1"},
+        "renderer": {"const": "svg"},
+        "unit": {"const": 0.5},
+        "mode": {"enum": ["tabs", "accordion", "list"]},
+        "dock": {"enum": ["top", "bottom"]},
+        "locale": {"enum": ["ru", "en"]},
+        "messages": {"type": "object", "additionalProperties": {"type": "string"}},
+        "grid": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/grid"}]}
+      }
+    },
+    "sections": {"type": "array", "items": {"$ref": "#/$defs/section"}}
+  },
+  "$defs": {
+    "hash": {"type": "string", "pattern": "^[0-9a-f]{20}$"},
+    "text": {"type": ["string", "null"]},
+    "size": {"type": "integer", "minimum": 1},
+    "offset": {"type": "integer", "minimum": 0},
+    "grid": {
+      "type": "object",
+      "required": ["id", "cols", "blocks"],
+      "properties": {
+        "id": {"$ref": "#/$defs/hash"},
+        "cols": {"$ref": "#/$defs/size"},
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array", "minItems": 5, "maxItems": 5,
+              "prefixItems": [
+                {"$ref": "#/$defs/size"}, {"$ref": "#/$defs/size"},
+                {"type": "integer", "minimum": -1}, {"type": "integer", "minimum": -1},
+                {"enum": [0, 1]}
+              ]
+            }
+          }
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": ["title", "blocks"],
+      "properties": {
+        "title": {"$ref": "#/$defs/text"},
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["rows", "tiles"],
+            "properties": {
+              "rows": {"$ref": "#/$defs/offset"},
+              "tiles": {"type": "array", "items": {"$ref": "#/$defs/tile"}}
+            }
+          }
+        }
+      }
+    },
+    "tile": {
+      "type": "object",
+      "required": ["index", "slot", "id", "unit", "type", "title", "room", "x", "y", "w", "h", "supported", "state", "actions"],
+      "properties": {
+        "index": {"$ref": "#/$defs/offset"},
+        "slot": {"type": "string", "pattern": "^t[0-9]+$"},
+        "id": {"$ref": "#/$defs/text"},
+        "unit": {"$ref": "#/$defs/text"},
+        "type": {"type": "string"},
+        "title": {"$ref": "#/$defs/text"},
+        "room": {"$ref": "#/$defs/text"},
+        "x": {"$ref": "#/$defs/offset"}, "y": {"$ref": "#/$defs/offset"},
+        "w": {"$ref": "#/$defs/size"}, "h": {"$ref": "#/$defs/size"},
+        "supported": {"type": "boolean"},
+        "state": {"type": "object"},
+        "actions": {"type": "object", "additionalProperties": {"type": "object"}}
+      }
+    }
+  }
+}

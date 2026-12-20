@@ -325,8 +325,10 @@ def panel_html(name):
 
     from .voice import enabled as voice_enabled
     preview = web.config.get("v2_enabled", True) is True and name in web.config.panels
-    from .client_grid import plan
-    grid = plan(panel_conf, web.config.panels) if preview and request.args.get("renderer") == "v2" else None
+    from .panel_contract import descriptor
+    contract = None
+    if preview and request.args.get("renderer") == "v2":
+        contract = descriptor(panel_conf, web.config.panels, request.args.get("lang"))
     html_page = wrapper_html()
     palette.refresh(0)
     for mark, value in (
@@ -338,7 +340,7 @@ def panel_html(name):
             # общие; устройство может выбрать своё в меню шестерёнки.
             ("__CONTROLS__", json.dumps({
                 "voice": voice_enabled(web.config, name),
-                "v2": preview, "grid": grid,
+                "v2": preview, "contract": contract,
                 "renderer": "v2" if preview and request.args.get("renderer") == "v2" else "v1",
                 "section_mode": section_mode(panel_conf),
                 "live": bool(panel_conf.get("live_controls", web.config.get("live_controls", False))),

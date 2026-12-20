@@ -345,6 +345,7 @@ def panel_html(name):
                 "section_mode": section_mode(panel_conf),
                 # V2-10: страница строит простые плитки из data-v2json.
                 "json": preview,
+                "frames": preview and request.args.get("frames") != "0" and not request.args.get("svgtypes"),
                 # LANG-2…5: оба словаря на странице - язык переключается
                 # живьём, без перезагрузки. lang - язык из конфигурации
                 # (необязательный), приоритет ниже явного выбора.

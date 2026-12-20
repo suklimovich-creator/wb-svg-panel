@@ -144,7 +144,7 @@ def activity_height():
     return height if 40 <= height <= 4000 else 0
 
 
-def render_panel(name, cols=None, *, candidate=None, grid=None):
+def render_panel(name, cols=None, *, candidate=None, grid=None, compact=False):
     preview = candidate is not None
     cfg = config if not preview else candidate
     if preview:
@@ -204,6 +204,7 @@ def render_panel(name, cols=None, *, candidate=None, grid=None):
     if wall_img and request.args.get("inline") == "1":
         wall_img = wallpaper.data_uri(wall_img.split("/")[-1][:-4]) or wall_img
     return template.render(
+        compact=compact,
         wall_img=wall_img,
         wall_dim=wall_dim,
         tab_nav=sect.get("tab_nav", False),

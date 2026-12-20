@@ -83,7 +83,7 @@ function v2Create(src){
   // Перенос всего поддерева за один вызов, без JS-цикла по атрибутам SVG.
   return v2Adapter(src).create(src);
 }
-function v2Panel(root){
+function v2Panel(root, ctx){
   var group = root.querySelector('[data-main="1"]'), svg = document.importNode(root,false);
   for (var c=root.firstChild; c; c=c.nextSibling) {
     if (c !== group) svg.appendChild(document.importNode(c,true));
@@ -91,6 +91,15 @@ function v2Panel(root){
       var main = svg.appendChild(document.importNode(c,false));
       for (var n=c.firstChild; n; n=n.nextSibling)
         main.appendChild(v2Kind(n) ? v2Create(n) : document.importNode(n,true));
+    }
+  }
+  if (ctx && ctx.interactive === false) {
+    var nodes = svg.querySelectorAll('*');
+    for (var i=0; i<nodes.length; i++) {
+      var attrs = nodes[i].attributes;
+      for (var j=attrs.length-1; j>=0; j--) {
+        if (/^data-/.test(attrs[j].name)) nodes[i].removeAttribute(attrs[j].name);
+      }
     }
   }
   return svg;

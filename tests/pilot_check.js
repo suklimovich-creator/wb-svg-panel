@@ -36,7 +36,7 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   await p.click('[data-nav="menu"]');
   await p.click('#navmenu [data-renderer="v1"]');
   await p.waitForURL(base+'pilot.html');
-  const kinds=new Set();
+  const kinds=new Set(), localKinds=new Set();
   for(const [name,theme] of [['pilot','light'],['devices','autumn'],['other','dark'],['unsupported','light'],['combined','graphite'],['equipment','autumn'],['planner','light']]){
     const url=base+name+'.html?theme='+theme;
     // Одинаковый ответ сервера исключает смену минуты на часах между кадрами.
@@ -44,7 +44,7 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
     await p.route('**/'+name+'.svg*',r=>r.fulfill({contentType:'image/svg+xml',body:svg}));
     let original;
     for(const mode of ['v1','v2']){
-      await p.goto(url+(mode==='v2'?'&renderer=v2':''));
+      await p.goto(url+(mode==='v2'?'&renderer=v2&frames=0':''));
       await p.waitForSelector('#host [data-art]');
       await p.evaluate(()=>document.fonts.ready);
       assert.strictEqual(await p.evaluate(()=>CONTROLS.renderer),mode);
@@ -85,9 +85,19 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
       }
     }
     await p.unroute('**/'+name+'.svg*');
+    await p.goto(url+'&renderer=v2');
+    await p.waitForSelector('#host [data-art]');
+    const compact=await p.evaluate(()=>Array.from(host.querySelectorAll('[data-art]')).map(el=>[
+      el.dataset.art,el.dataset.local,el.dataset.v2mode,el.childElementCount
+    ]));
+    for (const [type,local,mode,count] of compact) {
+      assert(local==='1' && mode==='json' && count>0, name+' '+type+' compact');
+      localKinds.add(type);
+    }
     console.log('Совпадают',name,theme);
   }
   for(const type of ['switch','dimmer','light','curtain','roller','scene','scenes','thermostat','value','clock','forecast','chart','header','camera','ac','fancoil','tv','list','today','agenda','link','leak','valve']) assert(kinds.has(type),type);
+  assert.deepStrictEqual(localKinds,kinds);
   assert.deepStrictEqual(await (await fetch(base+'_log')).json(),[]);
   await p.goto(base+'pilot.html?renderer=v2&perf=1');
   await p.waitForSelector('#host [data-art="switch"]');
@@ -116,6 +126,14 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
   const sent=await (await fetch(base+'_log')).json();
   assert.strictEqual(sent.length,2);
   assert.strictEqual(sent[1][0],'/devices/fc/controls/fan/on');
+  // A damaged packet retries without a base, then reopens V2 in compatibility mode.
+  await p.route('**/pilot.svg*',route=>route.request().url().includes('frame=1&') ?
+    route.fulfill({contentType:'application/json',body:'{}'}) : route.continue());
+  await p.goto(base+'pilot.html?renderer=v2');
+  await p.waitForURL(/frames=0/);
+  await p.waitForSelector('#host [data-art="switch"][data-v2mode="json"]');
+  assert(await p.evaluate(()=>!localFrames() && CONTROLS.renderer==='v2'));
+  await p.unroute('**/pilot.svg*');
   await p.route('**/renderer.js?*',async route=>{
     const response=await route.fetch();
     const body=(await response.text()).replace('function v2Supported(){','function v2Supported(){ return false;');

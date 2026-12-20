@@ -597,6 +597,7 @@ var v2JsonDom = {
   create: function(src){
     var node = document.importNode(src, true), t0 = jsonPerf();
     if (jsonUpgrade(node, false)) v2JsonStats.create++;
+    else if (node.hasAttribute('data-local')) throw Error('V2 tile');
     jsonTime(t0);
     return node;
   },
@@ -604,6 +605,7 @@ var v2JsonDom = {
     var t0 = jsonPerf();
     var p = jsonParse(src.getAttribute('data-v2json')), adapter = jsonAdapter(p);
     if (!adapter) {
+      if (src.hasAttribute('data-local')) throw Error('V2 adapter');
       dst._v2json = null;
       dst.removeAttribute('data-v2mode');
       v2Paint(dst, src);
@@ -624,6 +626,7 @@ var v2JsonDom = {
       }
     }
     if (jsonUpgrade(dst, true, src)) { v2JsonStats.rebuild++; jsonTime(t0); return true; }
+    if (src.hasAttribute('data-local')) throw Error('V2 update');
     dst._v2json = null;
     v2Paint(dst, src);
     jsonTime(t0);

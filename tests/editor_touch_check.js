@@ -17,6 +17,15 @@ const assert=require('assert');
   p.on('pageerror',e=>errors.push(e.message));
   p.on('dialog',d=>d.accept());
   await p.goto(base+'editor/summary');
+  await p.waitForSelector('#preview-image:visible');
+  await p.tap('.preview-options summary');
+  await p.selectOption('#preview-renderer','v2');
+  await p.waitForFunction(()=>v2JsonStats.create>0 &&
+    !decodeURIComponent(document.querySelector('#preview-image').src).includes('data-art='));
+  assert.equal(await p.inputValue('#preview-renderer'),'v2');
+  assert.equal(await p.evaluate(()=>v2JsonStats.fallback),0);
+  assert(!await p.evaluate(()=>/data-(topic|kind|v2json|pad)=/.test(
+    decodeURIComponent(document.querySelector('#preview-image').src))));
   await p.tap('#map-edit');
   const first=p.locator('[data-placement="inline_1"]'), second=p.locator('[data-placement="inline_2"]');
   await first.tap();

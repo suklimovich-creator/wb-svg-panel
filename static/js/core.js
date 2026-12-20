@@ -361,6 +361,14 @@ function toggleSection(node, test){
   } else {
     host.classList.add('wait');
   }
+  if (localFrames() && SECT_MODE === 'tabs' && LIVE && !STILL) {
+    // Один свежий запрос после серии касаний. since относится к старой вкладке.
+    VER = null;
+    nextTabPoll = hit ? Date.now()+320 : 0;
+    restartPoll();
+    if (!hit && pollBusy && !pollAbort) refresh(true);
+    return;
+  }
   if (hit && fastTabs() && window.requestAnimationFrame) {
     // Даём браузеру вывести первый кадр до обработки повторного ответа.
     var target = Q(), resumed = false;

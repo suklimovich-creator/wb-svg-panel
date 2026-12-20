@@ -693,7 +693,7 @@
                     var root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
                     if (root.localName !== 'svg') { throw new Error('SVG'); }
                     // Как в панели, но без bind. Итог остаётся изолированным в img.
-                    svg = new XMLSerializer().serializeToString(v2Panel(root));
+                    svg = new XMLSerializer().serializeToString(v2Panel(root, {interactive:false}));
                 } catch (failure) {
                     byId('preview-renderer').value = 'v1';
                     warning = 'V2 недоступна в этом браузере. Показана V1.';
@@ -755,6 +755,7 @@
         byId('map-selection').hidden = true;
         byId('map-note').textContent = '';
         byId('map-frame').classList.toggle('editing', editing);
+        if (byId('preview-renderer').value === 'v2') { query += '&json=1'; }
         if (editing) { query += '&regions=1'; }
         var suffix = esp ? '.esp' + query + '&page=' + (Number(byId('esp-page').value) - 1) : '.svg' + query + '&mode=list';
         previewRequest = image('/preview/' + encodeURIComponent(panel) + suffix,

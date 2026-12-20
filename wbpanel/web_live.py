@@ -99,7 +99,7 @@ def panel_version(name):
     return state.last_touch(keys, prefixes)
 
 
-def cached_panel(name, cols, grid_ref=None, grid=None):
+def cached_panel(name, cols, grid_ref=None, grid=None, compact=False):
     """
     Готовая панель и версия состояния, которой она соответствует.
 
@@ -126,7 +126,8 @@ def cached_panel(name, cols, grid_ref=None, grid=None):
             # Раскрытие строки тоже меняет геометрию без смены состояния MQTT.
             web.activity_height() if request.args.get("nav") else 0,
             # V2-10: кадры с data-v2json и без него - разные кэши.
-            request.args.get("json") == "1", request.args.get("actions") == "1")
+            request.args.get("json") == "1", request.args.get("actions") == "1",
+            compact)
     bucket = int(time.time() // _refresh_every())
     with _RENDER_LOCK:
         now = time.time()
@@ -144,7 +145,10 @@ def cached_panel(name, cols, grid_ref=None, grid=None):
         # страница увидит в следующем ответе, а не потеряет.
         ver = state.version
         with stats.timer("render"):
-            svg = render_panel(name, cols=cols, grid=grid) if grid else render_panel(name, cols=cols)
+            options = {"grid": grid} if grid else {}
+            if compact:
+                options["compact"] = True
+            svg = render_panel(name, cols=cols, **options)
         if flat:
             panel_conf = web.config.panels.get(name) or {}
             svg = resolve_css_vars(svg, panel_theme(panel_conf), 1.0)
@@ -332,12 +336,23 @@ def panel_svg(name):
         grid_ref, grid = receive(request.headers["X-Panel-Grid"], count*2)
         if grid_ref:
             headers["X-Panel-Grid"] = grid_ref
-    svg, version = cached_panel(name, cols, grid_ref, grid)
+    compact = all(request.args.get(key) == "1" for key in ("frame", "json", "actions", "delta"))
+    svg, version = cached_panel(name, cols, grid_ref, grid, compact)
     headers["X-Panel-Version"] = str(version)
     if request.args.get("delta") == "1":
         from .frame_delta import encode
         headers["Cache-Control"] = "no-store"
         svg = lean_head(svg, request.args.get("have"), headers)
+        if compact and MAIN_MARK in svg:
+            from .panel_frames import encode as frame_encode
+            view = (cols, web.mobile_width(),
+                    tuple((k, request.args.get(k)) for k in
+                          ("open", "closed", "mode", "theme", "lite", "nav", "flat", "acth")))
+            packed = frame_encode(svg, name, view, headers, request.args.get("base"),
+                                  getattr(web.config, "_mtime", 0))
+            stats.inc("http.frames")
+            stats.inc("http.bytes", len(packed))
+            return Response(packed, mimetype="application/json", headers=headers)
         lean = "X-Panel-Lean" in headers
         body = svg if lean else svg[svg.find(MAIN_MARK):] if MAIN_MARK in svg else ""
         packed = encode(body, request.args.get("base") if lean else None, headers)
@@ -395,10 +410,10 @@ def lean_head(svg, have, headers):
         key = head[:found.start()] + found.group(1) + found.group(3) + head[found.end():]
     mark = hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
     headers["X-Panel-Head"] = mark
+    if found:
+        headers["X-Panel-Height"] = found.group(2)
     if have and have == mark:
         headers["X-Panel-Lean"] = "1"
-        if found:
-            headers["X-Panel-Height"] = found.group(2)
         return svg[idx:]
     return svg
 

@@ -79,7 +79,7 @@ def revision(result):
     """Fingerprint of presentation and available commands, excluding measurements."""
     static = {k: v for k, v in result.items() if k != "sections"}
     static["sections"] = [
-        [s["title"], [[b["rows"], [{k: v for k, v in t.items() if k != "state"}
+        [s["title"], [[b["rows"], [{k: v for k, v in t.items() if k not in ("state", "data", "data_rev")}
                                      for t in b["tiles"]]] for b in s["blocks"]]]
         for s in result["sections"]]
     return hashlib.sha256(json.dumps(static, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:20]

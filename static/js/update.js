@@ -55,7 +55,7 @@ function prepareTab(){
   }
   var q = preparing.shift(), hit = svgCache[q];
   scheduleTab();
-  if (!hit || q === Q() || hit.svg.length > 500000) return;
+  if (!hit || q === Q() || hit.svg.length > 500000 || hit.svg.indexOf('data-art="camera"') >= 0) return;
   for (var i = 0; i < readyTabs.length; i++) if (readyTabs[i].q === q) return;
   // XML в отдельном документе не запускает загрузку картинок и камер.
   var at = hit.svg.indexOf(MAIN_MARK);
@@ -66,26 +66,36 @@ function prepareTab(){
   if (!nodes) return;
   var n = nodes[0].ownerDocument.getElementsByTagName('*').length;
   if (n > 4000) return;
-  while (readyTabs.length >= 3 || readyCount + n > 4000) forgetTab(readyTabs[0].q);
   // Каждый подготовленный узел используется один раз. В кэш после
   // показа никогда не возвращается DOM с изменениями пользователя.
   var group = document.createElementNS(SVG_NS, 'g');
   group.setAttribute('data-main','1');
   for (var j = 0; j < nodes.length; j++) {
-    nodes[j] = v2Create(nodes[j]);
+    try { nodes[j] = v2Create(nodes[j]); }
+    catch (e) { return; } // Основной показ сам включит резервный режим.
     group.appendChild(nodes[j]);
     bind(nodes[j], true);
   }
+  n = group.getElementsByTagName('*').length;
+  if (n > 4000) return;
+  while (readyTabs.length >= 3 || readyCount + n > 4000) forgetTab(readyTabs[0].q);
   readyCount += n;
   readyTabs.push({q:q, svg:hit.svg, strs:strs, group:group, count:n});
 }
-function remember(q, svg){
+function remember(q, svg, frame){
   if (svgCache[q] && svgCache[q].svg !== svg) forgetTab(q);
-  if (!svgCache[q]) {
-    cacheKeys.push(q);
-    if (cacheKeys.length > CACHE_MAX) { forgetTab(cacheKeys[0]); delete svgCache[cacheKeys.shift()]; }
+  var i = cacheKeys.indexOf(q);
+  if (i >= 0) cacheKeys.splice(i,1);
+  cacheKeys.push(q);
+  svgCache[q] = {svg:svg, at:Date.now(), frame:frame};
+  var chars = 0;
+  for (i=0;i<cacheKeys.length;i++) chars += svgCache[cacheKeys[i]].svg.length;
+  while (cacheKeys.length > CACHE_MAX || (cacheKeys.length > 1 && chars > 2000000)) {
+    var first = cacheKeys.shift();
+    chars -= svgCache[first].svg.length;
+    forgetTab(first);
+    delete svgCache[first];
   }
-  svgCache[q] = {svg: svg, at: Date.now()};
 }
 
 /* ---------- точечная замена ----------
@@ -392,6 +402,7 @@ function full(svg, root, headRaw, at){
   } else {
     // Разобрать как XML не вышло - вставляем по-старому, без точечных
     // замен в дальнейшем, пока не придёт разбираемая картинка.
+    if (localFrames()) throw Error('V2 XML');
     shownHead = shownParts = null;
     host.innerHTML = svg;
   }
@@ -409,7 +420,8 @@ function applySvg(svg, seq, fresh){
   catch (error) {
     // Только повторный показ. Не повторяем запросы управления.
     var back = new URL(location.href);
-    back.searchParams.delete('renderer');
+    if (localFrames()) back.searchParams.set('frames','0');
+    else back.searchParams.delete('renderer');
     back.searchParams.set('fallback','render');
     location.replace(back.href);
   }
@@ -430,6 +442,7 @@ function paintPanel(svg, seq, fresh){
     shownSeq = seq;
     if (PERF) perfTabDone(seq, 0);
     if (fresh) connectionState('', seq);
+    if (fresh && SECT_MODE === 'tabs' && !warmLayout) warmTabs(svg);
     host.classList.remove('wait'); err.style.display = 'none';
     return;
   }
@@ -513,7 +526,10 @@ function connectionState(reason, seq){
   if (seq) connectionSeq = seq;
   connectionReason = reason || '';
   var blocked = !!connectionReason || panelIncompatible;
-  if (blocked && !panelBlocked) commandEpoch++;
+  if (blocked && !panelBlocked) {
+    commandEpoch++;
+    if (localFrames()) resetFrames();
+  }
   panelBlocked = blocked;
   document.body.classList.toggle('panel-offline', blocked);
   var box = document.getElementById('connection');
@@ -540,6 +556,12 @@ function responseError(r){
 }
 function connectionError(e, seq){
   if (e && e.app) return;
+  if (e && e.invalidFrame && ++badFrames >= 2 && localFrames()) {
+    // Повторный отказ даже без базы: перезагрузка без нового транспорта.
+    var back = new URL(location.href);
+    back.searchParams.set('frames','0');
+    location.replace(back.href);
+  }
   connectionState(e && e.auth ? 'auth' : 'stale', seq);
   host.classList.remove('wait');
 }
@@ -566,7 +588,80 @@ function completeSvg(t){
   return t;
 }
 var lastFrame = null, blockMark = '<g data-art="';
+// Один запрос владеет своей базой, в том числе при переходе A → B → A.
+// Разбор ответа не меняет ни видимую версию, ни кэш другой вкладки.
+var frameEpoch = 0, acceptedFrame = 0, frameSession = '', badFrames = 0;
+function localFrames(){
+  return CONTROLS.renderer === 'v2' && CONTROLS.json && CONTROLS.frames;
+}
+function resetFrames(){
+  frameEpoch++;
+  HEAD = lastFrame = VER = pendingSvg = null;
+  svgCache = {}; cacheKeys = []; readyTabs = []; preparing = []; readyCount = 0;
+  warmLayout = '';
+}
+function frameRequest(q){
+  var hit = svgCache[q], old = hit && hit.frame;
+  return {q:q, epoch:frameEpoch, generation:tabGeneration, head:HEAD,
+          old:old, key:old && old.mark === (HEAD && HEAD.mark) ? old.key : null};
+}
+function outdated(req, seq){
+  return localFrames() && (req.epoch !== frameEpoch || req.generation !== tabGeneration ||
+    req.q !== Q() || seq < acceptedFrame || seq < connectionSeq);
+}
+function acceptFrame(req, seq){
+  if (!localFrames()) return;
+  noteVersion(req.response);
+  if (req.frame) {
+    if (frameSession && frameSession !== req.frame.session) {
+      resetFrames();
+      commandEpoch++;
+    }
+    frameSession = req.frame.session;
+    HEAD = req.frame.head;
+    badFrames = 0;
+  }
+  acceptedFrame = seq;
+}
+function decodePanel(text, r, req){
+  var start = PERF ? perfNow() : 0, p = JSON.parse(text), old = req.old;
+  var mark = r.headers.get('X-Panel-Head'), height = r.headers.get('X-Panel-Height');
+  var head = p.head ? {mark:mark, text:p.head} : req.head;
+  var full = p.kind === 'snapshot';
+  if (p.v !== 1 || p.panel !== NAME || !p.session || !p.frame || !p.revision || !head || !mark ||
+      head.mark !== mark || (!full && (['update','keepalive'].indexOf(p.kind)<0 ||
+      !old || !req.key || req.key !== p.base || old.revision !== p.revision)))
+    throw Error('Нет базы JSON');
+  var parts = p.parts || (!full && old.parts), order = p.order || (!full && old.order);
+  if (!Array.isArray(order) || !Array.isArray(parts) || parts.length !== order.length+1 ||
+      !p.changes || (!full && p.order && p.order.join(',') !== old.order.join(',')))
+    throw Error('Раскладка JSON');
+  var slots = Object.create(null), body = [parts[0]], n = 0;
+  for (var i=0; i<order.length; i++) {
+    var k = order[i], item = p.changes[k];
+    if (!/^t[0-9]+$/.test(k) || slots[k]) throw Error('Позиция JSON');
+    if (item) {
+      if (!item[1] || item[1].slot !== k || item[1].v !== 1 ||
+          item[0].indexOf('<g data-art="'+item[1].type+'" ') !== 0) throw Error('Плитка JSON');
+      slots[k] = item[0]+" data-v2json='"+JSON.stringify(item[1]).replace(/&/g,'&amp;')
+        .replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/'/g,'&#39;')+"'>";
+      n++;
+    } else if (!full && old.slots[k]) slots[k] = old.slots[k];
+    else throw Error('Пропущена плитка JSON');
+    body.push(slots[k],parts[i+1]);
+  }
+  if (n !== Object.keys(p.changes).length) throw Error('Лишняя плитка JSON');
+  var svg = completeSvg((height ? withHeight(head.text,height) : head.text)+body.join(''));
+  req.frame = {key:p.frame, session:p.session, mark:mark, head:head, revision:p.revision,
+               parts:parts, order:order, slots:slots};
+  if (PERF) {
+    if (!full) perfS.deltas++;
+    perfAdd(perfS.decode,perfNow()-start);
+  }
+  return svg;
+}
 function frameBase(){
+  if (localFrames()) return frameRequest(Q());
   return CONTROLS.renderer === 'v2' && HEAD ? lastFrame : null;
 }
 function svgUrl(q, extra, base){
@@ -574,7 +669,7 @@ function svgUrl(q, extra, base){
   // совпадёт - сервер пришлёт только главную группу (1.45)
   // JSON artwork and slot-bound control references travel together.
   return NAME + '.svg' + q + (q ? '&' : '?') + (extra || '') + (PERF ? 'perf=1&' : '')
-       + (CONTROLS.renderer === 'v2' ? (CONTROLS.json ? 'json=1&actions=1&' : '') + 'delta=1&' + (base ? 'base='+base.key+'&' : '') : '')
+       + (CONTROLS.renderer === 'v2' ? (CONTROLS.json ? 'json=1&actions=1&' : '') + 'delta=1&' + (localFrames() ? 'frame=1&' : '') + (base && base.key ? 'base='+base.key+'&' : '') : '')
        + (HEAD ? 'have=' + HEAD.mark + '&' : '') + 't=' + Date.now();
 }
 /* Голова панели - всё до главной группы: корень, <style>, <defs>. Две
@@ -602,6 +697,10 @@ function takeSvg(r, base, background){
   return r.text().then(function(t){
     if (PERF && !background) perfAdd(perfS.read,perfNow()-bodyAt);
     if (PERF) perfNet(t, r.headers && r.headers.get && r.headers.get('X-Panel-Lean') === '1', background);
+    if (localFrames()) {
+      try { return decodePanel(t,r,base); }
+      catch (bad) { bad.invalidFrame = true; throw bad; }
+    }
     if (background) {
       // Не заменяем голову и кадр видимой вкладки данными фоновой.
       if (r.headers.get('X-Panel-Lean') === '1') {
@@ -637,7 +736,7 @@ function takeSvg(r, base, background){
     lastFrame = at > 0 && frame ? {key:frame, blocks:t.slice(at).split(blockMark)} : null;
     return t;
   }).catch(function(error){
-    if (!background && CONTROLS.renderer === 'v2') { HEAD = lastFrame = VER = null; }
+    if (!localFrames() && !background && CONTROLS.renderer === 'v2') { HEAD = lastFrame = VER = null; }
     throw error;
   });
 }
@@ -679,12 +778,16 @@ function refresh(force){
   var baseFrame = frameBase();
   panelRequest(svgUrl(q, null, baseFrame), {cache:'no-store'}, function(r){
       if (PERF) perfAdd(perfS.download,perfNow()-started);
-      noteVersion(r); perfHost(r); return takeSvg(r, baseFrame);
+      if (localFrames()) baseFrame.response = r;
+      else noteVersion(r);
+      perfHost(r); return takeSvg(r, baseFrame);
     }, 15000)
     .then(function(svg){
       settle();
       if(svg.indexOf('<svg')<0) throw new Error('пустой ответ');
-      remember(q, svg);
+      if (outdated(baseFrame,seq)) return;
+      acceptFrame(baseFrame,seq);
+      remember(q, svg, baseFrame && baseFrame.frame);
       // Пока запрос шёл, свёртку или колонки поменяли - картинка уже не та.
       if(q !== Q()) return;
       applySvg(svg, seq, true);
@@ -694,6 +797,7 @@ function refresh(force){
     })
     .catch(function(e){
       settle();
+      if (outdated(baseFrame,seq)) return;
       connectionError(e, seq);
       // Притушенную панель не оставляем: свежего не будет, а старое
       // лучше, чем ничего.
@@ -714,11 +818,13 @@ function refresh(force){
    изменения сыплются подряд). Тогда следующий запрос через секунду, а не
    сразу: иначе страница крутилась бы в цикле и грела контроллер. */
 var pollTimer = null, pollAbort = null, pollBusy = false, pollFails = 0;
+var nextTabPoll = 0;
 function schedule(ms){
   clearTimeout(pollTimer);
-  pollTimer = setTimeout(poll, ms);
+  pollTimer = setTimeout(poll, Math.max(ms,nextTabPoll-Date.now()));
 }
 function poll(){
+  if (nextTabPoll > Date.now()) { schedule(0); return; }
   if (pollBusy || STILL || panelIncompatible) return;
   if (document.hidden) return;          // продолжим, когда вкладку покажут
   if (!LIVE) { if (!paused) refresh(); schedule(EVERY); return; }
@@ -730,19 +836,23 @@ function poll(){
   if (ctl) opts.signal = ctl.signal;
   var baseFrame = frameBase();
   panelRequest(svgUrl(q, VER !== null ? 'since=' + VER + '&' : '', baseFrame), opts, function(r){
-      noteVersion(r); perfHost(r);
+      if (localFrames()) baseFrame.response = r;
+      else noteVersion(r);
+      perfHost(r);
       // 204 - на сервере нет места для ждущих (открыто много экранов).
       // Картинка у нас и так текущая: спросим снова чуть позже.
       return r.status === 204 ? null : takeSvg(r, baseFrame);
     }, Math.max(EVERY + 15000, 45000), ctl)
     .then(function(svg){
       pollBusy = false; pollAbort = null; pollFails = 0;
+      if (outdated(baseFrame,seq)) { schedule(0); return; }
+      acceptFrame(baseFrame,seq);
       if (svg === null) {
         if (panelBlocked) refresh(true);
         schedule(q !== Q() ? 0 : 2000); return;
       }
       if (svg.indexOf('<svg') >= 0) {
-        remember(q, svg);
+        remember(q, svg, baseFrame && baseFrame.frame);
         // Панель обновляется и под открытым окном: замена точечная и
         // ничего не ломает под пальцем, а пульты (термостат) читают
         // прибор прямо с неё.
@@ -759,7 +869,7 @@ function poll(){
     })
     .catch(function(e){
       pollBusy = false; pollAbort = null;
-      if (e && e.name === 'AbortError') { schedule(0); return; }
+      if (outdated(baseFrame,seq) || (e && e.name === 'AbortError')) { schedule(0); return; }
       connectionError(e, seq);
       pollFails += 1;
       // Контроллер перезагружается или сеть пропала: не долбим, а
@@ -882,7 +992,7 @@ function tabQuery(key){
 }
 function warmTabs(svg){
   var layout = tabQuery(''), active = host.querySelector('[data-tab="1"][data-folded="0"]');
-  if (!OPENED && active) remember(tabQuery(active.getAttribute('data-section')), svg);
+  if (!OPENED && active) remember(tabQuery(active.getAttribute('data-section')), svg, svgCache[Q()] && svgCache[Q()].frame);
   if (warmLayout === layout) return;
   warmLayout = layout;
   clearTimeout(warmTimer);
@@ -899,17 +1009,21 @@ function prefetchTabs(){
       keys.push(k);
   }
   if (keys[0] === 'activities') keys.push(keys.shift());
+  var epoch = frameEpoch;
   prefetchBusy = true;
   (function next(){
     var key = keys.shift();
-    if (!key || SECT_MODE !== 'tabs' || panelBlocked || document.hidden ||
+    if (epoch !== frameEpoch || !key || SECT_MODE !== 'tabs' || panelBlocked || document.hidden ||
         (typeof saverOn !== 'undefined' && saverOn)) { prefetchBusy = false; return; }
     if (key === OPENED) { next(); return; }
-    var q = tabQuery(key), head = HEAD;
+    var q = tabQuery(key), head = localFrames() ? frameRequest(q) : HEAD;
     var hit = svgCache[q];
     if (hit && Date.now() - hit.at < PREFETCH_MS / 2) { next(); return; }
-    panelRequest(svgUrl(q), {cache:'no-store'}, function(r){ return takeSvg(r,head,true); }, 10000)
-      .then(function(svg){ if (svgCache[q] === hit && q !== Q()) { remember(q, svg); queueTab(q); } })
+    panelRequest(svgUrl(q,null,localFrames() ? head : null), {cache:'no-store'}, function(r){ return takeSvg(r,head,true); }, 10000)
+      .then(function(svg){ if (epoch === frameEpoch && svgCache[q] === hit && q !== Q() &&
+          (!localFrames() || head.frame.session === frameSession)) {
+        remember(q, svg, head && head.frame); queueTab(q);
+      } })
       .then(null, function(){})
       .then(function(){ setTimeout(next, 150); });
   })();

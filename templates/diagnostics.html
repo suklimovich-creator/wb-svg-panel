@@ -85,6 +85,15 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       progress.textContent='Панелей '+s.panels+' · размещений '+s.placements+' · групп дублей '+s.duplicates+
         ' · конфликтов '+s.conflicts+' · повторов '+s.repeated+' · частичных совпадений '+s.partial+
         ' · битых ссылок '+s.broken_refs+' · циклов '+s.cycles+' · неизвестных типов '+s.unknown_types;
+      if(report.room_error)add(groups,'div','Проверьте YAML. Определить комнаты не удалось.');
+      if(report.room_issues && report.room_issues.length){
+        var issues=add(groups,'details','');
+        add(issues,'summary','Без комнаты для MCP и Voice · '+report.room_issues.length);
+        report.room_issues.forEach(function(item){
+          add(issues,'div',(item.panel?item.panel+' / ':'')+item.element+' · '+
+            (item.reason==='room_conflict'?'конфликт комнат '+item.rooms.join(', '):'комната не назначена'));
+        });
+      }
       report.groups.forEach(function(g){
         var row=add(groups,'details','');
         add(row,'summary',(titles[g.verdict]||'Проверить')+' · '+g.placements[0].type+' × '+g.placements.length);

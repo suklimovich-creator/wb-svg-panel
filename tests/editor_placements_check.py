@@ -38,7 +38,7 @@ b: {tiles: [{element: lamp, h: 2}]}
 summary: {sections: [{from: a}]}
 ''')
     (root / 'second.yaml').write_text('- {id: tile_0123456789abcdef0123456789abcdef, element: lamp, h: 1.5}\n')
-    if schema == 3:
+    if schema in (3, 4):
         with (root / 'second.yaml').open('a') as f:
             f.write('- {id: value-001, type: value, channel: dev/inline}\n')
     original = {p: p.read_bytes() for p in root.glob('*.yaml')}
@@ -64,7 +64,7 @@ summary: {sections: [{from: a}]}
     assert '!include' in path.read_text()
     assert not store.migration().changeset._files
     assert store.inspect(store.migration(), migrate=True)['writes'] == 0
-    if schema == 3:
+    if schema in (3, 4):
         assert raw['a']['sections'][1]['tiles'][1]['id'] == 'value-001'
     service = EditorService(path)
     model = service.create()
@@ -108,7 +108,7 @@ def duplicate(root):
 
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory)
-    for schema in (2, 3):
+    for schema in (2, 3, 4):
         run(root / str(schema), schema)
     duplicate(root / 'duplicate')
-print('placements: schema 2/3, sizes, includes, secrets, duplicates, stale versions, copies and rollback OK')
+print('placements: schema 2/3/4, sizes, includes, secrets, duplicates, stale versions, copies and rollback OK')

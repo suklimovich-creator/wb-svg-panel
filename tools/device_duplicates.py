@@ -4,7 +4,7 @@
 Поиск дублей устройств в конфиге wb-svg-panel (без изменения YAML).
 
 Читает config.yaml вместе с !include/!secret, библиотекой элементов
-(schema 2/3), разделами и ссылками `from:` и находит плитки, которые читают
+(schema 2/3/4), разделами и ссылками `from:` и находит плитки, которые читают
 или пишут одни и те же каналы — вероятные дубли или конфликтующие
 определения одного устройства. Инструмент только читает: ничего не пишет,
 не запускает служб и не подключается к MQTT/сети.
@@ -18,6 +18,7 @@
     ключа `schema:`. Плитки читаются как есть.
   * schema 2 — библиотека `elements:` + размещения `{id, element}`.
   * schema 3 — то же, плюс инлайн-плитки без `element`.
+  * schema 4 — комнаты и наследование в прямых размещениях.
   Во всех случаях раскрываются `!include`, `!secret`, `${имя}`, разделы
   `sections` и ссылки `from:` (с обрывом циклов).
 
@@ -230,8 +231,8 @@ def _resolve_tile(item, elements, schema):
     """Объединение библиотечного элемента и placement (как editor_model.resolve),
     но без валидации: битая ссылка возвращается как ошибка, а не исключение."""
     ref = item.get("element")
-    if schema in (2, 3):
-        inline = schema == 3
+    if schema in (2, 3, 4):
+        inline = schema in (3, 4)
         if not inline or "element" in item:
             if not isinstance(ref, str) or ref not in elements:
                 return None, ref, "broken-element"
@@ -252,7 +253,7 @@ def _collect(documents, data, editor_model):
     cycles = []
 
     schema = data.get("schema") if isinstance(data, dict) else None
-    managed = type(schema) is int and schema in (2, 3)
+    managed = type(schema) is int and schema in (2, 3, 4)
     panels = data.get("panels") if isinstance(data, dict) else {}
     if not isinstance(panels, dict):
         panels = {}
@@ -848,8 +849,31 @@ def web_report(report, documents):
              "section": identifier(p["section"])}
             for p in g["placements"]]}
 
-    return {"schema": report["schema"], "summary": report["summary"],
-            "groups": [group(g) for g in report["groups"] + report["partials"]]}
+    result = {"schema": report["schema"], "summary": report["summary"],
+              "groups": [group(g) for g in report["groups"] + report["partials"]]}
+    if report["schema"] == 4:
+        from wbpanel.editor_model import resolve
+        from wbpanel.editor_documents import DocumentError
+        try:
+            resolve(documents)
+        except DocumentError:
+            # Keep diagnostics for broken references and cycles available.
+            result["room_error"] = True
+        else:
+            issues = []
+            for path, binding in documents.room_bindings.items():
+                if not binding.issue:
+                    continue
+                library = path[0] == "elements"
+                obj = documents.data_at(path)
+                if obj.get("type") in ("header", "link"):
+                    continue
+                issues.append({"reason": binding.issue,
+                               "element": identifier(path[1] if library else obj.get("id")),
+                               "panel": None if library else identifier(path[1]),
+                               "rooms": [identifier(r) for r in binding.candidates]})
+            result["room_issues"] = issues
+    return result
 
 
 def run(argv):
@@ -906,7 +930,7 @@ def run(argv):
               file=sys.stderr)
         return 1
     schema = data.get("schema")
-    if schema is not None and (type(schema) is not int or schema not in (2, 3)):
+    if schema is not None and (type(schema) is not int or schema not in (2, 3, 4)):
         print(_safe_message("неподдерживаемая версия schema: %r" % (schema,),
                             args.config), file=sys.stderr)
         return 1

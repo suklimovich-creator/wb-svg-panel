@@ -7,10 +7,9 @@ import hashlib
 import json
 import re
 
-from .editor_documents import DocumentError
+from .editor_documents import DocumentError, MANAGED_SCHEMAS, INLINE_SCHEMAS
 from .registry import REGISTRY, resolve_type
 
-MANAGED_SCHEMAS = (2, 3)
 CUSTOM_TILE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 NUMBERED_TILE_ID = re.compile(r"([A-Za-z0-9][A-Za-z0-9_-]*)-([0-9]{1,18})")
 
@@ -83,7 +82,7 @@ def resolve(documents):
         return data, {}
     if type(data["schema"]) is not int or data["schema"] not in MANAGED_SCHEMAS:
         raise DocumentError("Неподдерживаемая версия schema")
-    inline = data["schema"] == 3
+    inline = data["schema"] in INLINE_SCHEMAS
     if inline:
         counters = _mapping(data.get("last_tile_ids", {}), "last_tile_ids")
         for kind, stable_id in counters.items():
@@ -126,4 +125,7 @@ def resolve(documents):
                 tile.update({field: item[field] for field in PLACEMENT if field in item})
             resolved.append(tile)
         container["tiles"] = resolved
+    if data["schema"] == 4:
+        from .rooms import memberships
+        documents.room_bindings = memberships(documents, tile_lists)
     return dict(data, panels=result), origins

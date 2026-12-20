@@ -69,10 +69,19 @@ def room_index(config, policy):
     result = {}
     def add(conf, path):
         room = field(doc, path + ('room',), conf.get('room'))
+        if config.get('schema') == 4:
+            room = doc.room_bindings[path].room
         if not room or policy.contains(room):
             return
         title = field(doc, ('rooms', room), rooms.get(room)) if isinstance(rooms, dict) else None
         names = {room}
+        if config.get('schema') == 4 and isinstance(rooms[room], dict):
+            spec = rooms[room]
+            title = field(doc, ('rooms', room, 'title'), spec['title'])
+            for i, alias in enumerate(spec.get('aliases', [])):
+                label = field(doc, ('rooms', room, 'aliases', i), alias)
+                if label and not policy.contains(label):
+                    names.add(label)
         if title and not policy.contains(title):
             names.add(title)
         for channel in channels_of(conf, state):

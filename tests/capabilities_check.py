@@ -153,7 +153,113 @@ panels:
     assert len(sent) == 4
 
 
+def check_rooms(root):
+    from wbpanel import web, web_api
+    from wbpanel.config import Config
+    from wbpanel.editor_documents import DocumentError
+    from wbpanel.editor_service import EditorService, SecretPolicy
+    from wbpanel.editor_topics import room_index
+    from wbpanel.editor_migration import inline_migration_files
+
+    path = root / "config.yaml"
+    rooms = root / "rooms.yaml"
+    rooms.write_text("""kitchen:
+  title: Кухня
+  aliases: [Столовая]
+  floor: 1
+  order: 10
+  icon: cook
+  sensors: {temperature: temp}
+  lights: [lamp]
+hall: Холл
+""", encoding="utf8")
+    data = """schema: 4
+rooms: !include rooms.yaml
+interactive: true
+mcp_enabled: true
+voice: {mode: preview, panels: [all]}
+elements:
+  lamp: {type: switch, title: Свет, channel: test/K1}
+  temp: {type: value, title: Датчик, channel: test/T, room: kitchen}
+  mixed: {type: switch, title: Спорный, channel: test/K2}
+  manual: {type: switch, title: Ручной, channel: test/K3, room: null}
+  locked: {type: switch, title: Закрытый, channel: test/K4}
+panels:
+  src:
+    room: kitchen
+    hidden: true
+    tiles: [{element: lamp}, {element: mixed}, {element: manual}]
+  second:
+    room: kitchen
+    sections:
+      - tiles: [{element: lamp}, {id: inline, type: switch, channel: test/K5}]
+  system:
+    tiles: [{element: temp}, {element: lamp}, {id: free, type: switch, channel: test/K6}]
+  restricted: {room: kitchen, interactive: false, tiles: [{element: locked}]}
+  other: {room: hall, tiles: [{element: mixed}, {element: temp}]}
+  nested: {sections: [{from: [src, restricted]}]}
+  all: {room: hall, sections: [{from: nested}]}
+"""
+    path.write_text(data, encoding="utf8")
+    cfg = web.config = Config(path)
+    client = web.app.test_client()
+    result = web_api.mcp_catalog()
+    items = {e["id"]: e for e in result["elements"]}
+    assert result["rooms"] == {"kitchen": "Кухня", "hall": "Холл"}
+    assert items["library:lamp"]["panels"] == ["src", "second", "system"]
+    assert {e["room"] for e in items.values()} == {"kitchen"}
+    assert set(items) == {"library:lamp", "library:temp", "library:locked", "inline:second:inline"}
+    assert not items["library:locked"]["actions"]
+    diag = {d["id"]: d for d in result["diagnostics"]}
+    assert diag["library:mixed"]["rooms"] == ["hall", "kitchen"]
+    assert diag["library:manual"]["reason"] == diag["inline:system:free"]["reason"] == "missing_room"
+    for uid in [*diag, "library:locked"]:
+        rejects(PermissionError, web_api.perform_action, uid, "set_power", {"on": True})
+    voice = client.get("/api/voice/panels/all/catalog").get_json()
+    assert [e["id"] for e in voice["elements"]] == ["library:lamp"]
+    local = client.get("/api/v2/panels/src").get_json()["sections"][0]["blocks"][0]["tiles"]
+    assert [e["room"] for e in local] == ["kitchen", None, None]
+    assert all(e["actions"] for e in local)
+    assert {"kitchen", "Кухня", "Столовая"} <= room_index(cfg, SecretPolicy(cfg))["test/K1"]
+    report = client.post("/api/diagnostics/duplicates", headers={"X-WB-Editor": "1"}).get_json()
+    assert {e["element"] for e in report["room_issues"]} == {"mixed", "manual", "free"}
+    assert "test/K" not in repr(report)
+    assert path.read_text(encoding="utf8") == data and "room" not in cfg.documents.data["elements"]["lamp"]
+    rejects(DocumentError, inline_migration_files, cfg)
+    (root / "secrets.yaml").write_text("location: hall\n")
+    for bad in ["room: missing", "room: []", "room: !secret location"]:
+        path.write_text(data.replace("room: kitchen", bad), encoding="utf8")
+        rejects(DocumentError, cfg.reload, True)
+    for bad in ["from: all", "from: unknown", "from: [src, all]"]:
+        path.write_text(data.replace("from: nested", bad), encoding="utf8")
+        rejects(DocumentError, cfg.reload, True)
+    for bad in ["lights: [ghost]", "lights: [lamp, lamp]", "aliases: 3", "order: true"]:
+        path.write_text(data.replace("rooms: !include rooms.yaml",
+            "rooms: {kitchen: {title: K, " + bad + "}, hall: Hall}"), encoding="utf8")
+        rejects(DocumentError, cfg.reload, True)
+    assert cfg.documents.room_bindings[("elements", "lamp")].room == "kitchen"
+    path.write_text(data.replace("test/K2}", "test/K2, room: hall}"), encoding="utf8")
+    assert any(e["id"] == "library:mixed" and e["room"] == "hall"
+               for e in web_api.mcp_catalog()["elements"])
+    path.write_text(data, encoding="utf8")
+    (root / "secrets.yaml").unlink()
+    editor = EditorService(path)
+    model = editor.create()
+    key = model["draft_id"]
+    updated = editor.operation(key, 0, {"op": "add_instance", "panel": "other", "section": None, "element": "lamp"})
+    editor.diff(key)
+    rev = editor.publish(key, updated["draft_version"])
+    cfg.reload(True)
+    assert cfg.documents.data["panels"]["other"]["tiles"][-1]["element"] == "lamp"
+    assert cfg.documents.room_bindings[("elements", "lamp")].issue == "room_conflict"
+    editor.rollback(model["base_revision"], rev["id"])
+    assert path.read_text(encoding="utf8") == data
+    assert web_api.mcp_catalog() == result
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         check(Path(tmp))
-    print("OK MCP-1…6, V2-1")
+    with tempfile.TemporaryDirectory() as tmp:
+        check_rooms(Path(tmp))
+    print("OK MCP-1…6, V2-1, rooms")

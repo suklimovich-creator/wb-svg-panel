@@ -15,7 +15,7 @@ from flask import Response, request
 from werkzeug.exceptions import HTTPException
 
 from . import __version__, web
-from .editor_documents import DocumentError
+from .editor_documents import DocumentError, MANAGED_SCHEMAS
 from .editor_revisions import Conflict, RevisionNotFound
 from .editor_service import EditorError, EditorService, preview_tile
 from .web import app
@@ -227,7 +227,7 @@ def editor_page(name=None):
 @_route
 def editor_state():
     config = _service().active()
-    return {"managed": config.get("schema") in (2, 3)}
+    return {"managed": config.get("schema") in MANAGED_SCHEMAS}
 
 
 @app.route("/api/editor/drafts", methods=["POST"])

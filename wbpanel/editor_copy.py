@@ -2,6 +2,7 @@
 from copy import deepcopy
 import yaml
 from yaml.nodes import MappingNode, SequenceNode, ScalarNode
+from .editor_documents import INLINE_SCHEMAS
 from . import yamlx
 from .editor_drafts import Changeset
 from .editor_migration import block_copy
@@ -93,7 +94,7 @@ def apply_copy(config, changeset, op, originals):
     relative = origin.file.relative_to(docs.root.parent)
     original = originals.get(relative, docs.files[origin.file])
     files = dict(changeset._files)
-    if config.get("schema") == 3 and counters != expected.get("last_tile_ids", {}):
+    if config.get("schema") in INLINE_SCHEMAS and counters != expected.get("last_tile_ids", {}):
         expected["last_tile_ids"] = counters
         config_root = root if origin.file == docs.root else yaml.compose(docs.files[docs.root], Loader=NODE_LOADER)
         if not isinstance(config_root, MappingNode) or any(k.value == "<<" for k, _ in config_root.value):

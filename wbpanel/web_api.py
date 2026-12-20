@@ -242,9 +242,9 @@ def cam_stream(name):
                              "X-Accel-Buffering": "no"})
 
 
-def _catalog():
+def _catalog(*, local=False):
     from .catalog import Catalog
-    return Catalog(web.config, state, allowed_topics())
+    return Catalog(web.config, state, allowed_topics(), local=local)
 
 
 from .mcp_admin import enabled as mcp_enabled
@@ -287,7 +287,7 @@ def panel_v2(name):
         cols = request.args.get("cols", type=int)
         if request.args.get("version", "2") not in ("2", "2.1"):
             return _json({"error": "unsupported_version", "supported": ["2", "2.1"]}, 406)
-        return _json(_catalog().panel(name, cols if cols and 1 <= cols <= 12 else None,
+        return _json(_catalog(local=True).panel(name, cols if cols and 1 <= cols <= 12 else None,
                                       request.args.get("lang")))
 
 

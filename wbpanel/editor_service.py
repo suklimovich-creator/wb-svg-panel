@@ -15,7 +15,7 @@ import yaml
 from . import palette, yamlx
 from .assemble import _from_names
 from .config import Config
-from .editor_documents import DocumentError, Documents, _Loader
+from .editor_documents import DocumentError, Documents, _Loader, INLINE_SCHEMAS
 from .editor_model import PLACEMENT, placement_id, resolve
 from .editor_operations import OperationError, apply, list_at, validate
 from .editor_revisions import Conflict, LegacyConfiguration, RevisionNotFound, RevisionStore, ValidationError
@@ -226,7 +226,7 @@ class EditorService:
         docs = candidate.documents
         policy = session.policy
         elements = docs.data.get("elements", {})
-        inline = candidate.get("schema") == 3
+        inline = candidate.get("schema") in INLINE_SCHEMAS
         library = {}
         for name, value in (elements.items() if panel_id is None else []):
             kind = resolve_type(value, state)

@@ -7,7 +7,7 @@ import re
 
 import yaml
 
-from .editor_documents import DocumentError
+from .editor_documents import DocumentError, MANAGED_SCHEMAS, INLINE_SCHEMAS
 from .editor_model import next_tile_id, reserve_tile_id, tile_lists, placement_id
 
 MAP = "tag:yaml.org,2002:map"
@@ -42,7 +42,7 @@ def _effective_pairs(node):
 def migration_files(config):
     """Return new YAML bytes without modifying the active legacy tree."""
     docs = config.documents
-    if docs and docs.data.get("schema") in (2, 3):
+    if docs and docs.data.get("schema") in MANAGED_SCHEMAS:
         return placement_migration_files(config)
     if not docs or "schema" in docs.data or "elements" in docs.data:
         raise DocumentError("Миграция требует исходного конфига без schema и elements")
@@ -181,7 +181,7 @@ def inline_tile(config, path, destination):
     docs = config.documents
     raw = docs.data_at(path)
     pairs = {}
-    if "element" in raw and config.get("schema") in (2, 3):
+    if "element" in raw and config.get("schema") in MANAGED_SCHEMAS:
         pairs.update(_entry_nodes(docs, ("elements", raw["element"]), destination))
     pairs.update(_entry_nodes(docs, path, destination))
     pairs.pop("element", None)
@@ -191,8 +191,8 @@ def inline_tile(config, path, destination):
 
 def inline_migration_files(config):
     docs = config.documents
-    if config.get("schema") == 3:
-        raise DocumentError("Конфигурация уже использует schema: 3")
+    if config.get("schema") in INLINE_SCHEMAS:
+        raise DocumentError("Конфигурация уже использует schema: %s" % config.get("schema"))
     root = docs.root.parent
     panels_file = Path("panels.yaml")
     groups = docs.includes.get(("panels",), [])
@@ -285,7 +285,7 @@ def verify_migration(old, new):
 
 
 def placement_migration_files(config):
-    """Normalize schema 2/3 references, preserving unresolved values and includes.
+    """Normalize managed references, preserving unresolved values and includes.
 
     Changed include branches are copied on write, so aliases/shared includes can
     supply independent placements. Original files remain available for rollback.

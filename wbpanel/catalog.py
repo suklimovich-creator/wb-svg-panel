@@ -26,7 +26,7 @@ def field(doc, path, value):
     return public(value)
 
 
-def sources(cfg):
+def sources(cfg, direct=None):
     doc = cfg.documents
     for path, _, tiles in tile_lists(cfg.panels, legacy=True):
         for i, conf in enumerate(tiles):
@@ -41,7 +41,13 @@ def sources(cfg):
             elif stable and "element" not in raw:
                 uid = "inline:%s:%s" % (quote(path[1], safe=""), quote(stable, safe=""))
             original = doc.data_at(base)
-            room = field(doc, base + ("room",), original.get("room"))
+            if cfg.get("schema") == 4:
+                binding = doc.room_bindings.get(base)
+                room = binding.room if binding else None
+                if direct is not None:
+                    direct[id(conf)] = (path[1], binding)
+            else:
+                room = field(doc, base + ("room",), original.get("room"))
             aliases = original.get("aliases", [])
             aliases = [field(doc, base + ("aliases", j), v)
                        for j, v in enumerate(aliases)] if isinstance(aliases, list) else []
@@ -61,11 +67,13 @@ def sources(cfg):
 
 
 class Catalog:
-    def __init__(self, cfg, state, allowed):
+    def __init__(self, cfg, state, allowed, *, local=False):
         self.cfg, self.state, self.allowed = cfg, state, allowed
-        self.source = dict(sources(cfg))
+        direct = {} if cfg.get("schema") == 4 and not local else None
+        self.source = dict(sources(cfg, direct))
         self.items, self.targets, self.diagnostics = {}, {}, []
         self.services = {}
+        reported = set()
         fingerprints = {}
         for panel, definition in cfg.panels.items():
             interactive = definition.get("interactive", cfg.get("interactive", False)) is True
@@ -73,12 +81,22 @@ class Catalog:
                 for conf in tiles:
                     if conf.get("auto_header"):
                         continue
+                    # An imported section cannot grant additional remote access.
+                    if direct is not None and direct[id(conf)][0] != panel:
+                        continue
                     uid, title, _, room, aliases, _, _ = self.source[id(conf)]
                     cap = self.capability(conf, definition)
                     if not cap:
                         continue
                     if not uid:
                         self.diagnostics.append({"panel": panel, "reason": "missing_id"})
+                        continue
+                    if direct is not None and not room:
+                        if uid not in reported:
+                            binding = direct[id(conf)][1]
+                            self.diagnostics.append(dict(panel=panel, id=uid, reason=binding.issue,
+                                                         rooms=list(binding.candidates)))
+                            reported.add(uid)
                         continue
                     signature = (cap.meta.KIND, sorted((r, b.key, b.command) for r, b in cap.bound.items()),
                                  {k: v for k, v in conf.items() if k not in ("title", "w", "h")})

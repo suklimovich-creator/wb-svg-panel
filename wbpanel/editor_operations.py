@@ -11,7 +11,7 @@ from . import yamlx
 from .editor_drafts import Changeset
 from .editor_model import CUSTOM_TILE_ID, PLACEMENT, next_tile_id, placement_id, reserve_tile_id
 from .editor_migration import _entry_nodes, _mapping, _scalar, block_copy, inline_tile, field_node
-from .editor_documents import DocumentError
+from .editor_documents import DocumentError, INLINE_SCHEMAS
 
 STR = "tag:yaml.org,2002:str"
 NODE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
@@ -198,7 +198,7 @@ def apply(config, changeset, operation, originals):
         if origin.logical_path[:-1] != list_path:
             raise OperationError("Экземпляр находится в другом списке", "id")
         index = origin.logical_path[-1]
-    inline = config.get("schema") == 3
+    inline = config.get("schema") in INLINE_SCHEMAS
     if kind == "add_instance":
         element = operation.get("element")
         library = expected.get("elements", {})
@@ -260,7 +260,7 @@ def apply(config, changeset, operation, originals):
         if not isinstance(node, SequenceNode) or node.tag != SEQ:
             raise OperationError("Размещение должно быть YAML-списком")
         if kind == "add_instance":
-            if not inline:
+            if not inline or (config.get("schema") == 4 and source_path[0] == "elements"):
                 entry = {"element": element} if compact else {"id": stable_id, "element": element}
                 # Freeze library defaults at creation; absent sizes retain type defaults.
                 entry.update({key: definition[key] for key in ("w", "h") if key in definition})

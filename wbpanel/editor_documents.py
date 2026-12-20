@@ -23,6 +23,10 @@ class _SnapshotLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
     yaml_constructors = _Loader.yaml_constructors
 
 
+MANAGED_SCHEMAS = (2, 3, 4)
+INLINE_SCHEMAS = (3, 4)
+
+
 class DocumentError(ValueError):
     """An invalid configuration document."""
 
@@ -42,6 +46,7 @@ class Documents:
         self.confined = confined
         self._snapshot = snapshot
         self.files = {}
+        self.room_bindings = {}
         self.origins = {}
         self.duplicates = []
         self.secret_files = set()
@@ -55,7 +60,7 @@ class Documents:
         root_secrets = self.root.parent / yamlx.SECRETS_NAME
         if yamlx.use_secrets and (root_secrets in snapshot if snapshot is not None else root_secrets.is_file()):
             self._bytes(root_secrets)
-        if strict or isinstance(self.data, dict) and self.data.get("schema") in (2, 3):
+        if strict or isinstance(self.data, dict) and self.data.get("schema") in MANAGED_SCHEMAS:
             if self.duplicates:
                 origin = self.duplicates[0]
                 raise DocumentError("Повторяющийся YAML-ключ: %s" % origin.file.name)

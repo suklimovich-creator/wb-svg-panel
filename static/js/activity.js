@@ -483,23 +483,55 @@ function init(){
   // Касание часов ставит таймер (timer_picker - пока только барабаны);
   // остальная плитка часов открывает прогноз, как раньше.
   var down = null;
-  function inClock(e){
-    // У составной плитки есть зоны clock-* и weather-*: таймер ставят
-    // только часы, погода сохраняет прежнее открытие прогноза.
-    return e.target.closest && e.target.closest('[data-clock-block^="clock"]');
+  function point(e){
+    return e.changedTouches && e.changedTouches.length ? e.changedTouches[0] : e;
   }
-  host.addEventListener('pointerdown', function(e){
-    if (!inClock(e)) return;
-    e.stopPropagation(); down = {x: e.clientX, y: e.clientY, t: Date.now()};
-  }, true);
-  host.addEventListener('pointerup', function(e){
-    if (!inClock(e) || !down) return;
+  function inClock(e){
+    if (!e.target.closest) return null;
+    var block = e.target.closest('[data-clock-block]');
+    if (block) return block.getAttribute('data-clock-block').indexOf('clock') === 0 ? block : null;
+    // Между цифрами и датой событие попадает на подложку.
+    var tile = e.target.closest('[data-art="clock"]');
+    var layout = tile && tile.querySelector('[data-clock-layout]');
+    if (!layout) return null;
+    var mode = layout.getAttribute('data-clock-mode');
+    if (mode !== 'clock_weather') return mode === 'clock' ? tile : null;
+    var plate = tile.querySelector('rect.plate');
+    if (!plate) return null;
+    var r = plate.getBoundingClientRect(), pt = point(e), shape = layout.getAttribute('data-clock-layout');
+    var limit = shape === 'tall' ? r.top + r.height / 2 + Math.min(r.width / 177, r.height / 255) * 42.5 : r.top + r.height / 2;
+    var hit = shape === 'wide' || shape === 'low' ? pt.clientX < r.left + r.width / 2 : pt.clientY < limit;
+    return hit ? tile : null;
+  }
+  function startClock(e){
+    down = null;
+    if (!inClock(e) || (e.touches && e.touches.length !== 1) || (e.pointerType === 'touch' && e.isPrimary === false)) return;
+    var pt = point(e);
     e.stopPropagation();
-    var d = down; down = null;
-    if (Math.abs(e.clientX - d.x) > 10 || Math.abs(e.clientY - d.y) > 10 || Date.now() - d.t > 700) return;
+    down = {x: pt.clientX, y: pt.clientY, t: Date.now(), id: pt.identifier, pointer: e.pointerId};
+  }
+  function endClock(e){
+    var d = down, pt = point(e);
+    down = null;
+    if (!d || d.id !== pt.identifier || d.pointer !== e.pointerId) return;
+    e.stopPropagation();
+    if (e.changedTouches && e.cancelable) e.preventDefault();
+    if (!inClock(e) || Math.abs(pt.clientX - d.x) > 10 || Math.abs(pt.clientY - d.y) > 10 || Date.now() - d.t > 700) return;
     var t = running()[0];
     if (t) { openSection(); expanded = t.id; scrollTo = t.id; render(); } else openSetup();
-  }, true);
+  }
+  function cancelClock(){ down = null; }
+  if (window.PointerEvent) {
+    host.addEventListener('pointerdown', startClock, true);
+    host.addEventListener('pointerup', endClock, true);
+    host.addEventListener('pointercancel', cancelClock, true);
+  } else {
+    host.addEventListener('touchstart', startClock, true);
+    host.addEventListener('touchend', endClock, {capture:true, passive:false});
+    host.addEventListener('touchcancel', cancelClock, true);
+    host.addEventListener('mousedown', startClock, true);
+    host.addEventListener('mouseup', endClock, true);
+  }
   // pointerup и click — разные события. Остановки первого недостаточно:
   // следом старый onclick плитки открывал прогноз поверх окна таймера.
   host.addEventListener('click', function(e){

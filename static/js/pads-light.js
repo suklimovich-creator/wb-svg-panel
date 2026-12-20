@@ -76,6 +76,7 @@ function expand(node){
   function url(){
     return 'tile/' + encodeURIComponent(NAME) + '/' + i + '.svg?w=' + w + '&h=' + h + themeQ() + padJsonQuery() +
            (chart && INFO_OPEN ? '&info=1' : '') +
+           (kind === 'clock' ? '&view=pad' : '') +
            (forecast && period ? '&period=' + period : '') +
            '&t=' + Date.now();
   }

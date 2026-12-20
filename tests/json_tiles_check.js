@@ -10,15 +10,15 @@ const assert = require('assert');
 const {JSDOM} = require('jsdom');
 
 const ROOT = path.join(__dirname, '..');
-const dom = new JSDOM('<!doctype html><html><head></head><body>'
+const dom = new JSDOM('<!doctype html><html><head></head><body><div id="host">'
   + '<svg id="panel" xmlns="http://www.w3.org/2000/svg">'
-  + '<defs><clipPath id="p-clip0"><rect/></clipPath></defs></svg></body></html>',
+  + '<defs><clipPath id="p-clip0"><rect/></clipPath></defs></svg></div></body></html>',
   {url: 'http://localhost/panel/demo.html'});
 const w = dom.window;
 
 // Глобалы страницы для скриптов панели (как в tests/client_grid_check.py).
 const ctx = {
-  window: w, document: w.document, navigator: w.navigator,
+  window: w, document: w.document, Event: w.Event, navigator: w.navigator,
   location: w.location, localStorage: w.localStorage,
   sessionStorage: w.sessionStorage, console: console, COLS: ''
 };

@@ -1142,9 +1142,15 @@ function flash(t){ err.textContent=t; err.style.display='block';
 var panelBlocked = false, commandEpoch = 0;
 function pub(topic, value){
   if (panelBlocked) return Promise.reject(new Error('Нет связи: управление недоступно'));
-  return fetch('api/publish', {method:'POST',
+  var url = 'api/publish', body = {topic:topic, value:String(value)};
+  var ref = /^@v2\/([^/]+)\/(t[0-9]+)\/([0-9a-f]{24})\/([a-z_]+)$/.exec(topic);
+  if(ref){
+    url = 'api/v2/panels/' + ref[1] + '/action';
+    body = {slot:ref[2], revision:ref[3], action:ref[4], args:{value:String(value)}};
+  }
+  return fetch(url, {method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({topic:topic, value:String(value)})
+    body:JSON.stringify(body)
   }).then(function(r){
     if(!r.ok) return r.json().then(function(j){ throw new Error(j.error||r.status); });
   });

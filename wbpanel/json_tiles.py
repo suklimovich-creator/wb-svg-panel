@@ -17,8 +17,10 @@ import re
 
 from . import palette
 
-#: Типы, которые страница умеет строить из JSON (V2-10, первая часть).
-JSON_TYPES = ("switch", "value", "header", "leak", "link", "scene")
+#: Типы, которые страница умеет строить из JSON (V2-10, первая часть,
+#: 1.122.0; dimmer/light/thermostat добавлены в 1.123.0 — V2-13).
+JSON_TYPES = ("switch", "value", "header", "leak", "link", "scene",
+              "dimmer", "light", "thermostat", "curtain", "roller", "ac", "fancoil")
 
 _ATTR_PAIR = re.compile(r'([\w-]+)="((?:[^"&]|&(?:amp|lt|gt|quot);)*)"')
 
@@ -160,17 +162,116 @@ def _scene(tile, conf):
     return out
 
 
+# ------------------------------------------------------------- интерактивные
+# 1.123.0 (V2-13): dimmer/light/thermostat строятся из семантических данных.
+# В data-v2json кладутся значения и шкалы, а не готовая разметка: геометрию
+# колеса, шара и ручки считает браузер теми же формулами, что сервер
+# (skeuo.py), поэтому вид совпадает, а данные не дублируют SVG-пути.
+# Командные атрибуты (data-topic/data-pad/data-zone/…) остаются на внешней
+# группе <g data-art> из серверного SVG — управление идёт прежним путём
+# через /api/publish, в JSON топиков нет.
+
+def _dimmer(tile, conf):
+    # Прежняя заливка (look: classic) заморожена и остаётся на SVG.
+    if conf.get("look") == "classic":
+        return None
+    out = _common(tile, conf)
+    out["on"] = bool(tile.get("on"))
+    out["level"] = round(float(tile.get("level") or 0.0), 4)
+    if tile.get("short"):
+        out["short"] = tile["short"]
+    if tile.get("status"):
+        out["status"] = tile["status"]
+    return out
+
+
+def _light(tile, conf):
+    # Классическое поле (look: classic) заморожено и остаётся на SVG.
+    if conf.get("look") == "classic":
+        return None
+    out = _common(tile, conf)
+    out["on"] = bool(tile.get("on"))
+    out["cold"] = str(tile.get("cold") or "#56AAFF")
+    out["warm"] = str(tile.get("warm") or "#FF9337")
+    if tile.get("dot_x") is not None:
+        out["dot_x"] = round(float(tile["dot_x"]), 4)
+    if tile.get("dot_y") is not None:
+        out["dot_y"] = round(float(tile["dot_y"]), 4)
+    out["has_dot"] = bool(tile.get("has_dot"))
+    if tile.get("short"):
+        out["short"] = tile["short"]
+    if tile.get("short_min"):
+        out["short_min"] = tile["short_min"]
+    if tile.get("status"):
+        out["status"] = tile["status"]
+    return out
+
+
+def _thermostat(tile, conf):
+    # Классический циферблат (look: classic) заморожен и остаётся на SVG.
+    if conf.get("look") == "classic":
+        return None
+    out = _common(tile, conf)
+    out["on"] = bool(tile.get("on"))
+    out["enabled"] = tile.get("enabled")
+    out["cooling"] = bool(tile.get("cooling"))
+    out["target_num"] = str(tile.get("target_num") or "--")
+    out["target_value"] = tile.get("target_value")
+    out["current_value"] = tile.get("current_value")
+    out["current"] = str(tile.get("current") or "")
+    out["status"] = str(tile.get("status") or "")
+    out["scale_min"] = float(conf.get("scale_min", 14))
+    out["scale_max"] = float(conf.get("scale_max", 30))
+    out["deg_dx"] = tile.get("deg_dx")
+    out["deg_size"] = tile.get("deg_size")
+    # Ручка: off - выключен, heat - греет, idle - включён и не греет.
+    out["state"] = ("off" if tile.get("enabled") is False
+                    else ("heat" if tile.get("on") else "idle"))
+    return out
+
+
 _BUILDERS = {"switch": _switch, "value": _value, "header": _header,
-             "leak": _leak, "link": _link, "scene": _scene}
+             "leak": _leak, "link": _link, "scene": _scene,
+             "dimmer": _dimmer, "light": _light, "thermostat": _thermostat}
+
+
+# Only presentation fields consumed by templates/tiles. Never forward the
+# entire tile, its configuration, binding attributes or raw MQTT snapshots.
+_CONTROL_FIELDS = """
+    always_status arc cold color compact cooling corners current deg_dx dial
+    disk dot_x dot_y drape enabled fill goal h has_dot i icon knob left_open
+    level louver louver_h low_value low_x on open pad panel right_open roll
+    roman rows rx screen short short_min show_status side sky sphere status
+    target target_num title title_lines title_low title_s w warm wheel
+""".split()
+
+
+def _control(tile, conf):
+    out = _common(tile, conf)
+    theme = conf.get("theme") or "light"
+    out["dark"] = palette.is_dark(theme)
+    out["form"]["shadow"] = palette.info(theme).get("shadow")
+    out["model"] = {key: tile[key] for key in _CONTROL_FIELDS if key in tile}
+    out["uid"] = conf.get("_svg_uid", "p-")
+    out["scale"] = conf.get("_svg_scale", 1)
+    return out
 
 
 def payload(tile, conf):
     """JSON для data-v2json или None, если тип не перенесён на клиент."""
-    builder = _BUILDERS.get(tile.get("kind"))
+    kind = tile.get("kind")
+    builder = _BUILDERS.get(kind)
+    if kind in ("curtain", "roller", "ac", "fancoil") or (
+            kind in ("thermostat", "light", "dimmer") and
+            (tile.get("compact") or (kind == "thermostat" and tile.get("target_value") is None and tile.get("knob")) or conf.get("look") == "classic"
+             or conf.get("_svg_uid", "p-") != "p-")):
+        builder = _control
     if builder is None:
         return None
-    return json.dumps(builder(tile, conf), ensure_ascii=False,
-                      separators=(",", ":"))
+    data = builder(tile, conf)
+    if data is None:
+        return None
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
 def attribute(tile, conf):

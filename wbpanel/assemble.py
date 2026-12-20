@@ -364,6 +364,8 @@ def build_tile(conf, index, x, y, pw, ph, panel_conf, state, history, interactiv
     # Прикрепляем в конце: в данных должны быть финальные offline/stale.
     if json_tiles:
         from .json_tiles import attribute
+        conf["_svg_uid"] = json_tiles if isinstance(json_tiles, str) else "p-"
+        conf["_svg_scale"] = conf["fs"] if conf["_svg_uid"].startswith("t") else 1
         tile["v2json"] = attribute(tile, conf)
     return tile
 

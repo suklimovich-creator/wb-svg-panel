@@ -572,9 +572,9 @@ function frameBase(){
 function svgUrl(q, extra, base){
   // have= - отпечаток головы (стили и заготовки), что уже есть у страницы:
   // совпадёт - сервер пришлёт только главную группу (1.45)
-  // json=1 - простые плитки приходят с data-v2json (V2-10, 1.122.0).
+  // JSON artwork and slot-bound control references travel together.
   return NAME + '.svg' + q + (q ? '&' : '?') + (extra || '') + (PERF ? 'perf=1&' : '')
-       + (CONTROLS.renderer === 'v2' ? (CONTROLS.json ? 'json=1&' : '') + 'delta=1&' + (base ? 'base='+base.key+'&' : '') : '')
+       + (CONTROLS.renderer === 'v2' ? (CONTROLS.json ? 'json=1&actions=1&' : '') + 'delta=1&' + (base ? 'base='+base.key+'&' : '') : '')
        + (HEAD ? 'have=' + HEAD.mark + '&' : '') + 't=' + Date.now();
 }
 /* Голова панели - всё до главной группы: корень, <style>, <defs>. Две

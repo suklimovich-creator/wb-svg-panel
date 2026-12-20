@@ -191,7 +191,12 @@ def render_panel(name, cols=None, *, candidate=None, grid=None):
         activity_height=activity_height(), grid=grid,
         # V2-10: страница V2 просит JSON для простых плиток. Атрибут
         # data-v2json добавляется к их группам; остальная разметка та же.
-        json_tiles=request.args.get("json") == "1")
+        json_tiles=("saver-" if request.args.get("inline") == "1" else "p-")
+                   if request.args.get("json") == "1" else False)
+    if (not preview and not showcase.is_demo(name) and request.args.get("actions") == "1"
+            and request.args.get("json") == "1"):
+        from .panel_actions import bind
+        bind(name, tiles)
     template = _template(panel_conf.get("template", "panel.svg.j2"))
     wall_img, wall_dim = wall_of(panel_conf, theme, cfg=cfg)
     # Заставка (1.57) показывает панель картинкой (<img>): внешних файлов

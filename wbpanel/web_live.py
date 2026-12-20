@@ -126,7 +126,7 @@ def cached_panel(name, cols, grid_ref=None, grid=None):
             # Раскрытие строки тоже меняет геометрию без смены состояния MQTT.
             web.activity_height() if request.args.get("nav") else 0,
             # V2-10: кадры с data-v2json и без него - разные кэши.
-            request.args.get("json") == "1")
+            request.args.get("json") == "1", request.args.get("actions") == "1")
     bucket = int(time.time() // _refresh_every())
     with _RENDER_LOCK:
         now = time.time()

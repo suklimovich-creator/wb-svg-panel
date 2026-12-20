@@ -6,6 +6,7 @@
 атрибутом. Проверяются состав типов, структура JSON, отсутствие секретов,
 независимость плиток и неизменность V1/ESP32/контракта.
 """
+import html
 import json
 import re
 import sys
@@ -18,11 +19,11 @@ web, _palette, _cfg, _sent = env.setup("tests/fixtures/pilot.yaml")
 from wbpanel import json_tiles
 client = web.app.test_client()
 
-JSON_TYPES = {"switch", "value", "header", "leak", "link", "scene"}
-# Сложные и не перенесённые в 1.122.0 типы: у них data-v2json быть не должно.
-SVG_ONLY = {"dimmer", "light", "thermostat", "ac", "fancoil", "chart",
-            "forecast", "clock", "camera", "calendar", "curtain", "roller",
-            "valve", "scenes", "list", "agenda", "today", "tv", "screen"}
+JSON_TYPES = {"switch", "value", "header", "leak", "link", "scene",
+              "dimmer", "light", "thermostat", "curtain", "roller", "ac", "fancoil"}
+# Сложные и не перенесённые в 1.123.0 типы: у них data-v2json быть не должно.
+SVG_ONLY = {"chart", "forecast", "clock", "camera", "calendar", "valve", "scenes", "list", "agenda", "today", "tv",
+            "screen"}
 ATTR = re.compile(r'<g data-art="([\w-]+)"[^>]*data-v2json=([\'"])(.*?)\2')
 
 
@@ -47,7 +48,7 @@ for name in _cfg.panels:
     panel_slots = []
     for kind, raw in parse_tiles(jsoned):
         seen_json.add(kind)
-        data = json.loads(raw)
+        data = json.loads(html.unescape(raw))
         assert data["type"] == kind and data["v"] == 1
         assert data["w"] > 0 and data["h"] > 0 and data["slot"]
         panel_slots.append(data["slot"])
@@ -56,13 +57,16 @@ for name in _cfg.panels:
     # Слоты уникальны внутри панели (номер плитки - ключ полноэкранного вида).
     assert len(panel_slots) == len(set(panel_slots)), "%s: слоты повторяются" % name
 
-# 2) Переносятся ровно простые типы; сложные остаются без атрибута.
+# 2) Переносятся ровно простые и интерактивные типы; сложные без атрибута.
 assert set(seen_json) <= JSON_TYPES, seen_json - JSON_TYPES
-assert {"switch", "value", "header", "leak", "link"} <= seen_json, \
-    "не хватает JSON-типов: %s" % ({"switch", "value", "header", "leak", "link"} - seen_json)
+assert {"switch", "value", "header", "leak", "link", "dimmer", "light",
+        "thermostat"} <= seen_json, \
+    "не хватает JSON-типов: %s" % ({"switch", "value", "header", "leak", "link",
+                                    "dimmer", "light", "thermostat"} - seen_json)
 assert not (seen_json & SVG_ONLY), "сложные типы не должны иметь data-v2json"
-assert seen_svg >= {"dimmer", "thermostat", "ac", "chart", "camera", "valve"}, \
-    "в pilot не хватает сложных типов для смешанной панели"
+assert {"curtain","roller","ac","fancoil"} <= seen_json
+assert seen_svg >= {"ac", "fancoil", "curtain", "roller", "chart", "camera",
+                    "valve"}, "в pilot не хватает сложных типов для смешанной панели"
 
 # 3) Без секретов: публичный JSON не содержит MQTT-топиков, паролей, команд.
 SECRET_HINTS = ("topic", "password", "token", "/devices/", "command_on",
@@ -77,13 +81,18 @@ for kind, raw in payloads:
 switches = [r for k, r in payloads if k == "switch"]
 assert len(switches) >= 2, "для проверки нужно не меньше двух switch"
 
-# 5) scene/link строятся теми же строителями; сложный тип - None (fallback).
+# 5) Простые и интерактивные типы строятся строителями; классический вид
+# термостата и сложные типы - None (fallback на SVG).
 conf = dict(theme="light", fs=1)
-for kind in ("scene", "link"):
+for kind in ("scene", "link", "dimmer", "light", "thermostat"):
     tile = {"kind": kind, "i": 0, "w": 170, "h": 170, "rx": 24, "title": "t",
             "compact": False, "icon": "power"}
-    assert json_tiles.payload(tile, conf) is not None
-assert json_tiles.payload({"kind": "dimmer", "i": 0, "w": 170, "h": 170}, conf) is None
+    assert json_tiles.payload(tile, conf) is not None, kind
+assert json_tiles.payload({"kind": "thermostat", "i": 0, "w": 170, "h": 170},
+                          dict(theme="light", fs=1, look="classic")) is not None
+for kind in ("chart", "camera"):
+    assert json_tiles.payload({"kind": kind, "i": 0, "w": 170, "h": 170},
+                              conf) is None, kind
 
 # 6) Контракт не изменился: версия, язык, неизвестный язык -> русский.
 payload = client.get("/api/v2/panels/pilot").get_json()
@@ -99,5 +108,5 @@ for weird in ("xx", "fr-FR", "zh"):
 assert "data-v2json" not in client.get("/pilot.svg?cols=4").get_data(as_text=True)
 assert client.get("/api/screen/pilot").get_json()["version"] == 1
 
-print("OK json_tiles: data-v2json только у простых типов, fallback нетронут, "
+print("OK json_tiles: data-v2json у поддержанных типов, fallback нетронут, "
       "без секретов, язык и контракт сохранены")

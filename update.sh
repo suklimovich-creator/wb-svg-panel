@@ -37,7 +37,7 @@ if [ ! -d .git ]; then
 
     cd /mnt/data
     mv wb-svg-panel wb-svg-panel.old
-    git clone https://github.com/USER/wb-svg-panel.git
+    git clone https://github.com/suklimovich-creator/wb-svg-panel.git
     cp wb-svg-panel.old/config.yaml wb-svg-panel/
     sh wb-svg-panel/install.sh
 MSG

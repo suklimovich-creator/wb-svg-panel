@@ -11,7 +11,7 @@ SVG-панели умного дома для контроллеров Wiren Boa
 штатной вебмордой на `/panel/`, не заменяет её.
 
 ## Платформа и стек
-- Контроллер Wiren Board (WB7, Debian 11/12, Python 3.9+), ~40 МБ на /mnt/data.
+- Контроллер Wiren Board (WB7, Debian 11, Python 3.9+), ~40 МБ на /mnt/data.
 - Python; шаблоны Jinja2 (.j2); данные — MQTT; история — wb-mqtt-db (SQLite).
 - Веб-фреймворк Flask (подтверждено: web.py импортирует flask).
 - Манифеста зависимостей (requirements.txt/pyproject.toml/setup.py) в корне нет —
@@ -40,24 +40,40 @@ SVG-панели умного дома для контроллеров Wiren Boa
 - install.sh — установка зависимостей, юнита, конфигов nginx (идемпотентен).
 
 ## Ссылки
-- README.md — назначение, установка, адреса API, конфиг, разработка.
+- README.md — короткая точка входа (назначение, установка, быстрый старт, карта ссылок).
 - docs/ARCHITECTURE.md — устройство панели (раскладка, контракт плитки, зоны, типы).
 - docs/PANEL_EDITOR_ARCHITECTURE.md — архитектура структурного редактора
   (контракты 1.80/1.81, миграция, черновики/история, MQTT discovery).
 - docs/INSTALL.md — установка; docs/DEVICES.md — типы устройств;
   docs/SCREEN_THEME.md — тема экрана esp32-panel; docs/ROADMAP.md — план
   (не считать доказательством реализации).
+- docs/CONFIG.md — конфигурация (панели, плитки, шторы, активности, доступ);
+  docs/API.md — адреса и V2/JSON/язык/MCP; docs/EDITOR.md — редактор, библиотека,
+  размещения, откат; docs/MIGRATIONS.md — переход со старых конфигов;
+  docs/TROUBLESHOOTING.md — диагностика; docs/FIRMWARE.md — прошивки esp32-panel;
+  docs/DEVELOPMENT.md — разработка и стенд графика.
 - AGENTS.md / AGENTS.local.md отсутствуют.
 
-- docs/mcp/CONCEPT.md — концепт MCP, общий контракт типов и автоматический каталог;
-  статус задач — в MCP-разделе docs/ROADMAP.md. Реализация MCP ещё не начата.
+- docs/mcp/ — MCP: CONCEPT.md (концепт), CONTRACT.md (действия v1 и панель V2),
+  WB7.md (проверка на контроллере). MCP реализовано (1.101–1.103): Streamable HTTP
+  через встроенный `vendor/py_http_mcp_server` (MIT) на 127.0.0.1:8099, по умолчанию
+  выключено; включение/выключение — `sh update.sh --enable-mcp` / `--disable-mcp` /
+  `--check-mcp` (или `tools/manage_mcp.py`). SDK-клиент (`requirements-mcp.txt`) —
+  только для CI, на контроллере не ставится.
+- V2: снимок панели в JSON 2.1 (`panel_contract.py`: VERSION="2.1",
+  schema="wb.panel", renderer="svg"); V1 и V2 сосуществуют (`v2_enabled` по умолчанию
+  true). С 1.122.0 простые плитки (switch/value/header/leak/link/scene) браузер
+  строит из JSON (`json=1`, атрибут `data-v2json`), серверный SVG остаётся запасным.
+  Диммер, лента, термостат, климат и шторы используют JSON и проверку привязки команды.
+- Голос: только проекция панели (`wbpanel/voice.py`, режим `preview`); транспорта
+  команд нет — голосовое управление не готово.
 - docs/ELEMENTS_INVENTORY.md — инвентаризация 23 типов REGISTRY и карта
   YAML → resolved element → SVG/MQTT/ESP JSON (этап EL-1). Сверка полноты:
   tools/element_inventory.py --check-doc; поведенческие контракты:
   tests/element_contract_check.py (оба в CI).
 
 ## Версия и релиз
-Текущая: 1.98.0 (2026-12-12). Источник — `__version__` в wbpanel/__init__.py,
+Текущая: 1.123.0. Источник — `__version__` в wbpanel/__init__.py,
 сверяется с первой записью CHANGELOG.md. Релиз: поднять `__version__`, дописать
 CHANGELOG.md, commit+push в main; тег v<версия> ставит CI (.github/workflows/tag.yml)
 после пуша (если тега ещё нет), update.sh на контроллере обновляется по тегам.

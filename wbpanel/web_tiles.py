@@ -79,7 +79,10 @@ def render_tile(panel_conf, conf, index, st, hist, *, candidate=None):
     edge = 0 if pad or embedded else PAD
     tile = build_tile(conf, 0, edge, edge, width, height,
                       panel_conf, st, hist, interactive,
-                      cfg=(cfg if preview else None), preview=preview or embedded)
+                      cfg=(cfg if preview else None), preview=preview or embedded,
+                      json_tiles=("t%d-" % index if not preview and
+                                  request.args.get("json") == "1" and
+                                  cfg.get("v2_enabled", True) is True else False))
     scale = font_scale(height)
     svg = _template(panel_conf.get("template", "panel.svg.j2")).render(
         uid="t%d-" % index,

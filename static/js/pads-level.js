@@ -154,7 +154,7 @@ function padCurtain(node, axis){
   // не больше плитки 4×4: на ноутбуке окно во всю ширину было плакатом
   var w = Math.min(Math.round(window.innerWidth * 0.90), 722);
   var h = Math.min(Math.round(window.innerHeight * 0.62), 560);
-  var url = 'tile/' + encodeURIComponent(NAME) + '/' + i + '.svg?w=' + w + '&h=' + h + themeQ();
+  var url = 'tile/' + encodeURIComponent(NAME) + '/' + i + '.svg?w=' + w + '&h=' + h + themeQ() + padJsonQuery();
 
   var card = el('div','card'); card.textContent = '…';
   var wrap = el('div'); wrap.id = 'crtwrap';
@@ -205,7 +205,7 @@ function padCurtain(node, axis){
       .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); })
       .then(function(svg){
         if(svg.indexOf('<svg') < 0) throw new Error('пустой ответ');
-        card.innerHTML = svg;
+        padRender(card,svg);
       })
       .catch(function(e){ card.textContent = 'Не удалось: ' + e.message; });
   }

@@ -1,54 +1,51 @@
-/* Дымовая проверка в реальном Chromium (headless): страница V2 с json=1
-   строит простые плитки из JSON, сложные остаются на SVG. Запуск:
-   node tests/json_tiles_browser_check.js [base] */
+/* node tests/json_tiles_browser_check.js [base] against tools/visual/serve.py with pilot.yaml */
 'use strict';
 const {chromium} = require('playwright');
 const assert = require('assert');
-
 (async () => {
   const base = process.argv[2] || 'http://127.0.0.1:8847';
-  const browser = await chromium.launch();
-  const page = await browser.newPage({viewport: {width: 900, height: 900}});
-  await page.goto(base + '/pilot.html?renderer=v2', {waitUntil: 'load', timeout: 30000});
-  await page.waitForSelector('svg g[data-art="switch"]', {timeout: 15000});
-  await page.waitForTimeout(1500);
-
-  const report = await page.evaluate(() => {
-    const out = {json: [], svg: []};
-    document.querySelectorAll('svg g[data-art]').forEach(g => {
-      const kind = g.getAttribute('data-art');
-      if (g.getAttribute('data-v2mode') === 'json') out.json.push(kind);
-      else out.svg.push(kind);
-    });
-    // Переключение языка: статические подписи и <html lang> меняются живьём.
-    const back = document.getElementById('back');
-    const back0 = back ? back.textContent : '';
-    let backRu = '', backEn = '';
-    if (typeof langSet === 'function') {
-      langSet('ru'); backRu = back ? back.textContent : '';
-      langSet('en'); backEn = back ? back.textContent : '';
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM});
+  try {
+    const page = await browser.newPage({viewport: {width: 900, height: 900}});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    for (const renderer of ['v1', 'v2']) {
+      await page.goto(base + '/pilot.html?renderer=' + renderer);
+      await page.waitForSelector('#host [data-art="switch"]', {timeout: 10000});
+      assert(await page.evaluate(() => {
+        const svg = document.querySelector('#host svg');
+        langSet('en');
+        const ok = document.documentElement.lang === 'en' && svg.isConnected;
+        langSet('ru');
+        return ok && svg.isConnected && document.documentElement.lang === 'ru';
+      }), renderer + ' language switch lost SVG');
     }
-    const langAttr = document.documentElement.getAttribute('lang');
-    const stats = (typeof v2JsonStats !== 'undefined') ? v2JsonStats : null;
-    return {json: out.json, svg: out.svg, back0: back0, backRu: backRu,
-            backEn: backEn, langAttr: langAttr, stats: stats};
-  });
-
-  // Простые плитки строятся из JSON, сложные остаются на SVG.
-  assert(report.json.indexOf('switch') >= 0, 'switch должен строиться из JSON');
-  assert(report.json.indexOf('value') >= 0, 'value должен строиться из JSON');
-  assert(report.svg.indexOf('dimmer') >= 0, 'dimmer должен остаться на SVG');
-  assert(report.json.indexOf('dimmer') < 0, 'dimmer не должен быть JSON');
-  // Смена языка на живом узле: <html lang> и статическая подпись меняются.
-  assert.strictEqual(report.langAttr, 'en', 'html lang не переключился');
-  assert.strictEqual(report.backRu, 'Панели', 'RU не применился: "' + report.backRu + '"');
-  assert.strictEqual(report.backEn, 'Panels', 'EN не применился: "' + report.backEn + '"');
-  // Диагностика насчитала создание.
-  assert(report.stats && report.stats.create >= 1, 'v2JsonStats.create должен быть > 0');
-
-  await page.screenshot({path: '/tmp/wbpanel-json-tiles.png', fullPage: false});
-  console.log('OK json_tiles chromium: JSON ' + report.json.join(',')
-    + ' | SVG ' + report.svg.join(',') + ' | back "' + report.backRu + '" / "'
-    + report.backEn + '" | create=' + report.stats.create);
-  await browser.close();
-})().catch(e => { console.error(e); process.exit(1); });
+    const result = await page.evaluate(async () => {
+      const types = [], pads = [];
+      for (const path of ['pilot','devices','other','equipment','tile/equipment/0','tile/equipment/2',
+                          'tile/devices/0','tile/devices/1','tile/devices/2','tile/pilot/2','tile/other/0']) {
+        const text = await (await fetch(path + '.svg?json=1&theme=autumn' +
+          (path.startsWith('tile/equipment') ? '&view=pad' : ''))).text();
+        const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+        for (const src of doc.querySelectorAll('[data-v2json]')) {
+          const p = jsonParse(src.getAttribute('data-v2json'));
+          if (p.type === 'switch') {
+            p.offline = true;
+            src.setAttribute('data-v2json', JSON.stringify(p));
+          }
+          const dest = v2Create(src);
+          if (dest.getAttribute('data-v2mode') !== 'json' || !dest.childElementCount ||
+              (p.type === 'switch' && !dest._v2dot)) throw Error(path + '/' + p.type);
+          (path.startsWith('tile/') ? pads : types).push(p.type);
+        }
+      }
+      return {types, pads};
+    });
+    for (const kind of ['dimmer','light','thermostat','ac','fancoil','curtain','roller']) {
+      assert(result.types.includes(kind) && result.pads.includes(kind), kind + JSON.stringify(result));
+    }
+    for (const kind of ['switch','value','scene']) assert(result.types.includes(kind), kind);
+    assert.deepStrictEqual(errors, []);
+    console.log('OK', result);
+  } finally { await browser.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });

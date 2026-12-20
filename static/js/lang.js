@@ -42,6 +42,7 @@ function v2LangDict(){
 function langStatics(){
   var nodes = document.querySelectorAll('[data-i18n]');
   for (var i = 0; i < nodes.length; i++) {
+    if (nodes[i].id === 'host' && nodes[i].querySelector('svg')) continue;
     var key = nodes[i].getAttribute('data-i18n');
     if (!nodes[i]._i18nRu) nodes[i]._i18nRu = nodes[i].textContent;
     nodes[i].textContent = v2Text(key, nodes[i]._i18nRu);

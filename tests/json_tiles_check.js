@@ -175,5 +175,70 @@ for (const kind in cases) {
   assert(n.querySelector('.status').textContent.indexOf('вода открыта') >= 0);
 }
 
+// 12) Интерактивные плитки (dimmer/light/thermostat) строятся из JSON.
+{
+  const d = ctx.v2Create(group('dimmer', payload('dimmer',
+    {on: true, level: 0.4, short: '40 %'}), true));
+  assert.strictEqual(d.getAttribute('data-v2mode'), 'json', 'dimmer: не из JSON');
+  assert.strictEqual(d.querySelectorAll('.server-fallback').length, 0, 'dimmer: fallback не заменён');
+  assert(d.querySelector('.plate'), 'dimmer: нет подложки');
+  assert(d.querySelector('.roller'), 'dimmer: нет колеса');
+  assert(d.querySelector('.drum'), 'dimmer: нет барабана');
+  assert(d.querySelector('.lvl') && d.querySelector('.lvl-track'), 'dimmer: нет шкалы');
+  assert(d.querySelectorAll('.rib').length > 0, 'dimmer: нет рёбер колеса');
+  assert.strictEqual(d.querySelectorAll('[data-topic],[data-kind]').length, 0,
+    'dimmer: дети не должны нести команды');
+}
+{
+  const l = ctx.v2Create(group('light', payload('light',
+    {on: true, dot_x: 0.6, dot_y: 0.3, cold: '#56AAFF', warm: '#FF9337'}), true));
+  assert.strictEqual(l.getAttribute('data-v2mode'), 'json', 'light: не из JSON');
+  assert(l.querySelector('.sphere'), 'light: нет шара');
+  assert(l.querySelector('.sph-arc'), 'light: нет шкалы');
+  assert.strictEqual(l.querySelectorAll('.sph-knob').length, 2, 'light: нет двух ручек');
+  assert.strictEqual(l.querySelectorAll('[data-topic],[data-kind]').length, 0,
+    'light: дети не должны нести команды');
+}
+{
+  const t = ctx.v2Create(group('thermostat', payload('thermostat',
+    {target_num: '22.5', target_value: 22.5, current_value: 21.4, current: '21.4°',
+     status: 'Греет', state: 'heat', scale_min: 14, scale_max: 30, deg_dx: 18, deg_size: 9}), true));
+  assert.strictEqual(t.getAttribute('data-v2mode'), 'json', 'thermostat: не из JSON');
+  assert(t.querySelector('.knob'), 'thermostat: нет ручки');
+  assert(t.querySelector('.ktrack'), 'thermostat: нет дорожки');
+  assert(t.querySelector('.kfill'), 'thermostat: нет заливки');
+  assert(t.querySelector('.knum'), 'thermostat: нет числа');
+  assert(t.querySelectorAll('.kl').length > 0, 'thermostat: нет подписей шкалы');
+  assert.strictEqual(t.querySelectorAll('[data-topic],[data-kind]').length, 0,
+    'thermostat: дети не должны нести команды');
+}
+// 13) Точечное обновление интерактивных плиток без пересоздания узла.
+{
+  const d = ctx.v2Create(group('dimmer', payload('dimmer', {on: false, level: 0.2, short: '20 %'}), true));
+  const drum = d.querySelector('.drum');
+  assert.strictEqual(ctx.v2Update(d, group('dimmer',
+    payload('dimmer', {on: true, level: 0.8, short: '80 %'}), true)), true);
+  assert.strictEqual(d.querySelector('.drum'), drum, 'dimmer: узел пересоздан');
+  assert(d.querySelector('.plate').getAttribute('class').indexOf('on') >= 0, 'dimmer: не включился');
+}
+{
+  const t = ctx.v2Create(group('thermostat', payload('thermostat',
+    {target_num: '22.5', target_value: 22.5, current_value: 21.4, current: '21.4°',
+     status: 'Греет', state: 'heat', scale_min: 14, scale_max: 30}), true));
+  const knum = t.querySelector('.knum');
+  assert.strictEqual(ctx.v2Update(t, group('thermostat', payload('thermostat',
+    {target_num: '23.0', target_value: 23.0, current_value: 21.4, current: '21.4°',
+     status: 'Греет', state: 'heat', scale_min: 14, scale_max: 30}), true)), true);
+  assert.strictEqual(t.querySelector('.knum'), knum, 'thermostat: узел пересоздан');
+  assert.strictEqual(knum.textContent, '23.0', 'thermostat: число не обновилось');
+}
+// 14) Без модели сохраняется исходный SVG.
+{
+  for (const k of ['curtain', 'roller', 'ac', 'fancoil']) {
+    const n = ctx.v2Create(group(k, null, false));
+    assert.strictEqual(n.querySelectorAll('.server-fallback').length, 1, k + ': должен остаться SVG');
+  }
+}
+
 console.log('OK json_tiles jsdom: создание из JSON, точечное обновление, fallback, '
   + 'смешанная панель, языки и смена языка без пересоздания');

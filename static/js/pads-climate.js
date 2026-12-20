@@ -92,7 +92,7 @@ function padFancoil(node){
   function url(){
     var sz = size();
     return 'tile/' + encodeURIComponent(NAME) + '/' + node.getAttribute('data-i')
-         + '.svg?w=' + sz[0] + '&h=' + sz[1] + '&view=pad' + themeQ();
+         + '.svg?w=' + sz[0] + '&h=' + sz[1] + '&view=pad' + themeQ() + padJsonQuery();
   }
   function load(){
     if(busy){ schedule(800); return; }
@@ -101,7 +101,7 @@ function padFancoil(node){
       .then(function(svg){
         if(svg.indexOf('<svg') < 0) throw new Error('пустой ответ');
         if(busy){ schedule(800); return; }
-        wrap.innerHTML = svg;
+        padRender(wrap,svg);
         var root = wrap.querySelector('svg');
         if(root){ root.setAttribute('width', '100%'); root.setAttribute('height', '100%'); }
         wire();
@@ -219,7 +219,7 @@ function padDisk(node){
   function url(){
     var sz = size(), w = sz[0], h = sz[1];
     return 'tile/' + encodeURIComponent(NAME) + '/' + node.getAttribute('data-i')
-         + '.svg?w=' + w + '&h=' + h + '&view=pad' + themeQ();
+         + '.svg?w=' + w + '&h=' + h + '&view=pad' + themeQ() + padJsonQuery();
   }
   function load(){
     if(busy){ schedule(800); return; }
@@ -228,7 +228,7 @@ function padDisk(node){
       .then(function(svg){
         if(svg.indexOf('<svg') < 0) throw new Error('пустой ответ');
         if(busy){ schedule(800); return; }
-        wrap.innerHTML = svg;
+        padRender(wrap,svg);
         var root = wrap.querySelector('svg');
         if(root){ root.setAttribute('width', '100%'); root.setAttribute('height', '100%'); }
         wire();

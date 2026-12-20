@@ -25,7 +25,7 @@ function chartOv(node){
     return 'chart.svg?channel=' + encodeURIComponent(channel) +
            '&range=' + range + '&w=' + w + '&h=' + h +
            '&unit=' + encodeURIComponent(unit) +
-           '&title=' + encodeURIComponent(title) + themeQ() + (INFO_OPEN ? '&info=1' : '') +
+           '&title=' + encodeURIComponent(title) + themeQ() + padJsonQuery() + (INFO_OPEN ? '&info=1' : '') +
            '&t=' + Date.now();
   }
   function load(){
@@ -33,7 +33,7 @@ function chartOv(node){
       .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .then(function(svg){
         if(svg.indexOf('<svg') < 0) throw new Error('пустой ответ');
-        card.innerHTML = svg;
+        padRender(card,svg);
       })
       .catch(function(e){ card.textContent = 'Не удалось: ' + e.message; });
   }
@@ -74,7 +74,7 @@ function expand(node){
   var forecast = kind === 'forecast' || kind === 'clock';
   var period = '24h';
   function url(){
-    return 'tile/' + encodeURIComponent(NAME) + '/' + i + '.svg?w=' + w + '&h=' + h + themeQ() +
+    return 'tile/' + encodeURIComponent(NAME) + '/' + i + '.svg?w=' + w + '&h=' + h + themeQ() + padJsonQuery() +
            (chart && INFO_OPEN ? '&info=1' : '') +
            (forecast && period ? '&period=' + period : '') +
            '&t=' + Date.now();
@@ -113,7 +113,7 @@ function expand(node){
       .then(function(r){ if(!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .then(function(svg){
         if(svg.indexOf('<svg') < 0) throw new Error('пустой ответ');
-        card.innerHTML = svg;
+        padRender(card,svg);
       })
       .catch(function(e){
         card.textContent = 'Не удалось: ' + e.message;

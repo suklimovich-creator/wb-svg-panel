@@ -1,0 +1,84 @@
+# Синтетическая панель для замера переключения вкладок (V2-125-PERF).
+# Не для продакшена: выдуманные каналы и устройства, только для тестового
+# сервера tools/visual/serve.py с --history (графики с кривыми FakeHistory).
+# Три вкладки с уникальными маркерами содержимого:
+#   light  — короткая (switch + dimmer), маркер data-title="Свет A"
+#   heat   — короткая (switch + thermostat), маркер data-title="Свет B"
+#   graphs — тяжёлая (4 графика chart), маркер data-art="chart"
+# Каналы не существуют на реальном устройстве; команды в тесте не шлются.
+mqtt:
+  host: 127.0.0.1
+panels:
+  perf:
+    title: Perf
+    cols: 2
+    theme: graphite
+    interactive: true
+    tabs: top
+    sections:
+    - key: light
+      title: Свет
+      tiles:
+      - type: switch
+        title: Свет A
+        channel: perfA/light
+      - type: dimmer
+        title: Споты A
+        channel: perfA/dim
+        channel_brightness: perfA/dimbr
+    - key: heat
+      title: Климат
+      tiles:
+      - type: switch
+        title: Свет B
+        channel: perfB/light
+      - type: thermostat
+        title: Термостат B
+        channel_current: perfB/cur
+        channel_target: perfB/tgt
+        channel_state: perfB/st
+        channel_mode: perfB/mode
+        command_topic: perfB/tgt/on
+        target_min: 10
+        target_max: 38
+        step: 0.5
+    - key: graphs
+      title: Графики
+      tiles:
+      - type: chart
+        title: Воздух
+        range: 12h
+        points: 90
+        w: 3
+        h: 2
+        series:
+        - {channel: perfA/Temperature, unit: °C}
+        - {channel: perfA/CO2, unit: ppm, digits: 0}
+        - {channel: perfA/VOC, unit: '', digits: 0}
+      - type: chart
+        title: Улица
+        range: 12h
+        points: 60
+        w: 2
+        h: 1
+        series:
+        - {channel: perfA/OutTemp, unit: °C}
+        - {channel: perfA/Humidity, unit: '%'}
+      - type: chart
+        title: Энергия
+        range: 24h
+        points: 120
+        w: 3
+        h: 2
+        series:
+        - {channel: perfA/Power, unit: Вт, digits: 0}
+        - {channel: perfA/Energy, unit: кВт·ч, digits: 1}
+      - type: chart
+        title: Сети
+        range: 6h
+        points: 45
+        w: 2
+        h: 1
+        series:
+        - {channel: perfA/NetRx, unit: Мбит/с, digits: 0}
+        - {channel: perfA/NetTx, unit: Мбит/с, digits: 0}

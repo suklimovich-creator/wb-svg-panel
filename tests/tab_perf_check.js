@@ -17,7 +17,7 @@ const assert = require('assert');
     }
     const fast = process.env.TABCACHE !== '0';
     const english = !!process.env.LEGACY;
-    await p.goto(url+'tabs.html?renderer=v2&perf=1&tabcache='+(fast?'1':'0')+(english?'&lang=en':''));
+    await p.goto(url+'tabs.html?renderer=v2&perf=1&tabcache='+(fast?'1':'0')+(english?'&lang=en':'&lang=ru'));
     await p.waitForSelector('#tabdock [data-tab="1"][data-folded="1"]');
     await p.waitForTimeout(1500);
     const n = Number(process.env.TABS || 30), times = [], sizes = {};
@@ -90,6 +90,7 @@ const assert = require('assert');
       return;
     }
     // No motion event between press and release. A tap must not replace a drag.
+    let originalTopics;
     for(const renderer of ['v1','v2']){
       await p.goto(url+'misc.html?renderer='+renderer);
       await p.waitForSelector('#host [data-pad="curtain"]',{state:'attached'});
@@ -110,7 +111,9 @@ const assert = require('assert');
       await p.waitForTimeout(400);
       const sent = (await (await fetch(url+'_log')).json()).slice(n0);
       assert.strictEqual(sent.length,2,JSON.stringify(sent));
-      const values = topics.map(t=>Number(sent.find(row=>row[0]===t)[1]));
+      if (renderer === "v1") originalTopics = topics;
+      else assert(topics.every(t=>t.startsWith("@v2/")), JSON.stringify(topics));
+      const values = originalTopics.map(t=>Number(sent.find(row=>row[0]===t)[1]));
       assert(values[0]>50 && values[0]<100 && values[1]<50 && values[1]>0,JSON.stringify(sent));
       console.log(renderer, 'cover drag', values);
     }

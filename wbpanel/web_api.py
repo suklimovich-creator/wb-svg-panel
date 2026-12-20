@@ -63,6 +63,27 @@ def api_publish():
         return Response('{"error":"нужны поля topic и value"}', status=400,
                         mimetype="application/json")
 
+    return _publish(topic, value)
+
+
+@app.route("/api/v2/panels/<name>/action", methods=["POST"])
+def panel_action(name):
+    from .panel_actions import resolve
+    if request.args or not request.is_json or showcase.is_demo(name):
+        return _json({"error": "управление недоступно"}, 403)
+    web.config.reload()
+    try:
+        topic, value = resolve(web.config, state, web.history, name, request.get_json(silent=True))
+    except PermissionError:
+        return _json({"error": "действие запрещено"}, 403)
+    except LookupError:
+        return _json({"error": "обновите панель"}, 409)
+    except (ValueError, TypeError, ArithmeticError):
+        return _json({"error": "неверная команда"}, 400)
+    return _publish(topic, value)
+
+
+def _publish(topic, value):
     # Витрина тем: прибор выдуманный, нажатие меняет только её состояние.
     if showcase.owns(topic):
         if len(value) > 32:

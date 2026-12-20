@@ -71,7 +71,7 @@ sh install.sh
 Что он делает:
 
 * ставит `python3-paho-mqtt`, `python3-jinja2`, `python3-yaml`,
-  `python3-flask`, `python3-waitress`;
+  `python3-flask`, `python3-waitress`, `python3-dateutil`, `python3-pil`;
 * кладёт юнит в `/etc/systemd/system/wb-svg-panel.service`, включает и
   запускает демон;
 * кладёт `panel.conf` в `/etc/nginx/includes/default.wb.d/` — это официальная
@@ -282,7 +282,7 @@ python3 tools/probe-roles.py bedroom    # одна панель
 cd /mnt/data/wb-svg-panel
 sh update.sh --check      # посмотреть, что нового
 sh update.sh              # последний релиз
-sh update.sh v0.3.0       # конкретная версия
+sh update.sh v1.120.3     # конкретная версия
 ```
 
 `config.yaml` не трогается никогда.

@@ -166,6 +166,13 @@ class Leak(Tile):
             "wet": len(view["wet"]),
             "count": view["count"],
             "_resets": water.resets(sensors),
+            # Структура для клиентской подписи (V2-10): словарные слова
+            # собирает браузер на языке страницы, имена остаются как в
+            # конфиге. Шаблон это поле не использует.
+            "i18n": {"wet": list(view["wet"]), "latched": view["latched"],
+                     "known": view["known"], "rows": len(view["rows"]),
+                     "water": (_water_struct(ctx.state, sensors)
+                               if not view["alarm"] and view["known"] else None)},
         }
 
     def zones(self, ctx, data):
@@ -181,6 +188,25 @@ class Leak(Tile):
         if resets:
             out["reset"] = "|".join(resets)
         return out
+
+
+def _water_struct(state, sensors):
+    """Состояние кранов для клиентской подписи: open/closed/some/None.
+
+    Дублирует water.water_status, но структурно: слова подписи браузер
+    собирает на языке страницы (V2-10, LANG-5).
+    """
+    known = [(n, water.valve_open(state, n)) for n in water.valves_of(sensors)]
+    known = [(n, o) for n, o in known if o is not None]
+    if not known:
+        return None
+    closed = [str((water.valves().get(n) or {}).get("title") or n)
+              for n, o in known if not o]
+    if not closed:
+        return {"s": "open"}
+    if len(closed) == len(known):
+        return {"s": "closed"}
+    return {"s": "some", "names": closed}
 
 
 @tile("valve")

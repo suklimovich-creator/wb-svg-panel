@@ -215,7 +215,7 @@ def _fit(text, width, size):
 
 
 def build_tile(conf, index, x, y, pw, ph, panel_conf, state, history, interactive,
-               *, cfg=None, preview=False):
+               *, cfg=None, preview=False, json_tiles=False):
     """
     Собрать одну плитку: геометрия, данные, команда.
 
@@ -358,6 +358,13 @@ def build_tile(conf, index, x, y, pw, ph, panel_conf, state, history, interactiv
     quiet = tile.pop("_quiet", False)
     tile["stale"] = reads and not quiet and bool(known) and all(
         now - s["ts"] > stale_after for s in known)
+
+    # V2-10: страница попросила JSON для простых плиток (json=1). Дочерний
+    # SVG рисуется как раньше и остаётся запасным вариантом для плитки.
+    # Прикрепляем в конце: в данных должны быть финальные offline/stale.
+    if json_tiles:
+        from .json_tiles import attribute
+        tile["v2json"] = attribute(tile, conf)
     return tile
 
 
@@ -596,7 +603,8 @@ NAV_GAP = 10
 
 def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
             closed=(), opened=None, mode=None, nav=False, *, viewport=0, cfg=None,
-            preview=False, activities=False, activity_count=0, activity_height=0, grid=None):
+            preview=False, activities=False, activity_count=0, activity_height=0,
+            grid=None, json_tiles=False):
     cfg = config if cfg is None else cfg
     big_cols = int(cols or panel_conf.get("cols", 4))
     interactive = bool(panel_conf.get("interactive",
@@ -775,7 +783,8 @@ def prepare(panel_conf, state, history, cols=None, all_panels=None, name=None,
                     conf, index + order.get(id(conf), 0),
                     PAD + col * (CELL + GAP), y_cursor + row * (CELL + GAP),
                     w * CELL + (w - 1) * GAP, h * CELL + (h - 1) * GAP,
-                    panel_conf, state, history, interactive, cfg=cfg, preview=preview))
+                    panel_conf, state, history, interactive, cfg=cfg,
+                    preview=preview, json_tiles=json_tiles))
             if rows:
                 y_cursor += rows * CELL + (rows - 1) * GAP + GAP
 

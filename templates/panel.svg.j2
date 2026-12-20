@@ -510,7 +510,7 @@
 {% endif %}
 
 {% for t in tiles %}
-<g data-art="{{ t.kind|e }}" transform="translate({{ t.x }},{{ t.y }})" class="{{ 'offline' if t.offline }}{{ ' tile-on' if t.on }}{{ ' inv' if t.inv }}{{ ' glow' if t.glow }}{{ ' tint tint-' ~ t.tint if t.tint }}"{{ t.attrs|safe }}>
+<g data-art="{{ t.kind|e }}" transform="translate({{ t.x }},{{ t.y }})" class="{{ 'offline' if t.offline }}{{ ' tile-on' if t.on }}{{ ' inv' if t.inv }}{{ ' glow' if t.glow }}{{ ' tint tint-' ~ t.tint if t.tint }}"{{ t.attrs|safe }}{{ t.v2json|default('')|safe }}>
   {% if   t.kind == 'chart'   %}{{ chart.tile_chart(t) }}
   {% elif t.kind == 'switch'  %}{{ basic.tile_switch(t) }}
   {% elif t.kind == 'curtain' %}{{ devices.tile_curtain(t) }}

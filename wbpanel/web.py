@@ -188,7 +188,10 @@ def render_panel(name, cols=None, *, candidate=None, grid=None):
         # После раскрытия строки браузер присылает фактическую CSS-высоту:
         # сервер заранее не знает переносы текста, ряды кнопок и размер камеры.
         activity_count=len(activity.items),
-        activity_height=activity_height(), grid=grid)
+        activity_height=activity_height(), grid=grid,
+        # V2-10: страница V2 просит JSON для простых плиток. Атрибут
+        # data-v2json добавляется к их группам; остальная разметка та же.
+        json_tiles=request.args.get("json") == "1")
     template = _template(panel_conf.get("template", "panel.svg.j2"))
     wall_img, wall_dim = wall_of(panel_conf, theme, cfg=cfg)
     # Заставка (1.57) показывает панель картинкой (<img>): внешних файлов

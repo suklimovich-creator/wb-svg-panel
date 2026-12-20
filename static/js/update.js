@@ -501,6 +501,13 @@ function flushPending(){
 var VER = null, LIVE = true;
 var connectionReason = '', connectionSeq = 0;
 var connectionLabel = null;
+function connLabel(){
+  if (connectionReason === 'auth') return v2Text('auth', 'Требуется вход');
+  if (connectionReason) return v2Text('conn_stale', 'Нет связи · данные устарели');
+  if (panelIncompatible) return v2Text('incompatible', 'Для управления обновите панель');
+  if (appReload) return v2Text('update_available', 'Доступна новая версия панели');
+  return '';
+}
 function connectionState(reason, seq){
   if (seq && seq < connectionSeq) return;
   if (seq) connectionSeq = seq;
@@ -510,16 +517,15 @@ function connectionState(reason, seq){
   panelBlocked = blocked;
   document.body.classList.toggle('panel-offline', blocked);
   var box = document.getElementById('connection');
-  var label = connectionReason || (panelIncompatible ? 'Для управления обновите панель' :
-              appReload ? 'Доступна новая версия панели' : '');
+  var label = connLabel();
   var stateKey = label + '|' + appReload;
   if (connectionLabel === stateKey) return;
   connectionLabel = stateKey;
   box.textContent = label;
   box.style.display = (blocked || appReload) ? 'block' : 'none';
-  if (appReload || connectionReason === 'Требуется вход') {
+  if (appReload || connectionReason === 'auth') {
     var button = document.createElement('button');
-    button.textContent = appReload ? 'Обновить панель' : 'Войти';
+    button.textContent = appReload ? v2Text('reload_panel', 'Обновить панель') : v2Text('login', 'Войти');
     button.onclick = function(){
       try { sessionStorage.setItem('wb-panel-scroll:' + NAME, String(window.pageYOffset || 0)); } catch(e) {}
       location.reload();
@@ -534,7 +540,7 @@ function responseError(r){
 }
 function connectionError(e, seq){
   if (e && e.app) return;
-  connectionState(e && e.auth ? 'Требуется вход' : 'Нет связи · данные устарели', seq);
+  connectionState(e && e.auth ? 'auth' : 'stale', seq);
   host.classList.remove('wait');
 }
 function checkApp(r){
@@ -566,8 +572,9 @@ function frameBase(){
 function svgUrl(q, extra, base){
   // have= - отпечаток головы (стили и заготовки), что уже есть у страницы:
   // совпадёт - сервер пришлёт только главную группу (1.45)
+  // json=1 - простые плитки приходят с data-v2json (V2-10, 1.122.0).
   return NAME + '.svg' + q + (q ? '&' : '?') + (extra || '') + (PERF ? 'perf=1&' : '')
-       + (CONTROLS.renderer === 'v2' ? 'delta=1&' + (base ? 'base='+base.key+'&' : '') : '')
+       + (CONTROLS.renderer === 'v2' ? (CONTROLS.json ? 'json=1&' : '') + 'delta=1&' + (base ? 'base='+base.key+'&' : '') : '')
        + (HEAD ? 'have=' + HEAD.mark + '&' : '') + 't=' + Date.now();
 }
 /* Голова панели - всё до главной группы: корень, <style>, <defs>. Две
@@ -692,7 +699,7 @@ function refresh(force){
       // лучше, чем ничего.
       if(q === Q()) host.classList.remove('wait');
       if(host.querySelector('svg')) return;
-      host.textContent = 'Ожидание соединения…';
+      host.textContent = v2Text('waiting', 'Ожидание соединения…');
       document.body.classList.remove('panel-starting');
     });
 }

@@ -9,6 +9,10 @@ function v2Contract(c){
     c.unit === 0.5 && c.renderer === 'svg' ? c : null;
 }
 function v2Text(key, fallback){
+  // Живой словарь страницы (LANG, 1.122.0) важнее словаря из контракта:
+  // там оба языка, и переключение не требует перезагрузки.
+  var d = typeof v2LangDict === 'function' ? v2LangDict() : null;
+  if (d && typeof d[key] === 'string') return d[key];
   var c = v2Contract(), words = c && c.messages;
   return words && typeof words[key] === 'string' ? words[key] : fallback;
 }
@@ -20,6 +24,12 @@ function v2Register(kind, adapter){
 }
 function v2Adapter(node){
   var adapter = v2Kind(node) && v2Adapters[node.getAttribute('data-art')];
+  if (adapter && adapter.input === 'json') {
+    // JSON-плитка в SVG-кадре (V2-10): данные лежат в data-v2json.
+    // Нет данных или нет адаптера домена - обычный серверный SVG.
+    if (node.getAttribute('data-v2json') && typeof v2JsonDom !== 'undefined') return v2JsonDom;
+    return v2Svg;
+  }
   return adapter && adapter.input !== 'json' ? adapter : v2Svg;
 }
 // Только явно зарегистрированные типы. null оставляет плитку на SVG.

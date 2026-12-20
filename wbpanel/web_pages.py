@@ -325,7 +325,7 @@ def panel_html(name):
 
     from .voice import enabled as voice_enabled
     preview = web.config.get("v2_enabled", True) is True and name in web.config.panels
-    from .panel_contract import descriptor
+    from .panel_contract import descriptor, LANGUAGES
     contract = None
     if preview and request.args.get("renderer") == "v2":
         contract = descriptor(panel_conf, web.config.panels, request.args.get("lang"))
@@ -343,6 +343,13 @@ def panel_html(name):
                 "v2": preview, "contract": contract,
                 "renderer": "v2" if preview and request.args.get("renderer") == "v2" else "v1",
                 "section_mode": section_mode(panel_conf),
+                # V2-10: страница строит простые плитки из data-v2json.
+                "json": preview,
+                # LANG-2…5: оба словаря на странице - язык переключается
+                # живьём, без перезагрузки. lang - язык из конфигурации
+                # (необязательный), приоритет ниже явного выбора.
+                "languages": LANGUAGES,
+                "lang": panel_conf.get("lang", web.config.get("lang")),
                 "live": bool(panel_conf.get("live_controls", web.config.get("live_controls", False))),
                 "drag": bool(panel_conf.get("tile_gestures", web.config.get("tile_gestures", False))),
                 # шаг отправки «сразу», мс (1.52): под скорость диммера

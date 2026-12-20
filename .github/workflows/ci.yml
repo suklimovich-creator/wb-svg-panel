@@ -89,6 +89,7 @@ jobs:
           python tools/element_inventory.py --check-doc docs/ELEMENTS_INVENTORY.md
           python tests/element_contract_check.py
           python tests/capabilities_check.py
+          python tests/json_tiles_check.py
 
       - name: Миграция и ревизии редактора плиток
         run: |
@@ -119,6 +120,7 @@ jobs:
           npm install --no-save --silent acorn@8 jsdom@26
           node tests/js_check.js
           python tests/client_grid_check.py
+          node tests/json_tiles_check.js
           node tests/editor_dom_check.js
           node tests/editor_library_dom_check.js
           node tests/topic_picker_check.js

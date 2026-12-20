@@ -426,8 +426,14 @@ function themeName(v){
   for (var i = 0; i < THEMES.length; i++) if (THEMES[i][0] === v) return THEMES[i][1];
   return v;
 }
+function modeLabel(entry){
+  if (entry[0] === 'list') return v2Text('mode_list', entry[1]);
+  if (entry[0] === 'accordion') return v2Text('mode_accordion', entry[1]);
+  if (entry[0] === 'tabs') return v2Text('mode_tabs', entry[1]);
+  return v2Text('as_config', entry[1]);
+}
 function modeName(v){
-  for (var i = 0; i < MODES.length; i++) if (MODES[i][0] === v) return MODES[i][1];
+  for (var i = 0; i < MODES.length; i++) if (MODES[i][0] === v) return modeLabel(MODES[i]);
   return v;
 }
 function changeRenderer(mode){
@@ -441,33 +447,33 @@ function drawCols(){
   fixBack();
   var box = document.getElementById('cols'), html = '';
   if (!colsOpen) {
-    html = '<b class="cur" data-open="cols">' + (COLS === '' ? 'авто' : COLS)
-         + ' кол. ▾</b><b class="cur" data-open="theme">'
-         + (THEME ? themeName(THEME) : 'тема') + ' ▾</b>';
+    html = '<b class="cur" data-open="cols">' + (COLS === '' ? v2Text('auto','авто') : COLS)
+         + v2Text('col_abbr',' кол.') + ' ▾</b><b class="cur" data-open="theme">'
+         + (THEME ? themeName(THEME) : v2Text('theme_word','тема')) + ' ▾</b>';
     // Вид разделов - только у панели с разделами.
     if (HAS_SECTIONS)
-      html += '<b class="cur" data-open="mode">' + (MODE ? modeName(MODE) : 'вид') + ' ▾</b>';
+      html += '<b class="cur" data-open="mode">' + (MODE ? modeName(MODE) : v2Text('mode_word','вид')) + ' ▾</b>';
     if (CONTROLS.v2) html += '<b data-renderer="'+(CONTROLS.renderer==='v2'?'v1':'v2')+'">'+
-      (CONTROLS.renderer==='v2'?'В V1':'В V2')+'</b>';
+      (CONTROLS.renderer==='v2'?v2Text('to_v1','В V1'):v2Text('to_v2','В V2'))+'</b>';
   } else if (colsOpen === 'mode') {
     for (var m = 0; m < MODES.length; m++) {
       html += '<b data-m="' + MODES[m][0] + '"' + (MODES[m][0] === MODE ? ' class="on"' : '')
-            + '>' + MODES[m][1] + '</b>';
+            + '>' + modeLabel(MODES[m]) + '</b>';
     }
   } else if (colsOpen === 'cols') {
     var opts = ['', '2', '3', '4', '5', '6', '7', '8', '9'];
     for (var i = 0; i < opts.length; i++) {
       var v = opts[i];
       html += '<b data-v="' + v + '"' + (v === COLS ? ' class="on"' : '') + '>'
-            + (v === '' ? 'авто' : v) + '</b>';
+            + (v === '' ? v2Text('auto','авто') : v) + '</b>';
     }
   } else {
     for (var k = 0; k < THEMES.length; k++) {
       html += '<b data-t="' + THEMES[k][0] + '"' + (THEMES[k][0] === THEME ? ' class="on"' : '')
-            + '>' + THEMES[k][1] + '</b>';
+            + '>' + (THEMES[k][0] === '' ? v2Text('as_config','как в конфиге') : THEMES[k][1]) + '</b>';
     }
     // Все темы на всех плитках и пультах - страница /themes (с 1.28).
-    html += '<b data-go="themes">все темы…</b>';
+    html += '<b data-go="themes">' + v2Text('all_themes','все темы…') + '</b>';
   }
   box.innerHTML = html;
   var btns = box.getElementsByTagName('b');
@@ -537,7 +543,7 @@ function saveOpt(key, v){ try { v ? localStorage.setItem(key, v) : localStorage.
 var LIVE_MODE = readOpt('wb-panel-live'), DRAG_MODE = readOpt('wb-panel-drag');
 /* Бездействие (1.57): выбор устройства, секунды; '' - как в конфиге. */
 var PADCLOSE_MODE = readOpt('wb-panel-padclose'), SAVER_MODE = readOpt('wb-panel-saver');
-function secTxt(s){ s = +s || 0; return !s ? 'нет' : s < 60 ? s + ' с' : Math.round(s / 60) + ' мин'; }
+function secTxt(s){ s = +s || 0; return !s ? v2Text('disabled','нет') : s < 60 ? s + v2Text('s_abbr',' с') : Math.round(s / 60) + v2Text('min_abbr',' мин'); }
 function liveOn(){ return LIVE_MODE === '1' || (LIVE_MODE === '' && !!CONTROLS.live); }
 function dragOn(){ return !!INTERACTIVE && (DRAG_MODE === '1' || (DRAG_MODE === '' && !!CONTROLS.drag)); }
 /* Отклик сразу: пока ведут ручку, значение уходит не чаще раза в LIVE_MS и
@@ -646,36 +652,40 @@ function drawMenu(){
     });
     return h + '</div>';
   }
-  var cols = [['', 'авто']].concat(['2','3','4','5','6','7','8','9'].map(function(v){ return [v, v]; }));
-  var voiceLink = CONTROLS.voice ? '<a class="mlink" href="voice/' + encodeURIComponent(NAME) + '">VOICE · Проверить команду</a>' : '';
-  var html = voiceLink + '<div class="mh">Плиток в ряд</div>' + row('num', cols, COLS, 'data-v')
-           + '<div class="mh">Тема</div>' + row('', THEMES, THEME, 'data-t');
-  if (CONTROLS.v2) html += '<div class="mh">Отображение панели</div>' +
-    row('', [['v1','V1'],['v2',INTERACTIVE ? 'V2 · управление' : 'V2 · просмотр']], CONTROLS.renderer, 'data-renderer');
-  if (HAS_SECTIONS) html += '<div class="mh">Разделы</div>' + row('', MODES, MODE, 'data-m');
-  html += '<div class="mh">Это устройство</div>'
-        + row('', [['auto', 'авто' + (weakDevice() ? ' (облегчённо)' : '')],
-                   ['0', 'как есть'], ['1', 'облегчённо']], LITE_MODE, 'data-lite');
+  var cols = [['', v2Text('auto','авто')]].concat(['2','3','4','5','6','7','8','9'].map(function(v){ return [v, v]; }));
+  var voiceLink = CONTROLS.voice ? '<a class="mlink" href="voice/' + encodeURIComponent(NAME) + '">' + v2Text('voice_check','VOICE · Проверить команду') + '</a>' : '';
+  var html = voiceLink + '<div class="mh">' + v2Text('menu_cols','Плиток в ряд') + '</div>' + row('num', cols, COLS, 'data-v')
+           + '<div class="mh">' + v2Text('theme','Тема') + '</div>' + row('', THEMES.map(function(t){ return [t[0], t[0] === '' ? v2Text('as_config','как в конфиге') : t[1]]; }), THEME, 'data-t');
+  if (CONTROLS.v2) html += '<div class="mh">' + v2Text('renderer','Отображение панели') + '</div>' +
+    row('', [['v1','V1'],['v2',INTERACTIVE ? v2Text('v2_control','V2 · управление') : v2Text('v2_view','V2 · просмотр')]], CONTROLS.renderer, 'data-renderer');
+  if (HAS_SECTIONS) html += '<div class="mh">' + v2Text('sections','Разделы') + '</div>' + row('', MODES.map(function(m){ return [m[0], modeLabel(m)]; }), MODE, 'data-m');
+  // Язык (LANG-2/3): выбор этого устройства, поверх автоопределения.
+  html += '<div class="mh">' + v2Text('language','Язык') + '</div>'
+        + row('', [['', v2Text('lang_auto','Автоматически')], ['ru','Русский'], ['en','English']],
+              LANG_CHOICE, 'data-lang');
+  html += '<div class="mh">' + v2Text('this_device','Это устройство') + '</div>'
+        + row('', [['auto', v2Text('auto','авто') + (weakDevice() ? ' (' + v2Text('lite_weak','облегчённо') + ')' : '')],
+                   ['0', v2Text('as_is','как есть')], ['1', v2Text('lite_weak','облегчённо')]], LITE_MODE, 'data-lite');
   if (INTERACTIVE) {
-    html += '<div class="mh">Ручки шлют</div>'
-          + row('', [['', 'как в конфиге (' + (CONTROLS.live ? 'сразу' : 'по отпускании') + ')'],
-                     ['0', 'по отпускании'], ['1', 'сразу']], LIVE_MODE, 'data-live')
-          + '<div class="mh">Жесты на плитках</div>'
-          + row('', [['', 'как в конфиге (' + (CONTROLS.drag ? 'есть' : 'нет') + ')'],
-                     ['0', 'нет'], ['1', 'есть']], DRAG_MODE, 'data-drag');
+    html += '<div class="mh">' + v2Text('knobs','Ручки шлют') + '</div>'
+          + row('', [['', v2Text('as_config','как в конфиге') + ' (' + (CONTROLS.live ? v2Text('immediately','сразу') : v2Text('on_release','по отпускании')) + ')'],
+                     ['0', v2Text('on_release','по отпускании')], ['1', v2Text('immediately','сразу')]], LIVE_MODE, 'data-live')
+          + '<div class="mh">' + v2Text('gestures','Жесты на плитках') + '</div>'
+          + row('', [['', v2Text('as_config','как в конфиге') + ' (' + (CONTROLS.drag ? v2Text('enabled','есть') : v2Text('disabled','нет')) + ')'],
+                     ['0', v2Text('disabled','нет')], ['1', v2Text('enabled','есть')]], DRAG_MODE, 'data-drag');
   }
-  html += '<div class="mh">Окно на весь экран закрывается само</div>'
-        + row('', [['', 'как в конфиге (' + secTxt(CONTROLS.pad_close) + ')'], ['0', 'нет'],
-                   ['30', '30 с'], ['60', '1 мин'], ['180', '3 мин']], PADCLOSE_MODE, 'data-padclose')
-        + '<div class="mh">Заставка' + (+CONTROLS.saver > 0 ? '' : ': у этой панели нет') + '</div>'
+  html += '<div class="mh">' + v2Text('pad_close','Окно на весь экран закрывается само') + '</div>'
+        + row('', [['', v2Text('as_config','как в конфиге') + ' (' + secTxt(CONTROLS.pad_close) + ')'], ['0', v2Text('disabled','нет')],
+                   ['30', '30' + v2Text('s_abbr',' с')], ['60', '1' + v2Text('min_abbr',' мин')], ['180', '3' + v2Text('min_abbr',' мин')]], PADCLOSE_MODE, 'data-padclose')
+        + '<div class="mh">' + v2Text('saver','Заставка') + (+CONTROLS.saver > 0 ? '' : v2Text('saver_none',': у этой панели нет')) + '</div>'
         + (+CONTROLS.saver > 0
-           ? row('', [['', 'как в конфиге (' + secTxt(CONTROLS.saver) + ')'], ['0', 'нет'],
-                      ['60', '1 мин'], ['300', '5 мин'], ['900', '15 мин'], ['now', 'показать']],
+           ? row('', [['', v2Text('as_config','как в конфиге') + ' (' + secTxt(CONTROLS.saver) + ')'], ['0', v2Text('disabled','нет')],
+                      ['60', '1' + v2Text('min_abbr',' мин')], ['300', '5' + v2Text('min_abbr',' мин')], ['900', '15' + v2Text('min_abbr',' мин')], ['now', v2Text('show_now','показать')]],
                  SAVER_MODE, 'data-saver')
            : '');
-  html += '<a class="mlink" data-go="themes">все темы на витрине…</a>';
+  html += '<a class="mlink" data-go="themes">' + v2Text('all_themes_page','все темы на витрине…') + '</a>';
   m.innerHTML = html;
-  var btns = m.querySelectorAll('[data-renderer],[data-v],[data-t],[data-m],[data-go],[data-lite],[data-live],[data-drag],[data-padclose],[data-saver]');
+  var btns = m.querySelectorAll('[data-renderer],[data-v],[data-t],[data-m],[data-go],[data-lite],[data-live],[data-drag],[data-padclose],[data-saver],[data-lang]');
   for (var i = 0; i < btns.length; i++) btns[i].onclick = function(e){
     e.stopPropagation();
     if (this.hasAttribute('data-renderer')) return changeRenderer(this.getAttribute('data-renderer'));
@@ -686,6 +696,7 @@ function drawMenu(){
     else if (this.hasAttribute('data-live')) { LIVE_MODE = this.getAttribute('data-live'); saveOpt('wb-panel-live', LIVE_MODE); drawMenu(); return; }
     else if (this.hasAttribute('data-drag')) { DRAG_MODE = this.getAttribute('data-drag'); saveOpt('wb-panel-drag', DRAG_MODE); tdMarks(); drawMenu(); return; }
     else if (this.hasAttribute('data-padclose')) { PADCLOSE_MODE = this.getAttribute('data-padclose'); saveOpt('wb-panel-padclose', PADCLOSE_MODE); drawMenu(); return; }
+    else if (this.hasAttribute('data-lang')) { langSet(this.getAttribute('data-lang')); drawMenu(); return; }
     else if (this.hasAttribute('data-saver')) {
       if (this.getAttribute('data-saver') === 'now') { closeMenu(); saverShow(); return; }
       SAVER_MODE = this.getAttribute('data-saver'); saveOpt('wb-panel-saver', SAVER_MODE); drawMenu(); return;

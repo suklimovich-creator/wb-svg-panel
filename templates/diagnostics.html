@@ -1,11 +1,25 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Замеры панели</title>
+<title>Отчёты</title>
 <style>
 *{box-sizing:border-box}body{font:16px/1.45 system-ui,sans-serif;color:#173237;background:#eef3f4;margin:0 auto;padding:18px;max-width:820px}h1{font-size:26px;margin:12px 0 0}a{color:#00656c}article,section{background:white;border:1px solid #d5e0e1;border-radius:14px;padding:14px;margin:12px 0}
 label{display:flex;align-items:center;font-weight:600;gap:8px}input{width:22px;height:22px;flex-shrink:0;margin-right:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}summary{cursor:pointer;padding:10px 0}button,article a{display:inline-block;font:inherit;border:0;border-radius:9px;padding:10px 14px;background:#e4f2f1;cursor:pointer;text-decoration:none}button{color:#94372d;background:#fff0ee;margin-left:10px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 3px;border-bottom:1px solid #ddd;text-align:right}td:first-child,th:first-child{text-align:left}#msg{color:#4b6064}
+.dup{background:white;border-radius:16px;margin-top:16px;padding:16px;overflow-wrap:anywhere}
+.dup summary{cursor:pointer;font-weight:600;padding:8px 0}
+.dup button,.dup a{font:inherit;padding:12px;border:0;border-radius:10px;cursor:pointer}
+.dup button{background:#00656c;color:white}.dup button:disabled{opacity:.55}
+.dup a:not([hidden]){display:inline-block}.dup details{border-top:1px solid #ddd;padding:6px 0}
 </style>
-<a href="./">← Панели</a><h1>Замеры панели</h1>
+<a href="./">← Панели</a><h1>Отчёты</h1>
+<details class="dup">
+<summary>Дубли устройств</summary>
+<p>Проверка опубликованной конфигурации. Файлы не изменяются. В отчёте видны идентификаторы панелей и элементов, каналы MQTT скрыты.</p>
+<button id="scan" type="button">Сформировать отчёт</button>
+<a id="download" hidden download="device-duplicates.json">Скачать JSON</a>
+<p id="progress" role="status"></p><div id="groups"></div>
+</details>
+<h2>Замеры панели</h2>
+
 <p id="msg" role="status">Загрузка…</p>
 <section id="compare" hidden></section><main></main>
 <script>
@@ -53,4 +67,36 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
   msg.textContent=rows.length?'Сохранено '+rows.length+' из 20. Отметьте два замера для сравнения.':'Откройте панель с параметром perf=1 и нажмите «Сохранить на WB».';
   rows.forEach(show);
 }).catch(function(){msg.textContent='Не удалось загрузить отчёты.';});
+(function(){
+  var scan=document.getElementById('scan'),link=document.getElementById('download');
+  var progress=document.getElementById('progress'),groups=document.getElementById('groups');
+  var titles={duplicate:'Возможный дубль',conflict:'Конфликт',repeated:'Повторное размещение',partial:'Совпадение датчиков'};
+  scan.onclick=function(){
+    scan.disabled=true;
+    if(link.hasAttribute('href')) URL.revokeObjectURL(link.href);
+    link.hidden=true;
+    link.removeAttribute('href');
+    progress.textContent='Проверяем конфигурацию…';
+    groups.textContent='';
+    fetch('api/diagnostics/duplicates',{method:'POST',headers:{'X-WB-Editor':'1'},cache:'no-store'})
+    .then(function(r){return r.json();}).then(function(report){
+      if(report.error){progress.textContent=report.error;return;}
+      var s=report.summary;
+      progress.textContent='Панелей '+s.panels+' · размещений '+s.placements+' · групп дублей '+s.duplicates+
+        ' · конфликтов '+s.conflicts+' · повторов '+s.repeated+' · частичных совпадений '+s.partial+
+        ' · битых ссылок '+s.broken_refs+' · циклов '+s.cycles+' · неизвестных типов '+s.unknown_types;
+      report.groups.forEach(function(g){
+        var row=add(groups,'details','');
+        add(row,'summary',(titles[g.verdict]||'Проверить')+' · '+g.placements[0].type+' × '+g.placements.length);
+        if(g.differences.length)add(row,'small','Различия по проверенным полям · '+g.differences.join(', '));
+        g.placements.forEach(function(p){
+          add(row,'div',p.panel+(p.section?' / '+p.section:'')+' → '+(p.element||'встроенная плитка')+' ['+p.position+']');
+        });
+      });
+      link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
+      link.hidden=false;
+    }).catch(function(){progress.textContent='Не удалось получить отчёт. Повторите проверку.';})
+    .then(function(){scan.disabled=false;});
+  };
+})();
 </script></html>

@@ -68,6 +68,16 @@ const assert = require('assert');
     await phone.goto(url+'diagnostics');
     await phone.locator('article summary').first().click();
     assert((await phone.locator('article pre').first().innerText()).includes('Автотест'));
+    await phone.locator('.dup > summary').click();
+    await phone.locator('#scan').click();
+    await phone.locator('#download:visible').waitFor({timeout:10000});
+    const save=phone.waitForEvent('download');
+    await phone.locator('#download').click();
+    const file=await save;
+    assert.strictEqual(file.suggestedFilename(),'device-duplicates.json');
+    const dupReport=JSON.parse(require('fs').readFileSync(await file.path(),'utf8'));
+    assert(dupReport.summary.panels>0 && !dupReport.channel_map && !dupReport.config);
+    assert(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await phone.close();
     if(process.platform==='linux') assert(result.process.includes('RSS'));
     if (process.env.LEGACY) {

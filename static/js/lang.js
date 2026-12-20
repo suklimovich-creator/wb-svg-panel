@@ -65,6 +65,7 @@ function langApply(){
   if (typeof menuOpen !== 'undefined' && menuOpen && typeof drawMenu === 'function') drawMenu();
   if (typeof connectionState === 'function' && typeof connectionReason !== 'undefined')
     connectionState(connectionReason);
+  document.dispatchEvent(new Event('panel-language'));
   // JSON-плитки: подписи состояний пересобираются из словаря на месте,
   // узлы и обработчики сохраняются. Подготовленные вкладки - тоже, чтобы
   // в кэше не осталось другого языка.
@@ -75,3 +76,27 @@ function langApply(){
   }
 }
 langStatics();
+
+// Only server-owned labels. Preserve user titles, messages and task text.
+function languageHeader(){
+  var nodes = document.querySelectorAll('#host .h1-sub.date, [data-section="activities"] .h2');
+  var days = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+  for (var i=0;i<nodes.length;i++){
+    var el=nodes[i], value=el.textContent;
+    if (value !== el._translated) el._original=value;
+    var text=el._original;
+    if (LANG==='en'){
+      if (text==='Уведомления') text='Notifications';
+      else text=text.replace(/нет связи с MQTT/g,'MQTT offline').replace(
+        /(вс|пн|вт|ср|чт|пт|сб), (\d+) ([а-яё]+)/i,function(all,d,n,m){
+          var month='января февраля марта апреля мая июня июля августа сентября октября ноября декабря'.split(' ').indexOf(m);
+          return month<0 ? all : days['вс пн вт ср чт пт сб'.split(' ').indexOf(d.toLowerCase())]+', '+n+' '+months[month];
+        });
+    }
+    if (value!==text) el.textContent=text;
+    el._translated=text;
+  }
+}
+document.getElementById('host').addEventListener('panelbound',languageHeader);
+document.addEventListener('panel-language',languageHeader);

@@ -440,7 +440,8 @@ async function editorFlow(browser) {
     // 9. раздел свернули - части главной группы сводятся без полной замены,
     //    и на экране ровно то, что прислал сервер
     {
-      const p = await page('acc.html');
+      // Сравниваем с исходным русским SVG, включая заголовок уведомлений.
+      const p = await page('acc.html?lang=ru');
       await p.evaluate(() => { MODE = 'list'; saveFold(); refresh(true); });
       await p.waitForTimeout(1500);
       const before = await p.evaluate(() => ({merged: perfMerged, n: document.querySelectorAll('#host [data-main] > *').length}));

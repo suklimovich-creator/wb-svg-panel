@@ -10,6 +10,7 @@
    сверху страницы; alarm, кроме того, сам раскрывает раздел и свою строку.
    Отдельного экрана тревоги нет: камера и кнопки - в раскрытой строке. */
 (function(){
+function tr(ru, en){ return typeof LANG !== 'undefined' && LANG === 'en' ? en : ru; }
 var A = {rev: 0, items: [], max: 'none', count: 0, skew: 0};
 var expanded = '', seen = {}, first = true, scrollTo = '';
 var list, head, strip, actHeight = 0;
@@ -31,9 +32,9 @@ function fmtLeft(s){
 }
 function fmtDur(s){
   var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), c = s % 60;
-  if (h) return h + ' ч' + (m ? ' ' + m + ' мин' : '');
-  if (m) return m + ' мин' + (c ? ' ' + c + ' с' : '');
-  return c + ' с';
+  if (h) return h + tr(' ч', ' h') + (m ? ' ' + m + tr(' мин', ' min') : '');
+  if (m) return m + tr(' мин', ' min') + (c ? ' ' + c + tr(' с', ' s') : '');
+  return c + tr(' с', ' s');
 }
 function snoozed(i){ return !!i.snoozed_until && i.snoozed_until > now(); }
 function isAlarm(i){ return i.kind === 'timer' ? i.done : i.severity === 'alarm'; }
@@ -46,7 +47,7 @@ function running(){
    остаток под часами (idle.js, saverTick). Данные те же, что у чипа. */
 window.actNextTimer = function(){
   var all = running(), t = all[0];
-  return t ? {left: left(t), name: t.name || 'Таймер', more: all.length - 1} : null;
+  return t ? {left: left(t), name: t.name || tr('Таймер', 'Timer'), more: all.length - 1} : null;
 };
 /* Тревоги для заставки (1.97.6): самая важная строка warning/alarm и
    число остальных — тем же отбором, что верхняя полоса страницы. */
@@ -55,7 +56,7 @@ window.actAlarms = function(){
   if (!att.length) return null;
   var al = att.filter(isAlarm)[0], top = al || att[0];
   return {alarm: !!al,
-          text: top.kind === 'timer' ? 'Время вышло: ' + (top.name || 'таймер') : top.title,
+          text: top.kind === 'timer' ? tr('Время вышло: ', 'Time’s up: ') + (top.name || tr('таймер', 'timer')) : top.title,
           detail: top.kind === 'timer' ? '' : (top.text || ''),
           more: att.length - 1};
 };
@@ -121,7 +122,7 @@ function post(url, body){
                      body: JSON.stringify(body || {})})
     .then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j.error || r.status); return j; }); })
     .then(apply)
-    .catch(function(e){ if (typeof flash === 'function') flash('Активности: ' + e.message); });
+    .catch(function(e){ if (typeof flash === 'function') flash(tr('Активности: ', 'Notifications: ') + e.message); });
 }
 function poll(){
   fetch('api/activity?since=' + A.rev + '&wait=20&t=' + Date.now(), {cache: 'no-store'})
@@ -166,19 +167,19 @@ function btn(label, act, id, extra, cls){
   return '<button class="abtn' + (cls ? ' ' + cls : '') + '" data-a="' + act + '" data-id="' + esc(id) + '"' + (extra || '') + '>' + label + '</button>';
 }
 function timerTx(i){
-  if (i.done) return fmtDur(i.duration) + ' · закончился в ' + hm(i.end);
-  if (i.paused_left != null) return 'пауза · из ' + fmtDur(i.duration);
-  return 'из ' + fmtDur(i.duration) + ' · до ' + hm(i.end);
+  if (i.done) return fmtDur(i.duration) + tr(' · закончился в ', ' · ended at ') + hm(i.end);
+  if (i.paused_left != null) return tr('пауза · из ', 'paused · of ') + fmtDur(i.duration);
+  return tr('из ', 'of ') + fmtDur(i.duration) + tr(' · до ', ' · until ') + hm(i.end);
 }
 function rowHtml(i){
   var exp = expanded === i.id, acts = '';
   if (i.kind === 'timer') {
-    if (exp && i.done) acts = btn('+1 мин', 't-add', i.id, ' data-sec="60"') + btn('+5 мин', 't-add', i.id, ' data-sec="300"') + btn('Стоп', 't-stop', i.id, '', 'pri');
-    else if (exp) acts = (i.paused_left != null ? btn('Продолжить', 't-resume', i.id) : btn('Пауза', 't-pause', i.id)) +
-      btn('+1 мин', 't-add', i.id, ' data-sec="60"') + btn('Стоп', 't-stop', i.id, '', 'pri');
+    if (exp && i.done) acts = btn(tr('+1 мин', '+1 min'), 't-add', i.id, ' data-sec="60"') + btn(tr('+5 мин', '+5 min'), 't-add', i.id, ' data-sec="300"') + btn(tr('Стоп', 'Stop'), 't-stop', i.id, '', 'pri');
+    else if (exp) acts = (i.paused_left != null ? btn(tr('Продолжить', 'Resume'), 't-resume', i.id) : btn(tr('Пауза', 'Pause'), 't-pause', i.id)) +
+      btn(tr('+1 мин', '+1 min'), 't-add', i.id, ' data-sec="60"') + btn(tr('Стоп', 'Stop'), 't-stop', i.id, '', 'pri');
     return '<div class="arow timer' + (i.done ? ' done' : '') + (exp ? ' exp' : '') + '" data-a="row" data-id="' + esc(i.id) + '">' +
       '<svg class="rowrim" data-rim="' + esc(i.id) + '" data-r="14"></svg><div class="ic timer">' + SW_IC + '</div>' +
-      '<div class="tt">' + esc(i.name || 'Таймер') + (i.done ? ' — время вышло' : '') + '</div>' +
+      '<div class="tt">' + esc(i.name || tr('Таймер', 'Timer')) + (i.done ? tr(' — время вышло', ' — time’s up') : '') + '</div>' +
       '<div class="rem" data-rem="' + esc(i.id) + '">' + fmtLeft(left(i)) + '</div>' +
       '<div class="tx" data-tx="' + esc(i.id) + '">' + timerTx(i) + '</div>' +
       (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div>';
@@ -186,19 +187,19 @@ function rowHtml(i){
   var sz = snoozed(i);
   if (exp) {
     (i.actions || []).forEach(function(a, n){ acts += btn(esc(a.label), 'action', i.id, ' data-n="' + n + '"', 'mq'); });
-    if (sz) acts += btn('Вернуть', 'snooze', i.id, ' data-min="0"');
-    else if (i.severity !== 'info') acts += btn('Отложить 5 мин', 'snooze', i.id, ' data-min="5"') + btn('30 мин', 'snooze', i.id, ' data-min="30"');
-    acts += btn('Закрыть', 'dismiss', i.id, '', 'pri');
+    if (sz) acts += btn(tr('Вернуть', 'Restore'), 'snooze', i.id, ' data-min="0"');
+    else if (i.severity !== 'info') acts += btn(tr('Отложить 5 мин', 'Snooze 5 min'), 'snooze', i.id, ' data-min="5"') + btn(tr('30 мин', '30 min'), 'snooze', i.id, ' data-min="30"');
+    acts += btn(tr('Закрыть', 'Dismiss'), 'dismiss', i.id, '', 'pri');
   }
-  var cam = exp && i.snapshot ? '<img class="cam" src="' + esc(i.snapshot.replace(/^\//, '')) + '?t=' + Math.floor(Date.now() / 5000) + '" alt="Кадр камеры">' : '';
+  var cam = exp && i.snapshot ? '<img class="cam" src="' + esc(i.snapshot.replace(/^\//, '')) + '?t=' + Math.floor(Date.now() / 5000) + '" alt="' + tr('Кадр камеры', 'Camera frame') + '">' : '';
   var ic = i.severity === 'info' ? 'i' : i.severity === 'warning' ? '!' : BELL;
   return '<div class="arow ' + i.severity + (exp ? ' exp' : '') + (sz ? ' snz' : '') + '" data-a="row" data-id="' + esc(i.id) + '">' +
     '<div class="ic ' + i.severity + '">' + ic + '</div><div class="tt">' + esc(i.title) + '</div>' +
-    '<div class="tm">' + (sz ? 'отложено до ' + hm(i.snoozed_until) : hms(i.t)) + '</div>' +
+    '<div class="tm">' + (sz ? tr('отложено до ', 'snoozed until ') + hm(i.snoozed_until) : hms(i.t)) + '</div>' +
     '<div class="tx">' + esc(i.text) + '</div>' + cam +
     (exp && i.source ? '<div class="src">' + esc(i.source) + '</div>' : '') +
     (acts ? '<div class="acts">' + acts + '</div>' : '') +
-    (i.severity === 'info' && !exp ? '<button class="x" data-a="dismiss" data-id="' + esc(i.id) + '" aria-label="Закрыть">×</button>' : '') + '</div>';
+    (i.severity === 'info' && !exp ? '<button class="x" data-a="dismiss" data-id="' + esc(i.id) + '" aria-label="' + tr('Закрыть', 'Dismiss') + '">×</button>' : '') + '</div>';
 }
 function chipHtml(){
   var t = running(); if (!t.length) return '';
@@ -278,8 +279,8 @@ function render(){
     chipHtml();
   list.classList.toggle('open', open);
   if (rowObserver) rowObserver.disconnect();
-  list.innerHTML = open ? (A.items.length ? A.items.map(rowHtml).join('') : '<div class="empty">Нет уведомлений</div>') +
-    '<div class="aadd"><button class="add" data-a="new" aria-label="Новый таймер">+</button></div>' : '';
+  list.innerHTML = open ? (A.items.length ? A.items.map(rowHtml).join('') : '<div class="empty">' + tr('Нет уведомлений', 'No notifications') + '</div>') +
+    '<div class="aadd"><button class="add" data-a="new" aria-label="' + tr('Новый таймер', 'New timer') + '">+</button></div>' : '';
   themeLt();
   position();
   renderStrip();
@@ -310,7 +311,7 @@ function renderStrip(){
   if (!top) { strip.className = ''; strip.innerHTML = ''; return; }
   strip.className = 'on ' + (al ? 'alarm' : 'warn');
   strip.setAttribute('data-id', top.id);
-  var title = top.kind === 'timer' ? 'Время вышло: ' + (top.name || 'таймер') : top.title;
+  var title = top.kind === 'timer' ? tr('Время вышло: ', 'Time’s up: ') + (top.name || tr('таймер', 'timer')) : top.title;
   strip.innerHTML = '<span class="s-ic">' + (al ? '!!' : '!') + '</span><span class="s-t">' + esc(title) +
     (top.text && top.kind !== 'timer' ? ' — ' + esc(top.text) : '') + '</span>' +
     (att.length > 1 ? '<span class="s-n">+' + (att.length - 1) + '</span>' : '') + '<span class="s-go">›</span>';
@@ -382,7 +383,7 @@ function drum(n, unit, val){
   var col = document.createElement('div'); col.className = 'drum';
   var h = '<div class="dpad"></div>';
   for (var k = 0; k < n; k++) h += '<div class="dit">' + (unit === 'ч' ? k : p2(k)) + '</div>';
-  col.innerHTML = '<div class="dsc">' + h + '<div class="dpad"></div></div><div class="dun">' + unit + '</div>';
+  col.innerHTML = '<div class="dsc">' + h + '<div class="dpad"></div></div><div class="dun">' + tr(unit, n === 24 ? 'h' : (unit === 'мин' ? 'min' : 's')) + '</div>';
   var sc = col.firstChild;
   col.get = function(){ return Math.max(0, Math.min(n - 1, Math.round(sc.scrollTop / 44))); };
   col.set = function(v, smooth){ sc.scrollTo ? sc.scrollTo({top: v * 44, behavior: smooth ? 'smooth' : 'auto'}) : (sc.scrollTop = v * 44); };
@@ -398,16 +399,16 @@ function openSetup(){
   var side = document.createElement('div'); side.className = 'tside';
   var name = '';
   side.innerHTML = '<div class="pres">' + PRESETS.map(function(s){
-    return '<button data-s="' + s + '">' + (s < 3600 ? s / 60 + ' мин' : '1 ч') + '</button>'; }).join('') + '</div>' +
-    '<button class="start">Старт</button>';
+    return '<button data-s="' + s + '">' + (s < 3600 ? s / 60 + tr(' мин', ' min') : tr('1 ч', '1 h')) + '</button>'; }).join('') + '</div>' +
+    '<button class="start">' + tr('Старт', 'Start') + '</button>';
   var names = document.createElement('div'); names.className = 'tnames';
-  names.innerHTML = NAMES.map(function(n){ return '<button data-n="' + n + '">' + n + '</button>'; }).join('');
+  names.innerHTML = tr(NAMES, ['Tea','Eggs','Pasta','Oven','Laundry']).map(function(n){ return '<button data-n="' + n + '">' + n + '</button>'; }).join('');
   var body = document.createElement('div'); body.className = 'tbody';
   body.appendChild(drums); body.appendChild(side);
   wrap.appendChild(body); wrap.appendChild(names);
   function sec(){ return dh.get() * 3600 + dm.get() * 60 + ds.get(); }
   var start = side.querySelector('.start');
-  function upd(){ var s = sec(); start.textContent = 'Старт · ' + fmtLeft(s); start.disabled = !s; }
+  function upd(){ var s = sec(); start.textContent = tr('Старт · ', 'Start · ') + fmtLeft(s); start.disabled = !s; }
   [dh, dm, ds].forEach(function(d){ d.firstChild.addEventListener('scroll', function(){ clearTimeout(d.t); d.t = setTimeout(upd, 80); }); });
   side.querySelector('.pres').addEventListener('click', function(e){
     var s = +(e.target.getAttribute && e.target.getAttribute('data-s')); if (!s) return;
@@ -423,7 +424,7 @@ function openSetup(){
     var s = sec(); if (!s) return;
     closeOv(); post('api/timer', {name: name, duration: s});
   });
-  var ttl = document.createElement('div'); ttl.className = 'ttl'; ttl.textContent = 'Новый таймер';
+  var ttl = document.createElement('div'); ttl.className = 'ttl'; ttl.textContent = tr('Новый таймер', 'New timer');
   openOv([ttl, wrap]);
   setTimeout(upd, 30);
 }
@@ -463,6 +464,7 @@ function init(){
   strip = document.createElement('div'); strip.id = 'actstrip';
   document.body.appendChild(strip);
   head.addEventListener('click', onClick);
+  document.addEventListener('panel-language', render);
   list.addEventListener('click', onClick);
   strip.addEventListener('click', function(){
     var id = strip.getAttribute('data-id'); openSection(); expanded = id; scrollTo = id; render();

@@ -11,7 +11,7 @@ LANGUAGES = {
                retry="Ошибка · повторить", reports="Отчёты", copy="Копировать отчёт",
                copied="Скопировано", more="Подробнее", less="Кратко", fold="Свернуть",
                expand="Замеры", test="10 переходов", stop="Стоп", wait="Дождитесь теста",
-               manual="Скопируйте отчёт", on="Вкл.", off="Выкл.", unavailable="Нет связи",
+               current_label="сейчас ", manual="Скопируйте отчёт", on="Вкл.", off="Выкл.", unavailable="Нет связи",
                # LANG-4: основной интерфейс страницы.
                loading="загрузка…", waiting="Ожидание соединения…", panels="Панели",
                menu_cols="Плиток в ряд", theme="Тема", language="Язык",
@@ -40,7 +40,7 @@ LANGUAGES = {
                retry="Error · retry", reports="Reports", copy="Copy report",
                copied="Copied", more="Details", less="Summary", fold="Collapse",
                expand="Metrics", test="10 switches", stop="Stop", wait="Wait for the test",
-               manual="Copy the report", on="On", off="Off", unavailable="Offline",
+               current_label="now ", manual="Copy the report", on="On", off="Off", unavailable="Offline",
                loading="Loading…", waiting="Waiting for connection…", panels="Panels",
                menu_cols="Tiles per row", theme="Theme", language="Language",
                lang_auto="Automatic", auto="auto", as_config="as configured",

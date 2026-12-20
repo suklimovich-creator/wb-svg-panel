@@ -143,7 +143,7 @@ COVERED = {"/voice/<name>", "/api/voice/panels/<name>/catalog", "/integrations/m
 # Managed success, malformed payloads and conflict cases are exercised in
 # editor_ui_check.run() below. Keep these routes in the same coverage map.
 COVERED.update({
-    "/diagnostics", "/api/diagnostics",
+    "/diagnostics", "/api/diagnostics", "/api/diagnostics/duplicates",
     "/editor", "/editor/library", "/editor/<name>", "/api/editor/state", "/api/editor/drafts",
     "/api/editor/drafts/<draft_id>/switch-channels",
     "/api/editor/drafts/<draft_id>/yaml",
@@ -182,6 +182,7 @@ def main():
     assert home.index('href="healthz"') < home.index('id="g"')
     assert client.get("/diagnostics").status_code == 200
     url = "/api/diagnostics"
+    assert client.post(url + "/duplicates").status_code == 403
     headers = {"X-WB-Editor": "1"}
     sample = dict(mode="V2", text="test", metrics=[None]*10)
     assert client.post(url, json=sample).status_code == 403

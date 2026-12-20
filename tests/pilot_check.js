@@ -94,6 +94,18 @@ const port=8877, base='http://127.0.0.1:'+port+'/';
       assert(local==='1' && mode==='json' && count>0, name+' '+type+' compact');
       localKinds.add(type);
     }
+    if (name==='devices') {
+      const status=await p.evaluate(()=>{
+        function labels(){return ['[data-section="activities"] .h2','[data-art="curtain"] .status','[data-art="curtain"] .name'].map(s=>host.querySelector(s).textContent);}
+        langSet('ru'); const ru=labels();
+        langSet('en'); const en=labels();
+        langSet('ru'); return {ru,en,again:labels()};
+      });
+      assert.deepStrictEqual(status.ru,status.again);
+      assert.strictEqual(status.en[0],'Notifications');
+      assert(status.en[1].startsWith('Open ') && status.ru[1].startsWith('Открыто '));
+      assert.strictEqual(status.en[2],status.ru[2]);
+    }
     console.log('Совпадают',name,theme);
   }
   for(const type of ['switch','dimmer','light','curtain','roller','scene','scenes','thermostat','value','clock','forecast','chart','header','camera','ac','fancoil','tv','list','today','agenda','link','leak','valve']) assert(kinds.has(type),type);

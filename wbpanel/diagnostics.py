@@ -73,3 +73,31 @@ def reports():
             return web._json({"id": item["id"]}, 201)
     except (OSError, ValueError):
         return web._json({"error": "Проверьте журнал диагностики на WB"}, 500)
+
+
+_scan = threading.Lock()
+
+
+@web.app.route("/api/diagnostics/duplicates", methods=["POST"])
+def duplicates():
+    """Run the read-only CLI separately: its water registry and logging are global."""
+    import subprocess
+    import sys
+
+    if not _origin_allowed():
+        return web._json({"error": "Источник запроса отклонён"}, 403)
+    if not _scan.acquire(blocking=False):
+        return web._json({"error": "Проверка уже выполняется"}, 409)
+    try:
+        cmd = [sys.executable, "-B", str(Path(BASE_DIR) / "tools/device_duplicates.py"),
+               str(Path(web.config.path).resolve()), "--format", "web"]
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                timeout=45, check=True, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+        return Response(result.stdout, mimetype="application/json",
+                        headers={"Cache-Control": "private, no-store"})
+    except subprocess.TimeoutExpired:
+        return web._json({"error": "Проверка заняла больше 45 секунд"}, 504)
+    except (OSError, subprocess.SubprocessError):
+        return web._json({"error": "Проверьте конфигурацию и доступность файлов панели"}, 500)
+    finally:
+        _scan.release()

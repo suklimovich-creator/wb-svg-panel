@@ -178,6 +178,11 @@ jobs:
           pip install flask paho-mqtt pyyaml jinja2 pillow
           python tools/check_vendor_updates.py
           python tests/mcp_wb_check.py
+          python tests/device_duplicates_check.py
+          python tests/duplicates_web_check.py
+          python tests/panel_frames_check.py
+          python tests/routes_check.py
+          python tests/editor_check.py
       - if: matrix.python == '3.13'
         run: |
           pip install -r requirements-mcp.txt

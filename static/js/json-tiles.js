@@ -1059,7 +1059,7 @@ function jKnob(p, uid, parent, refs){
   if (p.current) {
     var subSize = Math.max(8, 0.0375 * m);
     refs.ksub = jEl('text', {x: jNum(cx), y: jNum(cy + numSize * 0.3 + subSize * 1.45), 'font-size': jNum(subSize), 'text-anchor': 'middle', 'class': 'ksub'}, g);
-    refs.ksub.textContent = 'сейчас ' + p.current;
+    refs.ksub.textContent = v2Text('current_label','сейчас ') + p.current;
   }
   var tag = jEl('text', {x: jNum(w / 2), y: 20, 'class': 'tag', 'text-anchor': 'middle'}, parent);
   tag.textContent = String(p.title || '').toUpperCase();
@@ -1079,7 +1079,7 @@ function jKnobPaint(p, refs){
   }
   if (refs.knum) refs.knum.textContent = p.target_num || '--';
   if (refs.kdeg) refs.kdeg.setAttribute('x', jNum(geo.cx + (p.deg_dx || geo.numSize * 0.3)));
-  if (refs.ksub && p.current) refs.ksub.textContent = 'сейчас ' + p.current;
+  if (refs.ksub && p.current) refs.ksub.textContent = v2Text('current_label','сейчас ') + p.current;
   if (refs.mode) { refs.mode.textContent = p.status || ''; refs.mode.setAttribute('class', 'dial-mode knob-mode ' + (p.state || 'idle')); }
 }
 function artThermostat(p){
@@ -1161,6 +1161,21 @@ function controlArt(p){
   var doc = new DOMParser().parseFromString('<g xmlns="'+JNS+'" xmlns:xlink="http://www.w3.org/1999/xlink">'+markup+'</g>','image/svg+xml');
   if (doc.documentElement.localName !== 'g' || doc.querySelector('parsererror')) return null;
   var art = document.importNode(doc.documentElement,true);
+  if (typeof v2Lang === 'function' && v2Lang() === 'en') {
+    var labels=art.querySelectorAll('text.acw-word,text.acd-now,text.fcp-dim,text.fcp-word,text.fcp-klab,text.dial-mode,text.knob-sub,text.tag,text.status');
+    var terms={'КЛИМАТ':'CLIMATE','ФАНКОЙЛ':'FAN COIL','ТЕРМОСТАТ':'THERMOSTAT','холод':'cool',
+      'тепло':'heat','нагрев':'heating','авто':'auto','А':'A','обдув':'fan','осушка':'dry',
+      'Нет данных':'No data','Не греет':'Idle','Греет':'Heating','Выключен':'Off','Включён':'On',
+      'выкл':'off','вкл':'on','Закрыто':'Closed','Открыто':'Open','пусто':'empty',
+      'не задано поле camera':'Camera not configured'};
+    for(var k=0;k<labels.length;k++){
+      var el=labels[k], original=el.textContent;
+      if (el.childElementCount) continue;
+      var translated=Object.prototype.hasOwnProperty.call(terms,original) ? terms[original] :
+        original.replace(/^сейчас(?= |$)/,'now').replace(/^Открыто (?=\d)/,'Open ');
+      if(translated!==original) el.textContent=translated;
+    }
+  }
   if (p.data_rev && typeof v2Lang === 'function' && v2Lang() === 'en') {
     var more = art.querySelectorAll('.li-more');
     for (var i=0;i<more.length;i++) more[i].textContent=more[i].textContent.replace(/^ещё (\d+)…$/, '$1 more…');

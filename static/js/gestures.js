@@ -85,6 +85,12 @@ function tdModel(node){
   }
   if (kind === 'roller' || kind === 'curtain') {
     var p0 = tdNum(node, 'data-pos', 0), vert = kind === 'roller';
+    // До первого изменения положения привод может ещё показывать старый край.
+    var pending = node._coverPending, topic = node.getAttribute('data-topic');
+    if (pending && pending.topic === topic && pending.from === p0 &&
+        pending.epoch === commandEpoch && Date.now() < pending.until) {
+      p0 = pending.to;
+    } else node._coverPending = null;
     // рулонная - полотно за пальцем по высоте плитки; створки - от центра к краю
     var side = !vert && G.r && typeof G.r.left === 'number' ? G.r.left + G.r.width / 2 : null;
     var run = vert ? Math.max(120, G.r.height) : Math.max(80, G.r.width / 2);
@@ -256,9 +262,18 @@ function tdEnd(p, node){
     // Живая плитка остаётся такой, какой её довели, пока прибор не
     // ответит (hold, update.js); плашка - гаснет, плитка бледнеет до ответа.
     if (g.lt) hold(node); else node.classList.add('busy');
+    var goal = null;
+    if (m.slow && (node.getAttribute('data-pad') === 'roller' || node.getAttribute('data-pad') === 'curtain')) {
+      goal = {from: tdNum(node, 'data-pos', 0), to: m.v, topic: node.getAttribute('data-topic'),
+              epoch: commandEpoch, until: Date.now() + 3000};
+      node._coverPending = goal;
+    }
     g.live.end()
       .then(function(){ setTimeout(refresh, 500); setTimeout(refresh, 2000); })
-      .then(null, function(e){ flash('Не удалось: ' + e.message); })
+      .then(null, function(e){
+        if (goal && node._coverPending === goal) node._coverPending = null;
+        flash('Не удалось: ' + e.message);
+      })
       .then(function(){ node.classList.remove('busy'); });
   } else if (g.lt) {
     // провели и вернули на место - плитку рисует сервер, как была

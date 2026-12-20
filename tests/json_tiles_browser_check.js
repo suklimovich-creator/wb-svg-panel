@@ -33,6 +33,16 @@ const assert = require('assert');
             p.offline = true;
             src.setAttribute('data-v2json', JSON.stringify(p));
           }
+          if (path === 'pilot' && p.type === 'dimmer') {
+            p.on = true;
+            p.level = 0.6;
+            p.w = p.h;
+            src.setAttribute('data-v2json', JSON.stringify(p));
+            const art = v2Create(src);
+            const glow = art.querySelector('rect[fill*="dglow"]');
+            const clip = glow && glow.parentNode.getAttribute('clip-path');
+            if (!clip || !doc.getElementById(clip.slice(5, -1))) throw Error('missing dimmer clip ' + clip);
+          }
           const dest = v2Create(src);
           if (dest.getAttribute('data-v2mode') !== 'json' || !dest.childElementCount ||
               (p.type === 'switch' && !dest._v2dot)) throw Error(path + '/' + p.type);

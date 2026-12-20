@@ -760,8 +760,9 @@ function artDimmer(p){
     return art;
   }
   if (p.on) {
+    var glowLayer = jEl('g', {'clip-path': jGrad(uid, 'clip' + p.slot.slice(1))}, art);
     refs.glow = jEl('rect', {x: 0, y: jNum(p.h * (1 - p.level) * 0.6), width: p.w, height: p.h,
-                             fill: jGrad(uid, 'dglow'), opacity: jNum(0.35 + 0.65 * p.level)}, art);
+                             fill: jGrad(uid, 'dglow'), opacity: jNum(0.35 + 0.65 * p.level)}, glowLayer);
   }
   jRoller(p, uid, art, refs);
   if (p.compact && p.on && p.short) jText(art, p.w / 2, p.h - 31, 'status', p.short, {'text-anchor': 'middle'});

@@ -1,0 +1,70 @@
+name: compat
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python-matrix:
+    # Демон должен запускаться на всех версиях Python 3.9–3.13 без изменения
+    # кода. Синтаксис всего дерева сверяется как 3.9 (в прошивках Debian 11
+    # стоит 3.9), а рендер/роуты/схема гоняются на каждой версии: сейчас они
+    # проверяются только на 3.11.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.9', '3.10', '3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Зависимости
+        run: |
+          pip install flask paho-mqtt pyyaml jinja2 pillow waitress python-dateutil "jsonschema>=4.18,<5"
+      - name: Синтаксис как Python 3.9
+        run: |
+          python - <<'PY'
+          import ast, pathlib, sys
+          bad = 0
+          for p in sorted(pathlib.Path('.').rglob('*.py')):
+              if '.git' in p.parts:
+                  continue
+              try:
+                  ast.parse(p.read_text(encoding='utf-8'),
+                            filename=str(p), feature_version=(3, 9))
+              except SyntaxError as exc:
+                  print('НЕ 3.9: %s:%s: %s' % (p, exc.lineno, exc.msg))
+                  bad += 1
+          sys.exit(1 if bad else 0)
+          PY
+      - name: Схема JSON, рендер, роуты
+        run: |
+          python tests/panel_schema_check.py
+          python tests/render_check.py --soft
+          python tests/routes_check.py
+
+  debian11-stack:
+    # Точный стек системных пакетов Debian 11 bullseye (armhf, Python 3.9.2):
+    # демон обязан работать на старых версиях Flask/Jinja2/PyYAML/paho, которые
+    # ставит install.sh. Здесь рендер — с --soft: отпечатки golden.json могут
+    # отличаться от сгенерированных на свежих версиях Jinja2.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+      - name: Стек Debian 11 bullseye
+        run: |
+          pip install "flask==1.1.2" "werkzeug==1.0.1" "jinja2==2.11.3" \
+                      "markupsafe==1.1.1" "itsdangerous==1.1.0" "click==7.1.2" \
+                      "pyyaml==5.3.1" "paho-mqtt==1.5.1" "waitress==1.4.4" \
+                      "python-dateutil==2.8.1" "pillow==8.1.2" "six==1.16.0"
+      - name: Схема JSON, рендер, роуты
+        run: |
+          python tests/panel_schema_check.py
+          python tests/render_check.py --soft
+          python tests/routes_check.py

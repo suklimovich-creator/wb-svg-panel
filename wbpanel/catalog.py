@@ -99,7 +99,7 @@ class Catalog:
                             reported.add(uid)
                         continue
                     signature = (cap.meta.KIND, sorted((r, b.key, b.command) for r, b in cap.bound.items()),
-                                 {k: v for k, v in conf.items() if k not in ("title", "w", "h")})
+                                 {k: v for k, v in conf.items() if k not in ("title", "w", "h") and not (cfg.get("schema") == 4 and k in ("icon", "template"))})
                     entry = self.items.setdefault(uid, dict(id=uid, type=cap.meta.KIND, title=title,
                         aliases=aliases, room=room, panels=[], state=cap.read(), actions={}))
                     if hasattr(cap, "reads"):
@@ -117,6 +117,36 @@ class Catalog:
                         if uid not in self.services:
                             self.targets[uid] = cap
 
+        if direct is not None:
+            self._chip_readings(reported)
+
+    def _chip_readings(self, reported):
+        """A chip can display a device without granting a new write permission."""
+        doc = self.cfg.documents
+        for path, key in doc.chip_elements.items():
+            name = field(doc, path + ("element",), key)
+            if not name:
+                continue
+            uid, panel = "library:" + name, path[1]
+            base = ("elements", key)
+            binding = doc.room_bindings[base]
+            if not binding.room:
+                if uid not in reported:
+                    self.diagnostics.append(dict(panel=panel, id=uid, reason=binding.issue,
+                                                 rooms=list(binding.candidates)))
+                    reported.add(uid)
+                continue
+            if uid not in self.items:
+                conf = self.cfg.get("elements")[key]
+                cap = self.capability(conf, self.cfg.panels[panel])
+                if not cap:
+                    continue
+                self.items[uid] = dict(id=uid, type=cap.meta.KIND, room=binding.room,
+                    title=field(doc, base + ("title",), conf.get("title")), aliases=[],
+                    panels=[], actions={}, state=cap.read())
+            if panel not in self.items[uid]["panels"]:
+                self.items[uid]["panels"].append(panel)
+
     def capability(self, conf, panel):
         cls = REGISTRY.get(resolve_type(conf, self.state))
         if cls and getattr(cls.element.metadata, "SERVICE_READS", ()):
@@ -127,7 +157,7 @@ class Catalog:
             return service
         if cls and hasattr(cls.element.metadata, "STATES"):
             return Capability(conf, self.state, panel.get("stale_after",
-                              self.cfg.get("stale_after", STALE_AFTER)), self.source[id(conf)][-1])
+                              self.cfg.get("stale_after", STALE_AFTER)), self.source.get(id(conf), ((),))[-1])
 
     def export(self):
         rooms = {}

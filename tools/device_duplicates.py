@@ -261,6 +261,13 @@ def _collect(documents, data, editor_model):
     if not isinstance(elements, dict):
         elements = {}
 
+    if schema == 4:
+        try:
+            resolved, _ = editor_model.resolve(documents)
+            elements = resolved.get("elements", {})
+        except editor_model.DocumentError:
+            pass  # Still report invalid and circular references.
+
     # Панель -> кто её импортирует через from:, и битые ссылки from.
     importers = {}
     for name, panel in panels.items():
@@ -310,6 +317,8 @@ def _collect(documents, data, editor_model):
             logical += ("sections", section_index, "tiles", tile_index)
         else:
             logical += ("tiles", tile_index)
+        if schema == 4:
+            stable_id = getattr(documents, "placement_ids", {}).get(logical, stable_id)
         tile, ref, err = _resolve_tile(item, elements, schema)
         file_origin = origin_of(logical)
         # Откуда взят библиотечный элемент (после миграции элементы лежат в

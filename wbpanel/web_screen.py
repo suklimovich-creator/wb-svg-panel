@@ -374,6 +374,8 @@ def _screen_status(panel):
     """Правила status -> декларативные чипы, значения ESP читает из MQTT."""
     out = []
     for entry in status_entries(panel):
+        if entry.get("_mqtt_status"):
+            continue  # Local connection state belongs to this client.
         if "leak" in entry:
             sensors = water.pick_sensors(entry.get("leak"))
             if not sensors:

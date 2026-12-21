@@ -226,6 +226,16 @@
         host.appendChild(node('p', panels.length ?
             'Для удаления сначала уберите размещения элемента. Связанные панели:' :
             'Элемент пока не размещён ни на одной панели.'));
+        if (item.consumers && item.consumers.length) {
+            host.appendChild(node('p', 'Используется в библиотеке или комнатах · ' + item.consumers.join(', ')));
+        }
+        if (item.readings && item.readings.length) {
+            host.appendChild(node('p', 'Показатели для ref'));
+            item.readings.forEach(function (reading) {
+                host.appendChild(node('div', reading.ref + (reading.unit ? ' · ' + reading.unit : '') +
+                    (reading.history ? ' · возможен график' : '')));
+            });
+        }
         if (panels.length) {
             var list = node('ul', '');
             panels.forEach(function (name) { list.appendChild(node('li', name)); });
@@ -305,7 +315,7 @@
         var expanded = previous && item && previous.dataset.element === item.id && previous.open;
         var fields = empty('property-fields');
         var help = byId('property-guide');
-        var used = item && (item.affected_panels || []).length;
+        var used = item && ((item.affected_panels || []).length || (item.consumers || []).length);
         byId('remove-element').disabled = !item || !!used;
         byId('edit-status').textContent = '';
         help.hidden = !item;

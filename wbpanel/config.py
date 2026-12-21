@@ -138,6 +138,9 @@ class Config:
         # и плитки одним списком.
         sources = list((self.panels or {}).values()) + [
             t for t in self.all_tiles() if t.get("type") == "header"]
+        if self.get("schema") == 4:
+            sources.extend(section for panel in self.panels.values()
+                           for section in panel.get("sections") or [] if isinstance(section, dict))
         for panel in sources:
             for entry in status_entries(panel):
                 # Канал, канал числа и канал условия require: без последнего

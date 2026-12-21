@@ -300,6 +300,8 @@ def placement_migration_files(config):
             if 'element' not in tile:
                 continue
             ref = tile['element']
+            if config.get('schema') == 4 and ('id' in tile or ref in seen):
+                continue
             if ref in seen:
                 # Do not echo potentially secret-backed identifiers.
                 raise DocumentError('Повтор элемента в одном контейнере: список %s, плитка %d. '

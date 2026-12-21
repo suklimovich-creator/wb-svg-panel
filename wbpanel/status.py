@@ -47,7 +47,7 @@ def status_entries(panel_conf):
     """Список описаний статусов панели, всегда список словарей."""
     out = []
     for entry in (panel_conf or {}).get("status", []) or []:
-        if isinstance(entry, dict) and (entry.get("channel")
+        if isinstance(entry, dict) and (entry.get("_mqtt_status") or entry.get("channel")
                                         or entry.get("value_channel")
                                         or "leak" in entry
                                         or entry.get("air")):
@@ -223,12 +223,25 @@ def build_status(panel_conf, state, now=None):
             if chip:
                 chips.append(chip)
             continue
+        if entry.get("_mqtt_status"):
+            online = bool(state.connected)
+            chips.append(dict(icon=entry.get("icon", "power"), badge=None, value="MQTT",
+                              chart=None, chart_title=entry.get("title", ""), unit="",
+                              active=not online, alarm=not online, attrs="", badge_color=None,
+                              w=chip_width("MQTT")))
+            continue
         key = entry.get("channel")
         raw = state.snapshot(key)["raw"] if key else None
         icon = entry.get("icon", "power")
         active = bool(key) and status_matches(entry, raw) \
             and status_required(entry, state)
 
+        if entry.get("_projection"):
+            from .semantics import number
+            if not state.connected or number(state.snapshot(key)) is None:
+                continue
+            if entry["_reading"]:
+                active = True
         fade = parse_span(entry.get("fade"), 0)
         if active:
             SEEN[key] = now

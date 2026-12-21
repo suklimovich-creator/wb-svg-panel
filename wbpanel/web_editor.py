@@ -15,7 +15,7 @@ from flask import Response, request
 from werkzeug.exceptions import HTTPException
 
 from . import __version__, web
-from .editor_documents import DocumentError, MANAGED_SCHEMAS
+from .editor_documents import DocumentError, ReferenceErrorYAML, MANAGED_SCHEMAS
 from .editor_revisions import Conflict, RevisionNotFound
 from .editor_service import EditorError, EditorService, preview_tile
 from .web import app
@@ -69,6 +69,8 @@ def _route(func):
         except Conflict:
             response = _response({"error": {"code": "base_revision",
                 "message": "Активная конфигурация изменилась. Откройте новый черновик."}}, 409)
+        except ReferenceErrorYAML as exc:
+            response = _response({"error": {"code": "invalid_reference", "message": str(exc)}}, 422)
         except DocumentError:
             response = _response({"error": {"code": "invalid_configuration",
                 "message": "Конфигурация не прошла проверку или содержит неподдерживаемый YAML."}}, 422)
@@ -317,7 +319,7 @@ def editor_preview(draft_id, name):
         safe.data["panels"][name] = dict(safe.panels[name], sections=[])
     if request.args.get("regions") != "1":
         return _svg(web.render_panel(name, cols, candidate=safe), policy)
-    from .editor_model import placement_id
+    from .editor_model import address
     raw = candidate.documents.data["panels"][name]
     panel = safe.panels[name]
     sources, regions = {}, []
@@ -326,9 +328,9 @@ def editor_preview(draft_id, name):
         if not isinstance(part, dict) or "from" in part:
             continue
         origin = raw["sections"][section] if parts else raw
-        for conf, item in zip(part.get("tiles") or [], origin.get("tiles") or []):
+        for i, (conf, item) in enumerate(zip(part.get("tiles") or [], origin.get("tiles") or [])):
             index = section if parts else None
-            uid = placement_id(name, item, index)
+            uid = address(candidate.documents, name, index, i, item)
             if uid and not policy.contains(uid):
                 sources[id(conf)] = (index, uid)
 

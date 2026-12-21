@@ -268,12 +268,18 @@ class RevisionStore:
         self.journal.unlink()
         _sync_dir(self.directory)
 
-    def _verify(self, candidate, *, verify_screens=True):
+    def _verify(self, candidate, *, verify_screens=True, restoring=False):
         from .checkup import publication_errors
         from . import web  # noqa: F401  registers screen routes
         from .web_screen import screen_layout
 
         try:
+            needed = getattr(candidate.documents, "history_refs", set())
+            if needed and verify_screens and not restoring:
+                logged = web.history.channels_with_history() if web.history else {}
+                if not needed.issubset(logged):
+                    from .editor_documents import ReferenceErrorYAML
+                    raise ReferenceErrorYAML("Не подтверждена история для ref. Проверьте wb-mqtt-db")
             invalid = set()
             errors = publication_errors(candidate, lambda tile: invalid.add(id(tile)))
             if errors:
@@ -376,7 +382,7 @@ class RevisionStore:
             if (managed or not draft._restore) and not restoring_original and candidate.get("schema") not in MANAGED_SCHEMAS:
                 raise DocumentError("Публикация требует управляемую schema")
             if verify:
-                self._verify(candidate)
+                self._verify(candidate, restoring=draft._restore)
             if candidate_only:
                 summary = Changeset(changed).summary(old, candidate)
                 return candidate, summary

@@ -75,6 +75,66 @@ def tile_lists(panels, legacy=False):
                 yield base + ("sections", index, "tiles"), section, _sequence(section["tiles"], "tiles")
 
 
+def addresses(data):
+    """Stable names for schema 4. A section key survives moving or renaming a tab."""
+    result, explicit, seen = {}, set(), {}
+    from .references import containers
+    reserved = {obj["id"] for _, part in containers(data["panels"])
+                for kind in ("chips", "tiles") for obj in part.get(kind) or []
+                if isinstance(obj, dict) and isinstance(obj.get("id"), str)}
+    for name, panel in data["panels"].items():
+        for index, part in enumerate([panel] + (panel.get("sections") or [])):
+            if not isinstance(part, dict):
+                continue
+            path = ("panels", name)
+            section = None
+            if index:
+                path += ("sections", index - 1)
+                section = part.get("key")
+                if section is not None:
+                    if not isinstance(section, str) or not section.strip() or (name, section) in explicit:
+                        raise DocumentError("Нужен уникальный key раздела")
+                    explicit.add((name, section))
+                else:
+                    # For old unkeyed sections use membership, never titles or offsets.
+                    section = sorted(str(x.get("element") or x.get("ref") or x.get("id"))
+                                     for k in ("tiles", "chips") for x in part.get(k) or []
+                                     if isinstance(x, dict))
+            for kind in ("tiles", "chips"):
+                for i, item in enumerate(part.get(kind) or []):
+                    if not isinstance(item, dict):
+                        raise DocumentError("Нужно описание размещения")
+                    if "template" in item and not isinstance(item["template"], str):
+                        raise DocumentError("Укажите строковый ID шаблона")
+                    value = item.get("id")
+                    if "id" not in item:
+                        ref = item.get("element") or item.get("ref") or item.get("system")
+                        if not ref:
+                            raise DocumentError("Встроенной плитке нужен id")
+                        identity = json.dumps([name, section, kind, ref], ensure_ascii=True)
+                        base = "ref-" + hashlib.sha256(identity.encode("ascii")).hexdigest()
+                        n = seen.get(identity, 0)
+                        while True:
+                            n += 1
+                            value = base if n == 1 else "%s-%d" % (base, n)
+                            if value not in reserved:
+                                break
+                        seen[identity] = n
+                    if not isinstance(value, str) or not value.strip():
+                        raise DocumentError("Некорректный id размещения")
+                    result[path + (kind, i)] = value
+    if len(set(result.values())) != len(result):
+        raise DocumentError("Повторяющийся id размещения")
+    return result
+
+
+def address(doc, name, section, index, item):
+    if doc.data.get("schema") != 4:
+        return placement_id(name, item, section)
+    path = ("panels", name) + (() if section is None else ("sections", section))
+    return doc.placement_ids[path + ("tiles", index)]
+
+
 def resolve(documents):
     data = documents.data or {}
     _mapping(data, "Конфигурация")
@@ -103,13 +163,22 @@ def resolve(documents):
                                               stable_id=name)
 
     result = deepcopy(panels)
+    local = PLACEMENT
+    if data["schema"] == 4:
+        from .references import compile_library
+        local = PLACEMENT | {"template", "icon"}
+        elements = compile_library(documents, elements, result, tile_lists)
+        documents.placement_ids = addresses(data)
+        for path, uid in documents.placement_ids.items():
+            if path[-2] == "chips":
+                origins["chip", uid] = replace(documents.origins[path], stable_id=uid)
     for path, container, instances in tile_lists(result, legacy=True):
         resolved = []
         for index, item in enumerate(instances):
             _mapping(item, "Экземпляр")
-            if (not inline or "element" in item) and item.keys() - PLACEMENT - {"id", "element"}:
+            if (not inline or "element" in item) and item.keys() - local - {"id", "element"}:
                 raise DocumentError("Экземпляр содержит запрещённое переопределение")
-            stable_id, ref = placement_id(path[1], item, path[3] if len(path) == 5 else None), item.get("element")
+            stable_id, ref = address(documents, path[1], path[3] if len(path) == 5 else None, index, item), item.get("element")
             if not isinstance(stable_id, str) or not stable_id.strip():
                 raise DocumentError("Экземпляру нужен стабильный id")
             key = ("tile", stable_id)
@@ -122,10 +191,11 @@ def resolve(documents):
                 tile = {field: value for field, value in item.items() if field != "id"}
             else:
                 tile = deepcopy(elements[ref])
-                tile.update({field: item[field] for field in PLACEMENT if field in item})
+                tile.update({field: item[field] for field in local if field in item})
             resolved.append(tile)
         container["tiles"] = resolved
     if data["schema"] == 4:
         from .rooms import memberships
         documents.room_bindings = memberships(documents, tile_lists)
+        return dict(data, panels=result, elements=elements), origins
     return dict(data, panels=result), origins

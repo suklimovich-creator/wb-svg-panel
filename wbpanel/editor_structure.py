@@ -85,6 +85,9 @@ def apply_structure(config, changeset, op, originals):
     else:
         path += (name,)
         section = {"title": op.get("title"), "tiles": []}
+        if kind == "add_section" and config.get("schema") == 4:
+            from uuid import uuid4
+            section["key"] = "section-" + uuid4().hex[:12]
         sections = panels[name].get("sections")
         if kind == "add_section" and (sections is None or (sections == [] and "tiles" in panels[name])):
             move_tiles = "tiles" in panels[name]
@@ -108,6 +111,11 @@ def apply_structure(config, changeset, op, originals):
                 raise OperationError("Для переноса корневых плиток список разделов должен быть задан в самой панели")
             tiles_node = _node_at(node, ("tiles",))
             tiles = target["tiles"]
+            if config.get("schema") == 4:
+                from .editor_operations import pin_addresses
+                if tiles_node.tag != SEQ:
+                    raise OperationError("Переносите подключённый список в его исходном файле")
+                pin_addresses(doc, ("panels", name, "tiles"), tiles, tiles_node.value)
             set_fields(node, target, {"tiles": None})
         set_fields(node, target, fields)
         if move_tiles:

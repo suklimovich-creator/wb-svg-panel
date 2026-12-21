@@ -54,11 +54,15 @@ summary: {sections: [{from: a}]}
     assert {name: screen_layout(name, after) for name in after.panels} == layouts
     assert after.used_channels() == before.used_channels()
     raw = after.documents.data['panels']
-    assert raw['a']['tiles'] == [{'element': 'lamp', 'w': 2, 'h': .5}]
-    assert raw['a']['sections'][0]['tiles'][0] == {'element': 'lamp', 'w': 1.5, 'h': .5}
-    assert raw['a']['sections'][0]['tiles'][1] == {'element': 'plain'}
-    assert raw['a']['sections'][1]['tiles'][0] == {'element': 'lamp', 'w': 2, 'h': 1.5}
-    assert raw['b']['tiles'][0] == {'element': 'lamp', 'w': 2, 'h': 2}
+    if schema == 4:
+        assert raw['a'] == before.documents.data['panels']['a']
+        assert raw['b']['tiles'][0] == {'element': 'lamp', 'w': 2, 'h': 2}
+    else:
+        assert raw['a']['tiles'] == [{'element': 'lamp', 'w': 2, 'h': .5}]
+        assert raw['a']['sections'][0]['tiles'][0] == {'element': 'lamp', 'w': 1.5, 'h': .5}
+        assert raw['a']['sections'][0]['tiles'][1] == {'element': 'plain'}
+        assert raw['a']['sections'][1]['tiles'][0] == {'element': 'lamp', 'w': 2, 'h': 1.5}
+        assert raw['b']['tiles'][0] == {'element': 'lamp', 'w': 2, 'h': 2}
     assert (root / 'elements.yaml').read_bytes() == original[root / 'elements.yaml']
     assert '!secret' in (root / 'elements.yaml').read_text()
     assert '!include' in path.read_text()
@@ -71,7 +75,7 @@ summary: {sections: [{from: a}]}
     key = model['draft_id']
     ids = [s['tiles'][0]['id'] for s in model['panels'][0]['sections']]
     assert len(set(ids)) == 3
-    assert ids[1] == placement_id('a', {'element': 'lamp'}, 0)
+    assert ids[1] == ('old-first' if schema == 4 else placement_id('a', {'element': 'lamp'}, 0))
     model = service.operation(key, 0, {'op': 'update_instance', 'panel': 'a', 'section': 1,
         'id': ids[2], 'fields': {'w': 3}})
     c = service.get(key).candidate
@@ -111,4 +115,7 @@ with tempfile.TemporaryDirectory() as directory:
     for schema in (2, 3, 4):
         run(root / str(schema), schema)
     duplicate(root / 'duplicate')
+from references_check import run as check_refs
+with tempfile.TemporaryDirectory() as test_root:
+    check_refs(Path(test_root))
 print('placements: schema 2/3/4, sizes, includes, secrets, duplicates, stale versions, copies and rollback OK')

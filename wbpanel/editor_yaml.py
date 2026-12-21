@@ -5,7 +5,7 @@ from dataclasses import replace
 import yaml
 
 from . import palette, yamlx
-from .editor_documents import DocumentError, _Loader
+from .editor_documents import DocumentError, ReferenceErrorYAML, _Loader
 from .editor_drafts import Changeset
 from .editor_model import tile_lists
 from .registry import channels_of, writable_of
@@ -279,6 +279,8 @@ def edit(service, key, version, name, text):
                 result["yaml_warnings"] = mqtt_warnings(current, candidate)
             except (TypeError, ValueError, KeyError, AttributeError):
                 result["yaml_warnings"] = ["Не удалось проверить каналы MQTT."]
+        except ReferenceErrorYAML as exc:
+            reject(str(exc))
         except DocumentError as exc:
             detail = str(exc)
             if detail.startswith(("Повторяющийся id", "Ссылка element", "Экземпляру нужен", "Экземпляр содержит")):

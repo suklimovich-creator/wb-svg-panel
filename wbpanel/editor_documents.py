@@ -31,6 +31,10 @@ class DocumentError(ValueError):
     """An invalid configuration document."""
 
 
+class ReferenceErrorYAML(DocumentError):
+    """Validation messages that contain no private configuration values."""
+
+
 @dataclass(frozen=True)
 class Origin:
     file: Path

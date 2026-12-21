@@ -60,7 +60,7 @@ SVG-панели умного дома для контроллеров Wiren Boa
   выключено; включение/выключение — `sh update.sh --enable-mcp` / `--disable-mcp` /
   `--check-mcp` (или `tools/manage_mcp.py`). SDK-клиент (`requirements-mcp.txt`) —
   только для CI, на контроллере не ставится.
-- YAML 4 · Правила комнат в docs/DEVICE_MIGRATION.md и wbpanel/rooms.py. Схемы 2, 3 и старые конфиги читаются без миграции.
+- YAML 4 · Правила комнат в docs/DEVICE_MIGRATION.md и wbpanel/rooms.py. Ссылки и чипы в wbpanel/references.py, проверка tests/references_check.py. Схемы 2, 3 и старые конфиги читаются без миграции.
 - V2: снимок панели в JSON 2.1 (`panel_contract.py`: VERSION="2.1",
   schema="wb.panel", renderer="svg"); V1 и V2 сосуществуют (`v2_enabled` по умолчанию
   true). В 1.125.0 страница V2 и её превью в редакторе используют общие
@@ -75,7 +75,7 @@ SVG-панели умного дома для контроллеров Wiren Boa
   tests/element_contract_check.py (оба в CI).
 
 ## Версия и релиз
-Текущая: 1.128.0. Источник — `__version__` в wbpanel/__init__.py,
+Текущая: 1.129.0. Источник — `__version__` в wbpanel/__init__.py,
 сверяется с первой записью CHANGELOG.md. Релиз: поднять `__version__`, дописать
 CHANGELOG.md, commit+push в main; тег v<версия> ставит CI (.github/workflows/tag.yml)
 после пуша (если тега ещё нет), update.sh на контроллере обновляется по тегам.

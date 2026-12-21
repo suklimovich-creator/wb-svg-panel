@@ -284,6 +284,8 @@ def pick_source(conf):
 def bind(conf, roles, state, tile=None):
     """conf + роли -> {имя роли: Bound}"""
     bindings = pick_source(conf).resolve(conf, roles, state, tile)
+    if conf.get("_read_projection") and "value" in bindings:
+        bindings["value"].command = None
     # Явная команда также может адресовать другой канал WB или Sprut.
     for b in bindings.values():
         if not state or not b.command:

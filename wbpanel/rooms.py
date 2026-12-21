@@ -98,6 +98,9 @@ def memberships(doc, tile_lists):
                     inherited[tile["element"]].add(owner)
             else:
                 result[loc] = Membership(room(tile, loc) if "room" in tile else owner)
+    for loc, key in doc.chip_elements.items():
+        if owners[loc[1]]:
+            inherited[key].add(owners[loc[1]])
     for key, item in elements.items():
         path = ("elements", key)
         choices = tuple(sorted(inherited[key]))

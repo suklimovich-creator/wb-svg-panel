@@ -78,11 +78,18 @@ def apply_copy(config, changeset, op, originals):
             occupied.add(new_id)
             reserve_tile_id(counters, new_id)
             set_fields(_node_at(node, ('tiles', index)), tile, {'id': new_id})
+        if config.get("schema") == 4:
+            for index, chip in enumerate(container.get("chips", [])):
+                if "id" in chip:
+                    set_fields(_node_at(node, ("chips", index)), chip, {"id": None})
         for index, part in enumerate(container.get('sections') or []):
             if isinstance(part, dict):
                 new_ids(part, _node_at(node, ('sections', index)))
 
     new_ids(value, copied)
+    if kind == "copy_section" and config.get("schema") == 4 and "key" in value:
+        from uuid import uuid4
+        set_fields(copied, value, {"key": "section-" + uuid4().hex[:12]})
     set_fields(copied, value, {'title': op['title']})
     if kind == 'copy_panel':
         expected['panels'][op['new_panel']] = value

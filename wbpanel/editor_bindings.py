@@ -219,6 +219,9 @@ def affected_panels(data, names):
 
 
 def element_panels(data, element):
+    if data.get("schema") == 4:
+        from .references import dependencies
+        return affected_panels(data, dependencies(data, element)[0])
     direct = {path[1] for path, _, tiles in tile_lists(data['panels'])
               if any(tile.get('element') == element for tile in tiles)}
     return affected_panels(data, direct)
@@ -257,6 +260,10 @@ def remove_element(doc, changeset, op, originals):
     element = op['element']
     if element not in doc.data.get('elements', {}):
         raise OperationError('Элемент не найден', 'element')
+    if doc.data.get("schema") == 4:
+        from .references import dependencies
+        if any(dependencies(doc.data, element)):
+            raise OperationError("Сначала уберите размещения, ссылки и привязки комнаты", "element")
     if element_panels(doc.data, element):
         raise OperationError('Сначала уберите размещения элемента с панелей.', 'element')
 

@@ -16,7 +16,7 @@ from . import palette, yamlx
 from .assemble import _from_names
 from .config import Config
 from .editor_documents import DocumentError, Documents, _Loader, INLINE_SCHEMAS
-from .editor_model import PLACEMENT, placement_id, resolve
+from .editor_model import PLACEMENT, address, resolve
 from .editor_operations import OperationError, apply, list_at, validate
 from .editor_revisions import Conflict, LegacyConfiguration, RevisionNotFound, RevisionStore, ValidationError
 from .editor_bindings import property_model, binding_model, element_panels, affected_panels
@@ -234,6 +234,15 @@ class EditorService:
                              "title": policy.label(value.get("title") or name)}
             library[name]["properties"] = property_model(docs, name, value, policy)
             library[name]["affected_panels"] = element_panels(docs.data, name)
+            if candidate.get("schema") == 4:
+                from .references import dependencies, template_contract
+                library[name]["template_inputs"] = template_contract(docs, name)["values"]
+                _, users, rooms = dependencies(docs.data, name)
+                library[name]["consumers"] = users + ["rooms." + room for room in rooms]
+                library[name]["readings"] = [
+                    dict(ref=name + "." + prop, unit=value_spec.unit, kind=value_spec.kind,
+                         history=value_spec.history)
+                    for prop, value_spec in docs.properties[name].items()]
             binding = binding_model(value, policy, docs, ('elements', name))
             if binding:
                 library[name]["binding"] = binding
@@ -249,12 +258,12 @@ class EditorService:
 
             def instances(tiles, section=None):
                 result = []
-                for tile in tiles:
+                for i, tile in enumerate(tiles):
                     placement = {k: policy.label(tile[k], "") for k in sorted(PLACEMENT)
                                  if k in tile}
                     if "title" in tile and placement["title"] != tile["title"]:
                         placement["title_protected"] = True
-                    item = {"id": placement_id(name, tile, section), **placement}
+                    item = {"id": address(docs, name, section, i, tile), **placement}
                     if "id" not in tile:
                         item["implicit_id"] = True
                     if "element" in tile:

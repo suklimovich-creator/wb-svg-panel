@@ -198,6 +198,8 @@ def publication_errors(config, report_tile=None):
     water = Water()
     water.configure(config)
     for target in (config.get("screens") or {}).values():
+        if target == {"type": "revoked"}:
+            continue
         name = target.get("panel") if isinstance(target, dict) else target
         count += name not in config.panels
     for panel in config.panels.values():

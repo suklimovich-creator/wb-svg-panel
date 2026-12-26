@@ -195,6 +195,8 @@ def resolve(documents):
             resolved.append(tile)
         container["tiles"] = resolved
     if data["schema"] == 4:
+        from .profiles import validate
+        validate(data)
         from .rooms import memberships
         documents.room_bindings = memberships(documents, tile_lists)
         return dict(data, panels=result, elements=elements), origins

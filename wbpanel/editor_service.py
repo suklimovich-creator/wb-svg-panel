@@ -411,6 +411,15 @@ class EditorService:
                             for child in value:
                                 check_keys(child)
                     check_keys(operation["fields"])
+                if operation["op"] == "profile":
+                    from .profiles import public
+                    for name in (operation["screen"], operation["source"]):
+                        if isinstance(name, str) and name in (candidate.documents.data.get("screens") or {}):
+                            policy.check_values(public(candidate.documents.data["screens"][name]))
+                            for path, node in candidate.documents.nodes.items():
+                                if path[:2] == ("screens", name) and (node.tag in ("!secret", "!include")
+                                        or isinstance(node.value, str) and "${" in node.value):
+                                    raise OperationError("Профиль со ссылками изменяйте через YAML")
                 policy.check_values(visible)
                 dimensions_only = (operation["op"] == "update_instance"
                                    and operation["fields"].keys() <= {"w", "h"})

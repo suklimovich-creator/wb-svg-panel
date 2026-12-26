@@ -157,6 +157,7 @@ def index():
 <div class="sub">%(count)d шт. · каналов в памяти: %(chan)d · история: %(hist)s
  %(mqtt)s</div>
 <nav class="links" aria-label="Инструменты панели">
+ <a href="screen-start">Этот экран</a>
  <a href="diagnostics">Отчёты</a>
  <a href="editor">Редактор панелей</a>
  <a href="channels">Список каналов</a>
@@ -668,3 +669,37 @@ def voice_page(name):
             return Response(status=404)
     return Response(web._template("voice.html").render(version=__version__),
                     headers={"Cache-Control": "private, no-store"})
+
+
+@app.route("/screen-start")
+def screen_start():
+    return Response("""<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Этот экран</title><style>body{font:17px/1.5 system-ui;margin:8vh auto;
+max-width:32em;padding:1em}button{font:inherit;padding:.6em}code{overflow-wrap:anywhere}</style>
+<h1>Этот экран</h1><p id="message">Создайте ID этого браузера для привязки в редакторе.
+Он сохранится только в этом браузере. Для запуска назначенной панели сохраните эту страницу в закладки.</p>
+<code id="identity"></code><p><button id="register">Создать ID</button></p>
+<a href="./">Все панели</a> · <a href="editor">Редактор</a>
+<script src="static/screen-start.js"></script></html>""", mimetype="text/html")
+
+
+@app.route("/api/display/<name>")
+def display_preferences(name):
+    from .profiles import context, ID
+    from .editor_service import SecretPolicy
+    from urllib.parse import urlencode
+    web.config.reload()
+    spec = (web.config.get("screens") or {}).get(name)
+    if (web.config.get("schema") != 4 or not isinstance(spec, dict)
+            or spec.get("type") != "browser" or not ID.fullmatch(name)):
+        return _json({}, 404)
+    prefs = {k: spec[k] for k in ("theme", "lang", "cols", "saver") if k in spec}
+    if "lite" in spec:
+        prefs["lite"] = int(spec["lite"])
+    body = dict(context(spec), title=spec["title"], panel=spec["panel"])
+    policy = SecretPolicy(web.config)
+    if policy.contains(json.dumps([body, prefs], ensure_ascii=False)):
+        return _json({}, 404)
+    body["query"] = urlencode(prefs)
+    return _json(body)

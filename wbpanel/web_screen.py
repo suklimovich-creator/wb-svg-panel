@@ -513,6 +513,8 @@ def panel_for(name):
     screens = web.config.get("screens") or {}
     target = screens.get(name, name)
     if isinstance(target, dict):
+        if target.get("type") in ("browser", "revoked"):
+            return None
         target = target.get("panel")
     return target if target in web.config.panels else None
 

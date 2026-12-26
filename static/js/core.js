@@ -535,6 +535,8 @@ function weakDevice(){
   return false;
 }
 var LITE_MODE = (function(){   // 'auto' | '0' | '1' - выбор этого устройства
+  var arg = location.search.match(/[?&]lite=([01])(?:&|$)/);
+  if (arg) return arg[1];
   try { return localStorage.getItem('wb-panel-lite') || 'auto'; } catch(e) { return 'auto'; }
 })();
 var LITE = LITE_MODE === '1' || (LITE_MODE === 'auto' && weakDevice());
@@ -551,6 +553,8 @@ function saveOpt(key, v){ try { v ? localStorage.setItem(key, v) : localStorage.
 var LIVE_MODE = readOpt('wb-panel-live'), DRAG_MODE = readOpt('wb-panel-drag');
 /* Бездействие (1.57): выбор устройства, секунды; '' - как в конфиге. */
 var PADCLOSE_MODE = readOpt('wb-panel-padclose'), SAVER_MODE = readOpt('wb-panel-saver');
+var profileSaver = location.search.match(/[?&]saver=(\d+)(?:&|$)/);
+if (profileSaver) SAVER_MODE = profileSaver[1];
 function secTxt(s){ s = +s || 0; return !s ? v2Text('disabled','нет') : s < 60 ? s + v2Text('s_abbr',' с') : Math.round(s / 60) + v2Text('min_abbr',' мин'); }
 function liveOn(){ return LIVE_MODE === '1' || (LIVE_MODE === '' && !!CONTROLS.live); }
 function dragOn(){ return !!INTERACTIVE && (DRAG_MODE === '1' || (DRAG_MODE === '' && !!CONTROLS.drag)); }

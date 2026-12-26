@@ -53,6 +53,7 @@ if (libraryOrder.join() !== 'editor-yaml,topic-picker,library') {
 const onDisk = fs.readdirSync(path.join(ROOT, 'static/js')).filter(f => f.endsWith('.js')).map(f => f.slice(0, -3));
 onDisk.forEach(n => { if (order.indexOf(n) < 0 && editorOrder.indexOf(n) < 0 && libraryOrder.indexOf(n) < 0) { bad++; console.log('static/js/' + n + '.js не подключён на страницы'); } });
 
+es5("static/screen-start.js", fs.readFileSync(path.join(ROOT,"static/screen-start.js"),"utf8"));
 es5('templates/wrapper.html (встроенный)', inlineScripts('templates/wrapper.html'));
 es5('templates/themes.html', inlineScripts('templates/themes.html'));
 es5('templates/editor.html', inlineScripts('templates/editor.html'));

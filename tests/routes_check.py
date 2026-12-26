@@ -105,6 +105,8 @@ CASES = [
     ("GET", "/static/panel.css", None, (200,), ""),
     ("GET", "/static/js/core.js", None, (200,), ""),
     # Раскладка для настенного экрана esp32-panel (1.70)
+    ("GET", "/screen-start", None, (200,), "screen-start.js"),
+    ("GET", "/api/display/unknown", None, (404,), ""),
     ("GET", "/api/screen/misc", None, (200,), '"type":"dimmer"'),
     # С 1.77 сцены - одна плитка-набор, а не плитка на каждую клавишу.
     ("GET", "/api/screen/scn", None, (200,), '"type":"scenes"'),
@@ -132,6 +134,7 @@ COVERED = {"/voice/<name>", "/api/voice/panels/<name>/catalog", "/integrations/m
            "/api/list/<name>", "/api/publish", "/cam/<name>.jpg", "/cam/<name>.mjpeg",
            "/glyph/<name>.svg", "/static/<path:filename>", "/wall/<key>.jpg",
            "/api/v2/panels/<name>", "/api/v2/panels/<name>/action",
+           "/screen-start", "/api/display/<name>",
            "/api/screen/<name>", "/api/screen/<name>/chart/<int:index>",
            "/api/screen/<name>/theme",
            "/api/screen/<name>/screensaver/chart/<int:index>",

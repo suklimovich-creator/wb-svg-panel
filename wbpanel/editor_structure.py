@@ -10,7 +10,7 @@ from .assemble import _from_names
 from .editor_drafts import Changeset
 from .editor_operations import NODE_LOADER, OperationError, _node_at, _placement, _serialize, set_fields
 
-FIELDS = {"add_panel": {"title"}, "remove_panel": set(), "add_section": {"title"},
+FIELDS = {"profile": {"screen", "mode", "source", "fields"}, "add_panel": {"title"}, "remove_panel": set(), "add_section": {"title"},
           "remove_section": set(), "assign_screen": {"screen"},
           "copy_panel": {"new_panel", "title"}, "copy_section": {"title"}}
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,63}")
@@ -68,6 +68,9 @@ def apply_structure(config, changeset, op, originals):
     elif kind == "remove_panel":
         ensure_removable(expected, name)
         fields[name] = None
+    elif kind == "profile":
+        from .profiles import edit
+        path, fields = edit(expected, op)
     elif kind == "assign_screen":
         screen = op["screen"]
         screens = expected.get("screens")

@@ -410,6 +410,10 @@ def _diff(a, b):
     out = []
     if a["type"] != b["type"]:
         out.append(("type", a["type"], b["type"]))
+    if a["rolemap"] != b["rolemap"]:
+        out.append(("roles", None, None))
+    if a["sensor"] != b["sensor"]:
+        out.append(("sensors", None, None))
     if a["control"] != b["control"]:
         out.append(("control", sorted(a["control"]), sorted(b["control"])))
     for key in sorted(set(a["props"]) | set(b["props"])):
@@ -421,7 +425,7 @@ def _diff(a, b):
 
 def _sig_equal(a, b):
     return (a["type"] == b["type"] and a["control"] == b["control"]
-            and a["props"] == b["props"])
+            and a["props"] == b["props"] and a["rolemap"] == b["rolemap"] and a["sensor"] == b["sensor"])
 
 
 def _relate(a, b):
@@ -827,7 +831,7 @@ def _safe_message(exc, config_path):
 #  Точка входа
 # --------------------------------------------------------------------------
 
-def web_report(report, documents):
+def web_report(report, documents, placements, clusters):
     """Only placement identifiers and counts, never channels or config values."""
     from types import SimpleNamespace
     from wbpanel.editor_service import SecretPolicy
@@ -860,6 +864,9 @@ def web_report(report, documents):
 
     result = {"schema": report["schema"], "summary": report["summary"],
               "groups": [group(g) for g in report["groups"] + report["partials"]]}
+    from wbpanel.merge_plan import build
+    result["plan"] = build(documents, placements, clusters,
+                           any(report["summary"][k] for k in ("cycles", "broken_refs", "unknown_types")), policy)
     if report["schema"] == 4:
         from wbpanel.editor_model import resolve
         from wbpanel.editor_documents import DocumentError
@@ -961,7 +968,7 @@ def run(argv):
         return 1
 
     if args.format == "web":
-        report = web_report(report, documents)
+        report = web_report(report, documents, placements, groups)
     if args.format in ("json", "web"):
         sys.stdout.write(json.dumps(report, ensure_ascii=False, sort_keys=True) + "\n")
     else:

@@ -9,6 +9,8 @@ label{display:flex;align-items:center;font-weight:600;gap:8px}input{width:22px;h
 .dup button,.dup a{font:inherit;padding:12px;border:0;border-radius:10px;cursor:pointer}
 .dup button{background:#00656c;color:white}.dup button:disabled{opacity:.55}
 .dup a:not([hidden]){display:inline-block}.dup details{border-top:1px solid #ddd;padding:6px 0}
+.dup section{padding:10px}.dup label{flex-wrap:wrap;margin:10px 0}
+.dup select,.dup input:not([type=checkbox]){min-width:0;max-width:100%;width:100%;height:auto;padding:8px;font:inherit;box-sizing:border-box}
 </style>
 <a href="./">← Панели</a><h1>Отчёты</h1>
 <details class="dup">
@@ -71,6 +73,65 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
   var scan=document.getElementById('scan'),link=document.getElementById('download');
   var progress=document.getElementById('progress'),groups=document.getElementById('groups');
   var titles={duplicate:'Возможный дубль',conflict:'Конфликт',repeated:'Повторное размещение',partial:'Совпадение датчиков'};
+  function planUI(plan){
+    if(!plan)return;
+    var box=add(groups,'section',''), decisions=[], linkPlan=add(box,'a','Скачать пробный план');
+    linkPlan.hidden=true;linkPlan.download='device-merge-plan.json';
+    add(box,'h3','Пробное объединение');
+    if(plan.blocked){add(box,'p','Для плана нужна корректная библиотека схемы 2, 3 или 4.');return;}
+    add(box,'p','Выберите группы, основной ID и комнату. Подтверждение создаёт только план. YAML останется без изменений.');
+    var reasons={inline:'есть встроенные плитки',composite:'составное устройство или особый тип',
+      roles:'разные роли или каналы',definition:'разные настройки',protected:'защищённые поля',room:'конфликт комнат'};
+    (plan.water||[]).forEach(function(w){
+      add(box,'div',w.id+' · датчиков '+w.sensors+', клапанов '+w.valves+', сбросов '+w.resets);
+    });
+    function clear(){
+      if(linkPlan.href)URL.revokeObjectURL(linkPlan.href);
+      linkPlan.removeAttribute('href');linkPlan.hidden=true;
+    }
+    plan.groups.forEach(function(g,index){
+      var row=add(box,'details','');
+      add(row,'summary',(g.reasons.length?'Проверить вручную · ':'')+g.ids.join(' / '));
+      g.usage.forEach(function(u){
+        add(row,'div',u.id+' · плиток '+(u.tiles||0)+', чипов '+(u.chips||0)+', ссылок '+(u.refs||0)+', привязок к комнатам '+(u.rooms||0));
+      });
+      if(g.roles.length)add(row,'div','Различаются роли · '+g.roles.join(', '));
+      if(g.differences.length)add(row,'div','Разные поля · '+g.differences.join(', '));
+      if(g.reasons.length){add(row,'p',g.reasons.map(function(k){return reasons[k];}).join(', '));return;}
+      if(g.preserve.length)add(row,'p','Сохранить у размещений · '+g.preserve.join(', '));
+      var choose=add(row,'label','Включить в план'), tick=add(choose,'input','');
+      tick.type='checkbox';
+      var main=add(add(row,'label','Основной ID'),'select','');
+      g.ids.forEach(function(k){add(main,'option',k).value=k;});
+      var rooms=g.rooms.length?g.rooms:plan.rooms;
+      var room=add(add(row,'label','ID комнаты'),rooms.length?'select':'input','');
+      if(rooms.length>1)add(room,'option','Выберите').value='';
+      rooms.forEach(function(k){add(room,'option',k).value=k;});
+      decisions.push(function(){return tick.checked?{index:index,primary:main.value,room:room.value.trim()}:null;});
+    });
+    if(!decisions.length){add(box,'p','Нет подходящих групп.');return;}
+    var submit=add(box,'button','Подтвердить выбор'), note=add(box,'p','');
+    box.oninput=box.onchange=function(){clear();note.textContent='';};
+    submit.onclick=function(){
+      var picks=decisions.map(function(fn){return fn();}).filter(Boolean);
+      if(!picks.length||picks.some(function(p){return !p.room;})){note.textContent='Отметьте группы и выберите комнаты.';return;}
+      clear();submit.disabled=true;
+      note.textContent='Сверяем файлы…';
+      fetch('api/diagnostics/duplicates',{method:'POST',headers:{'X-WB-Editor':'1','Content-Type':'application/json'},
+        body:JSON.stringify({revision:plan.revision,groups:picks})})
+        .then(function(r){return r.json();}).then(function(data){
+          if(data.error){note.textContent=data.error;return;}
+          if(JSON.stringify(picks)!==JSON.stringify(decisions.map(function(fn){return fn();}).filter(Boolean))){
+            note.textContent='Выбор изменился. Подтвердите заново.';return;
+          }
+          note.textContent=data.changes.map(function(c){
+            return c.mapping.map(function(m){return m.old+' → '+m.new;}).join(', ')+' · '+c.room;
+          }).join(' / ');
+          linkPlan.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+          linkPlan.hidden=false;box.appendChild(linkPlan);
+        }).catch(function(){note.textContent='Не удалось создать план.';}).then(function(){submit.disabled=false;});
+    };
+  }
   scan.onclick=function(){
     scan.disabled=true;
     if(link.hasAttribute('href')) URL.revokeObjectURL(link.href);
@@ -94,6 +155,7 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
             (item.reason==='room_conflict'?'конфликт комнат '+item.rooms.join(', '):'комната не назначена'));
         });
       }
+      planUI(report.plan);
       report.groups.forEach(function(g){
         var row=add(groups,'details','');
         add(row,'summary',(titles[g.verdict]||'Проверить')+' · '+g.placements[0].type+' × '+g.placements.length);

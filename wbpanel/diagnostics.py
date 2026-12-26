@@ -1,4 +1,7 @@
 """Локальный журнал замеров. Один процесс панели с несколькими потоками."""
+import hashlib
+import hmac
+import secrets
 import json
 import os
 from pathlib import Path
@@ -76,6 +79,7 @@ def reports():
 
 
 _scan = threading.Lock()
+_plan_key = secrets.token_bytes(32)
 
 
 @web.app.route("/api/diagnostics/duplicates", methods=["POST"])
@@ -86,6 +90,8 @@ def duplicates():
 
     if not _origin_allowed():
         return web._json({"error": "Источник запроса отклонён"}, 403)
+    if (request.content_length or 0) > 65536:
+        return web._json({"error": "Слишком большой план"}, 413)
     if not _scan.acquire(blocking=False):
         return web._json({"error": "Проверка уже выполняется"}, 409)
     try:
@@ -93,7 +99,19 @@ def duplicates():
                str(Path(web.config.path).resolve()), "--format", "web"]
         result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 timeout=45, check=True, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
-        return Response(result.stdout, mimetype="application/json",
+        report = json.loads(result.stdout)
+        plan = report["plan"]
+        plan["revision"] = hmac.new(_plan_key, plan.pop("snapshot").encode(), hashlib.sha256).hexdigest()
+        if request.content_length:
+            from .merge_plan import confirm
+            decision = request.get_json(silent=True)
+            if not isinstance(decision, dict) or decision.get("revision") != plan["revision"]:
+                return web._json({"error": "Конфигурация изменилась. Повторите проверку."}, 409)
+            try:
+                report = confirm(plan, decision.get("groups"))
+            except ValueError:
+                return web._json({"error": "Проверьте выбранные группы, ID и комнаты."}, 422)
+        return Response(json.dumps(report, ensure_ascii=False), mimetype="application/json",
                         headers={"Cache-Control": "private, no-store"})
     except subprocess.TimeoutExpired:
         return web._json({"error": "Проверка заняла больше 45 секунд"}, 504)

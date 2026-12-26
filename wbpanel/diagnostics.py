@@ -111,7 +111,9 @@ def duplicates():
             if not isinstance(decision, dict) or decision.get("revision") != plan["revision"]:
                 return web._json({"error": "Конфигурация изменилась. Повторите проверку."}, 409)
             try:
-                report = confirm(plan, decision.get("groups"), decision.get("rooms"))
+                rooms_only = decision.get("rooms_only") is True
+                report = confirm(plan, decision.get("groups"), decision.get("rooms"),
+                                 rooms_only=rooms_only, edits=decision.get("room_edits"))
             except (TypeError, ValueError):
                 return web._json({"error": "Проверьте выбранные группы, ID и комнаты."}, 422)
             if decision.get("apply") is True:
@@ -119,7 +121,7 @@ def duplicates():
                 from .editor_documents import DocumentError
                 from .editor_revisions import Conflict
                 from .web_editor import _service, _editor_request
-                if decision.get("replace_ids") is not True:
+                if decision.get("confirm_rooms" if rooms_only else "replace_ids") is not True:
                     return web._json({"error": "Подтвердите замену выбранных ID."}, 422)
                 request_context = _editor_request.set(True)
                 try:
@@ -135,6 +137,8 @@ def duplicates():
                 except Conflict:
                     return web._json({"error": "Файлы изменились. Сформируйте отчёт заново."}, 409)
                 except (DocumentError, ValueError, TypeError, KeyError, AttributeError):
+                    if rooms_only:
+                        return web._json({"error": "Проверьте название и привязки. Занятую или защищённую комнату удалить нельзя."}, 422)
                     return web._json({"error": "Не удалось проверить миграцию. Проверьте схему, привязки и YAML в редакторе."}, 422)
                 except OSError:
                     return web._json({"error": "Ошибка записи. Проверьте историю перед повтором."}, 500)

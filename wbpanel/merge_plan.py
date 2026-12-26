@@ -147,14 +147,24 @@ def build(doc, placements, clusters, invalid, policy):
     return result
 
 
-def confirm(plan, selections, additions=None):
-    if plan.get("blocked") or not isinstance(selections, list) or not selections:
+def confirm(plan, selections, additions=None, *, rooms_only=False, edits=None):
+    if plan.get("blocked") or not isinstance(selections, list) or (not selections and not rooms_only):
         raise ValueError
     additions = {} if additions is None else additions
     if not isinstance(additions, dict) or any(
             not ID.fullmatch(k) or k in plan["rooms"] or not isinstance(v, str)
             or not v.strip() or len(v)>96 or "${" in v for k,v in additions.items()):
         raise ValueError
+    edits = {} if edits is None else edits
+    if not isinstance(edits, dict) or (edits and not rooms_only):
+        raise ValueError
+    if rooms_only:
+        if selections or plan["schema"] != 4 or not (edits or additions):
+            raise ValueError
+        for key, title in edits.items():
+            if key not in plan["rooms"] or title is not None and (
+                    not isinstance(title, str) or not title.strip() or len(title)>96 or "${" in title):
+                raise ValueError
     seen, changes = set(), []
     for item in selections:
         if not isinstance(item, dict) or set(item) - {"title"} != {"index", "primary", "room"}:
@@ -175,5 +185,5 @@ def confirm(plan, selections, additions=None):
         changes.append(dict(primary=main, title=title.strip(), room=room, preserve=group["preserve"], usage=group["usage"],
                             mapping=[dict(old=k, new=main) for k in group["ids"] if k != main]))
     return dict(version=1, dry_run=True, revision=plan["revision"], changes=changes,
-                rooms={c["room"]: additions[c["room"]] for c in changes if c["room"] in additions},
+                rooms=additions, room_edits=edits,
                 retain_external_ids=True)

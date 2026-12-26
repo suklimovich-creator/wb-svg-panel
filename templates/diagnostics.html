@@ -87,7 +87,7 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
         if(data.revisions.some(function(x){return x.action==='rollback'&&x.source===r.parent&&x.parent===r.id;}))
           add(line,'small','Отменено');
         if(r.id!==data.head||!data.revisions.some(function(x){return x.id===r.parent;}))return;
-        var undo=add(line,'button','Откатить объединение');
+        var undo=add(line,'button','Откатить последнюю операцию');
         undo.onclick=function(){
           if(!confirm('Восстановить все файлы до этой операции? Будут отменены все группы данного шага.'))return;
           undo.disabled=true;
@@ -100,13 +100,14 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
     }).catch(function(){historyRows.textContent='Не удалось получить историю.';});
   }
   historyBox.ontoggle=function(){if(historyBox.open)historyList();};
+  var pending=Object.create(null);
   function planUI(plan){
     if(!plan)return;
     var box=add(groups,'section',''), decisions=[], linkPlan=add(box,'a','Скачать пробный план');
     linkPlan.hidden=true;linkPlan.download='device-merge-plan.json';
     add(box,'h3','Пробное объединение');
     if(plan.blocked){add(box,'p','Для плана нужна корректная библиотека схемы 2, 3 или 4.');return;}
-    add(box,'p','Выберите группы, основной ID и комнату. «Подтвердить выбор» создаёт пробный план. Только «Применить» меняет YAML. Сохраните незавершённый выбор перед обновлением отчёта.');
+    add(box,'p','Выберите группы, основной ID и комнату. «Предпросмотр изменений» создаёт пробный план. При применении сохраняются все добавленные комнаты.');
     var reasons={inline:'есть встроенные плитки',composite:'составное устройство или особый тип',
       roles:'разные роли или каналы',definition:'разные настройки',protected:'защищённые поля',room:'конфликт комнат'};
     (plan.water||[]).forEach(function(w){
@@ -118,9 +119,28 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
     }
     var extra=Object.create(null), menus=[];
     var roomsBox=add(box,'details','');
-    roomsBox.open=!plan.rooms.length;
-    add(roomsBox,'summary','Комнаты · добавить в план');
-    add(roomsBox,'p','Предложения по панелям. Новая комната создаётся только при применении связанной группы.');
+    roomsBox.open=true;
+    add(roomsBox,'summary','Управление комнатами');
+    var remember=[];
+    var edits=Object.create(null);
+    add(roomsBox,'p',plan.schema===4?'Сохранить комнаты можно отдельно от устройств. Измените название или отметьте удаление и нажмите «Сохранить комнаты».':'Новые комнаты сохранятся вместе при первом объединении и переходе на схему 4.');
+    plan.rooms.forEach(function(k){
+      var line=add(roomsBox,'div','');
+      var field=add(add(line,'label',k),'input','');
+      field.value=plan.labels[k]||k;
+      var remove=add(line,'button','Удалить');
+      remove.onclick=function(){
+        field.disabled=!field.disabled;
+        remove.textContent=field.disabled?'Отменить удаление':'Удалить';
+        field.oninput();
+      };
+      field.oninput=function(){
+        if(field.disabled)edits[k]=null;
+        else if(field.value.trim()!==(plan.labels[k]||k))edits[k]=field.value.trim();
+        else delete edits[k];
+      };
+    });
+    add(roomsBox,'strong','Новая комната');
     var id=add(add(roomsBox,'label','ID новой комнаты'),'input','');
     var name=add(add(roomsBox,'label','Название'),'input','');
     var save=add(roomsBox,'button','Добавить комнату'), list=add(roomsBox,'div','');
@@ -137,6 +157,17 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       if(!k||!name.value.trim()||plan.rooms.indexOf(k)>=0)return alert('Укажите новый ID и название');
       extra[k]=name.value.trim();id.value=name.value='';refresh();
     };
+    if(plan.schema===4){
+      var commit=add(roomsBox,'button','Сохранить комнаты');
+      commit.onclick=function(){
+        if(id.value.trim()||name.value.trim()){
+          save.click();if(id.value.trim()||name.value.trim())return;
+        }
+        if(!Object.keys(extra).length&&!Object.keys(edits).length)return alert('Нет изменений комнат.');
+        apply(commit,[]);
+      };
+    }
+    if(Object.keys(plan.suggestions).length)add(roomsBox,'p','Заполнить по панели');
     Object.keys(plan.suggestions).forEach(function(k){
       add(roomsBox,'button',plan.suggestions[k]+' · '+k).onclick=function(){
         id.value=k;name.value=plan.suggestions[k];name.focus();
@@ -149,12 +180,20 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
         return g.ids.join(', ')+' → '+p.primary+' · '+(p.title||g.details[p.primary].title)+' · '+(extra[p.room]||plan.labels[p.room]||p.room);
       }).join('\n');
       var warning=plan.schema===4?'':'Вся конфигурация перейдёт на схему 4. Проверьте доступ MCP и ESP32.\n';
-      if(!confirm(warning+description+'\nБудут сохранены размещения и создана резервная копия. Старые ID дублей удалятся. Проверьте внешние ссылки. Форматирование и комментарии изменённых файлов могут быть потеряны. Применить?'))return;
+      var only=!picks.length;
+      if(!only && Object.keys(edits).length)return alert('Сначала сохраните изменения существующих комнат.');
+      var changes=Object.keys(extra).map(function(k){return '+ '+k+' · '+extra[k];}).concat(Object.keys(edits).map(function(k){
+        return edits[k]===null?'Удалить '+k:k+' → '+edits[k];
+      }));
+      if(changes.length)description+='\n'+changes.join('\n');
+      if(only){if(!confirm('Сохранить комнаты без объединения устройств?'+description+'\nБудет создана резервная копия. Форматирование и комментарии могут быть потеряны.'))return;}
+      else if(!confirm(warning+description+'\nБудут сохранены размещения и создана резервная копия. Старые ID дублей удалятся. Проверьте внешние ссылки. Форматирование и комментарии изменённых файлов могут быть потеряны. Применить?'))return;
       button.disabled=true;scan.disabled=true;
       fetch('api/diagnostics/duplicates',{method:'POST',headers:{'X-WB-Editor':'1','Content-Type':'application/json'},
-        body:JSON.stringify({revision:plan.revision,groups:picks,rooms:extra,apply:true,replace_ids:true})})
+        body:JSON.stringify({revision:plan.revision,groups:picks,rooms:extra,apply:true,replace_ids:!only,rooms_only:only,confirm_rooms:only,room_edits:edits})})
       .then(function(r){return r.json();}).then(function(data){
         if(!data.applied){alert(data.error||'Проверьте историю.');return;}
+        pending=Object.create(null);remember.forEach(function(fn){fn();});
         alert('Применено. Резервная копия в истории редактора.');
         if(historyBox.open)historyList();scan.disabled=false;scan.click();
       }).catch(function(){alert('Ответ не получен. Проверьте историю перед повтором.');})
@@ -181,7 +220,7 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       if(g.differences.length)add(row,'div','Разные поля · '+g.differences.join(', '));
       if(g.reasons.length){add(row,'p',g.reasons.map(function(k){return reasons[k];}).join(', '));return;}
       if(g.preserve.length)add(row,'p','Сохранить у размещений · '+g.preserve.join(', '));
-      var choose=add(row,'label','Включить в план'), tick=add(choose,'input','');
+      var choose=add(row,'label','Выбрать для группового объединения'), tick=add(choose,'input','');
       tick.type='checkbox';
       var main=add(add(row,'label','Основной ID'),'select','');
       var likely=[];
@@ -205,12 +244,21 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       }
       menus.push(options);options();
       function pick(){return {index:index,primary:main.value,room:room.value,title:title.value};}
+      var key=JSON.stringify(g.ids), prev=pending[key];
+      if(prev){
+        main.value=prev.primary;title.value=prev.title;tick.checked=prev.checked;row.open=prev.open;
+        if(prev.room)room.value=prev.room;
+      }
+      remember.push(function(){
+        var v=pick();v.checked=tick.checked;v.open=row.open;pending[key]=v;
+      });
       var single=add(row,'button','Применить это устройство');
       single.onclick=function(){apply(single,[pick()]);};
       decisions.push(function(){return tick.checked?pick():null;});
     });
+    pending=Object.create(null);
     if(!decisions.length){add(box,'p','Нет подходящих групп.');return;}
-    var submit=add(box,'button','Подтвердить выбор'), note=add(box,'p','');
+    var submit=add(box,'button','Предпросмотр изменений'), note=add(box,'p','');
     var batch=add(box,'button','Применить выбранные');
     batch.onclick=function(){
       var picks=decisions.map(function(fn){return fn();}).filter(Boolean);

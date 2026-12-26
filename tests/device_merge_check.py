@@ -120,3 +120,32 @@ panels:
         assert data["panels"]["home"]["chips"][0]["element"] == "x"
         assert data["elements"]["x"]["title"] == "Лампа"
 assert not sent
+
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / 'config.yaml'
+    path.write_text("""schema: 3
+elements:
+  a: {type: switch, channel: sw/K1}
+  b: {type: switch, channel: sw/K1}
+panels:
+  home: {tiles: [{element: a}, {element: b}]}
+""")
+    runtime = Config(str(path))
+    with patch.object(web, "config", runtime):
+        post(dict(revision=post()["plan"]["revision"], apply=True, replace_ids=True,
+                  rooms={"s":"Second","r":"Room"}, groups=[dict(index=0,primary="a",room="r")]))
+        assert set(runtime.documents.data["rooms"]) == {"r","s"}
+        original = path.read_bytes()
+        body = dict(revision=post()["plan"]["revision"], apply=True, groups=[],
+                    rooms_only=True, confirm_rooms=True)
+        post(dict(body, room_edits={"r":None}),422)
+        assert path.read_bytes()==original
+        edit = dict(body,rooms={"t":"Third"},room_edits={"s":None,"r":"First"})
+        rev = post(edit)["revision"]
+        assert runtime.documents.data["rooms"]=={"t":"Third","r":"First"}
+        post(edit,409)
+        post(dict(revision=rev["parent"],base_revision=rev["id"],confirm=True),
+             target="/api/editor/rollback")
+        assert path.read_bytes()==original
+assert not sent
+print("Room persistence OK")

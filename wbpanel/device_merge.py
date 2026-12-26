@@ -19,9 +19,27 @@ from .references import containers, inputs
 
 def transform(doc, plan):
     data = deepcopy(doc.data)
-    library = data["elements"]
     rooms = data.setdefault("rooms", {})
+    if rooms.keys() & plan["rooms"].keys():
+        raise DocumentError("Комната уже существует")
     rooms.update(plan["rooms"])
+    if not plan["changes"]:
+        from .editor_bindings import locked
+        for key, title in plan["room_edits"].items():
+            if locked(doc, ("rooms", key)):
+                raise DocumentError("Закрытая комната")
+            room = rooms[key]
+            if title is None:
+                if isinstance(room, dict) and (room.get("sensors") or room.get("lights")):
+                    raise DocumentError("Есть привязки")
+                # Schema validation also checks panels, elements and screen profiles.
+                del rooms[key]
+            elif isinstance(room, dict):
+                room["title"] = title.strip()
+            else:
+                rooms[key] = title.strip()
+        return data
+    library = data["elements"]
     data["schema"] = 4
     remap, views = {}, {}
     for change in plan["changes"]:
@@ -105,7 +123,7 @@ def changeset(doc, updated):
         return _node_at(roots[file], origin.physical_path)
 
     def fresh(value):
-        return yaml.compose(yaml.safe_dump(value, allow_unicode=True))
+        return yaml.compose(yaml.safe_dump(value, allow_unicode=True, sort_keys=False))
 
     def patch(path, before, after):
         if before == after:
@@ -142,10 +160,12 @@ def apply_plan(service, plan, key):
     if hmac.new(key, snapshot(doc).encode(), hashlib.sha256).hexdigest() != plan["revision"]:
         raise Conflict("Конфигурация изменилась")
     policy = SecretPolicy(old)
-    for value in list(plan["rooms"].values()) + [v for c in plan["changes"] for v in (c["title"],c["room"])]:
+    for value in list(plan["rooms"]) + list(plan["rooms"].values()) + list(filter(None, plan.get("room_edits", {}).values())) + [v for c in plan["changes"] for v in (c["title"],c["room"])]:
         if policy.contains(value):
             raise DocumentError("Защищённое поле")
     updated = transform(doc, plan)
+    if updated == doc.data:
+        raise DocumentError("Нет изменений")
     draft.changeset = changeset(doc, updated)
     candidate, _ = store.candidate(draft)
     if json.dumps(candidate.documents.data, ensure_ascii=False, default=str) != json.dumps(
@@ -173,4 +193,6 @@ def apply_plan(service, plan, key):
     summary = " / ".join(", ".join(pair["old"] for pair in change["mapping"]) +
                          " → " + change["primary"] + " · " + change["room"]
                          for change in plan["changes"])
+    if plan["rooms"] or plan.get("room_edits"):
+        summary += " · Комнаты " + ", ".join(list(plan["rooms"]) + list(plan.get("room_edits", {})))
     return asdict(store.publish(draft, device_merge=summary))

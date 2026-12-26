@@ -52,16 +52,23 @@ function parseVoice(text, catalog) {
   var split = words.findIndex(function(w) { return /^(в|во|на)$/.test(w); });
   var room = split < 0 ? null : words.splice(split).slice(1).join(' ');
   var target = words.join(' ');
-  if (room === '' || (group && (!room || !target)) || (!target && !(room && unit === 'temperature')))
+  var context = !room && catalog.context || [];
+  if (!room && Array.isArray(catalog.context) && !context.length)
+    return fail("Уточните комнату.", "invalid");
+  var localLights = context.length && target === 'свет' && !unit && (catalog.lights||[]).length;
+  if (localLights) group=true;
+  if (room === '' || (group && ((!room && !context.length) || !target)) || (!target && !(room && unit === 'temperature')))
     return fail('Уточните устройство и комнату.', 'invalid');
   var found = [], invalid = false, seen = Object.create(null);
   catalog.elements.forEach(function(e) {
     if (seen[e.id] || (room && (!e.room || norm(catalog.rooms[e.room] || e.room) !== room))) return;
+    if (context.length && context.indexOf(e.room)<0) return;
+    if (localLights && catalog.lights.indexOf(e.id)<0) return;
     var light = e.type === 'light' || e.type === 'dimmer';
     var cover = e.type === 'curtain' || e.type === 'roller';
     var named = [e.title].concat(e.aliases).some(function(s) {return norm(s) === target;});
-    if (target === 'свет' && group && !light) return;
-    if (target && !named && !(light && target === 'свет') && !(cover && target === 'штора')) return;
+    if (target === 'свет' && group && !light && !localLights) return;
+    if (target && !localLights && !named && !(light && target === 'свет') && !(cover && target === 'штора')) return;
     rules.some(function(r) {
       var schema = e.actions[r[1]];
       if (!schema) return false;

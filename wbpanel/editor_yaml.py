@@ -117,10 +117,16 @@ def validate(candidate, current, file):
         issue(("mcp_port",), "Допустимый порт MCP от 1 до 65535.")
     voice = candidate.get("voice")
     if "voice" in docs.data:
-        if not isinstance(voice, dict) or voice.get("mode") not in ("preview", "off"):
+        if not isinstance(voice, dict) or voice.get("mode") not in ("preview", "control", "off"):
             issue(("voice", "mode") if isinstance(voice, dict) and "mode" in voice else ("voice",),
-                  "Для voice.mode укажите preview или off.")
-        extra = set(voice) - {"mode", "panels", "recognition", "speak"}
+                  "Для voice.mode укажите preview, control или off.")
+        extra = set(voice) - {"mode", "panels", "recognition", "speak", "switches"}
+        if voice["mode"] == "control" and (candidate.get("schema") != 4 or
+                voice.get("recognition", "text") != "text" or voice.get("speak", False) is not False):
+            issue(("voice", "mode"), "Для управления нужна схема 4 и текстовый режим без озвучки.")
+        switches = voice.get("switches", [])
+        if not isinstance(switches, list) or not all(isinstance(v, str) for v in switches):
+            issue(("voice", "switches"), "Укажите список ID выключателей.")
         if extra:
             issue(("voice", next(iter(extra))), "Неизвестный параметр VOICE.")
         if "speak" in voice and type(voice["speak"]) is not bool:
@@ -128,7 +134,7 @@ def validate(candidate, current, file):
         if "recognition" in voice and voice["recognition"] not in ("text", "browser"):
             issue(("voice", "recognition"), "Укажите text или browser.")
         names = voice.get("panels", [])
-        if not isinstance(names, list) or (voice["mode"] == "preview" and not names):
+        if not isinstance(names, list) or (voice["mode"] != "off" and not names):
             issue(("voice", "panels") if "panels" in voice else ("voice",), "Нужен список панелей VOICE.")
         for i, name in enumerate(names):
             if not isinstance(name, str) or name not in candidate.panels:

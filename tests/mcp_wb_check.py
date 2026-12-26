@@ -83,6 +83,11 @@ with listener(cfg) as srv:
 os.environ["WB_MCP_WRITE"] = "1"
 with listener(cfg):
     assert "run_scene" in probe()
+    for _ in range(2):
+        assert not call("set_power", "lamp", on=True, request_id="same-action").get("isError")
+    assert len(sent) == 1
+    sent.clear()
+    assert call("set_power", "lamp", on=False, request_id="same-action")["isError"]
     for name, key, args in [
         ("set_mode", "cool", dict(mode="bad")),
         ("set_target", "cool", dict(temperature=15)),

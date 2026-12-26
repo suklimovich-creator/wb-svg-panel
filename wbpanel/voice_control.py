@@ -1,0 +1,110 @@
+"""Opt-in Voice actions. Token and short-lived plans are never sent to logs."""
+from collections import deque
+import hmac
+import os
+import secrets
+import time
+
+from flask import request
+
+from . import web
+from .device_actions import dispatch, online, prepare, REQUEST
+from .state import state
+from .voice import enabled, preview
+from .web_editor import _origin_allowed
+
+_plans = {}
+_recent = deque()
+_LIMIT = 128
+
+
+def token():
+    value = os.environ.get("WB_VOICE_TOKEN", "")
+    if value == os.environ.get("WB_MCP_TOKEN"):
+        return ""
+    return value if 32 <= len(value) <= 256 and value.isascii() and value.isprintable() and not any(
+        c.isspace() for c in value) else ""
+
+
+def commands(name, data):
+    from .web_api import _catalog
+    catalog = _catalog()
+    projection = preview(web.config, name, state, catalog.allowed, catalog=catalog, screen=data.get("screen"))
+    if projection["mode"] != "control" or data["revision"] != projection["revision"]:
+        raise LookupError
+    permitted = {e["id"]: e["actions"] for e in projection["elements"]}
+    return prepare(catalog, data["actions"], permitted)
+
+
+def action(name, execute):
+    """Call under the same config lock as MCP."""
+    from .web import _json
+    now = time.monotonic()
+    key = token()
+    client = request.headers.get("X-Voice-Client", "")
+    if (not key or not _origin_allowed() or not REQUEST.fullmatch(client) or len(client) < 16
+            or not hmac.compare_digest(request.headers.get("X-Voice-Key", "").encode(), key.encode())
+            or not enabled(web.config, name) or web.config.get("voice")["mode"] != "control"):
+        raise PermissionError
+    if request.args or not request.is_json or not 0 < (request.content_length or 0) <= 16384:
+        raise ValueError
+    while _recent and _recent[0] <= now - 60:
+        _recent.popleft()
+    if len(_recent) >= 60:
+        return _json({"error": "limit"}, 429)
+    _recent.append(now)
+    for k in list(_plans):
+        if _plans[k]["expires"] <= now:
+            del _plans[k]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ValueError
+    if not execute:
+        if set(data) not in ({"revision", "actions"}, {"revision", "actions", "screen"}):
+            raise ValueError
+        if "screen" in data and not isinstance(data["screen"], str):
+            raise ValueError
+        if len(_plans) >= _LIMIT:
+            return _json({"error": "limit"}, 429)
+        pending = commands(name, data)
+        online()
+        plan = secrets.token_urlsafe(24)
+        _plans[plan] = dict(panel=name, client=client, data=data, commands=pending, expires=now+30)
+        return _json(dict(plan_id=plan, seconds=30, devices=[uid for uid, _, _ in pending]))
+    if set(data) != {"request_id", "plan_id"} or not all(
+            isinstance(v, str) and REQUEST.fullmatch(v) for v in data.values()):
+        raise ValueError
+    plan = _plans.get(data["plan_id"])
+    if not plan or plan["panel"] != name or plan["client"] != client:
+        raise LookupError
+    rid = data["request_id"]
+    if "request" in plan:
+        if plan["request"] != rid:
+            raise LookupError
+        return _json(plan["result"])
+    if any(p.get("request") == rid and p["client"] == client for p in _plans.values()):
+        raise LookupError
+    pending = commands(name, plan["data"])
+    if pending != plan["commands"] or time.monotonic() >= plan["expires"]:
+        raise LookupError
+    online()
+    plan.update(request=rid, expires=now+120, result={"status": "unknown", "results": []})
+    results = dispatch(pending)
+    status = "sent" if all(r["status"] == "sent" for r in results) else "incomplete"
+    plan["result"] = {"status": status, "results": results}
+    return _json(plan["result"])
+
+
+def handle(name, execute):
+    try:
+        web.config.reload()
+        with web.config._lock:
+            return action(name, execute)
+    except PermissionError:
+        return web._json({"error": "denied"}, 403)
+    except LookupError:
+        return web._json({"error": "stale"}, 409)
+    except (ValueError, TypeError, ArithmeticError):
+        return web._json({"error": "invalid"}, 400)
+    except ConnectionError:
+        return web._json({"error": "offline"}, 503)

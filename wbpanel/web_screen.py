@@ -442,6 +442,10 @@ def _saver_after(section):
 
 def _screen_pages(panel_name, panel, panels, cols, history_base, screensaver=False, config=None):
     """Секции панели -> обычные страницы экрана либо одна заставка."""
+    from .catalog import writable_placements
+    cfg = config if config is not None else web.config
+    writable = writable_placements(cfg)
+    interactive = panel.get("interactive", cfg.get("interactive", False)) is True
     pages = []
     chart_index = 0
     today_index = 0
@@ -457,7 +461,20 @@ def _screen_pages(panel_name, panel, panels, cols, history_base, screensaver=Fal
             # Служебная секция не становится обычной вкладкой, даже если
             # интервал выключен или написан с ошибкой.
             continue
-        out = [t for c in tiles for t in screen_tiles(c, cols, config)]
+        out = []
+        for conf in tiles:
+            for tile in screen_tiles(conf, cols, config):
+                if writable is not None and (not interactive or id(conf) not in writable):
+                    # Only use known passive formats. Old firmware can derive commands
+                    # from state/base, so simply removing cmd is insufficient.
+                    tile.pop("pad", None)
+                    if tile["type"] not in ("chart", "info", "today", "clock", "forecast", "leak"):
+                        passive = _info(tile.get("title", ""), tile["w"],
+                                        value=tile.get("state") or tile.get("level"),
+                                        note="только чтение")
+                        passive["h"] = tile["h"]
+                        tile = passive
+                out.append(tile)
         for tile in out:
             if tile.get("type") == "chart":
                 # История меняется независимо от раскладки: отдельный адрес,

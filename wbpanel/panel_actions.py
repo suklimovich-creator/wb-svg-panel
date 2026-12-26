@@ -90,6 +90,10 @@ def resolve(cfg, state, history, name, body):
     if index >= len(items) or resolve_type(items[index], state) not in KINDS:
         raise LookupError
     conf = items[index]
+    from .catalog import writable_placements
+    writable = writable_placements(cfg)
+    if writable is not None and id(conf) not in writable:
+        raise PermissionError
     tile = build_tile(conf, index, 0, 0, 170, 170, panel, state, history, True, cfg=cfg)
     cmd = tile.get("cmd")
     if not cmd or not cmd.get(role) or cmd[role] not in writable_of(conf, state):

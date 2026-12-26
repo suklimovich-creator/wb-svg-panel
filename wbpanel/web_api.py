@@ -35,6 +35,8 @@ def allowed_topics():
     умолчанию без пароля, и писать в него можно что угодно, включая реле
     котла.
     """
+    from .catalog import writable_placements
+    writable = writable_placements(web.config)
     allowed = set()
     for panel_conf in web.config.panels.values():
         interactive = bool((panel_conf or {}).get("interactive",
@@ -44,7 +46,8 @@ def allowed_topics():
         for _title, tiles, _status, _key in resolve_sections(panel_conf,
                                                              web.config.panels):
             for tile in tiles:
-                allowed.update(writable_of(tile, state))
+                if writable is None or id(tile) in writable:
+                    allowed.update(writable_of(tile, state))
         # Сброс тревоги протечки нажимают и из окна чипа, а чип не плитка
         # и белого списка своего не имеет. Сброс модулей из раздела water -
         # кнопка, которую человек и так нажмёт на самом модуле.
@@ -259,23 +262,14 @@ def mcp_catalog():
         return _catalog().export()
 
 
-def perform_action(uid, name, args):
+def perform_action(uid, name, args, request_id=""):
     """Перепроверяем разрешения по текущему конфигу перед отправкой."""
     web.config.reload()
     with web.config._lock:
         if not mcp_enabled(web.config):
             raise PermissionError("disabled")
-        catalog = _catalog()
-        if uid not in catalog.targets:
-            raise PermissionError("element")
-        topic, payload = catalog.targets[uid].command(name, args, catalog.allowed)
-        if not web.mqtt_client or not state.connected:
-            raise ConnectionError("disconnected")
-        result = web.mqtt_client.publish(topic, payload)
-        if getattr(result, "rc", 0):
-            raise ConnectionError("publish")
-        stats.inc("publish")
-        return {"status": "sent", "confirmed": False}
+        from .device_actions import single
+        return single(_catalog(), uid, name, args, request_id)
 
 
 @app.route("/api/v2/panels/<name>", methods=["GET"])
@@ -298,6 +292,18 @@ def voice_catalog(name):
     with web.config._lock:
         if not enabled(web.config, name):
             abort(404)
-        response = _json(preview(web.config, name, state, allowed_topics()))
+        response = _json(preview(web.config, name, state, allowed_topics(), screen=request.args.get("screen")))
         response.cache_control.private = True
         return response
+
+
+@app.route("/api/voice/panels/<name>/plan", methods=["POST"])
+def voice_plan(name):
+    from .voice_control import handle
+    return handle(name, False)
+
+
+@app.route("/api/voice/panels/<name>/execute", methods=["POST"])
+def voice_execute(name):
+    from .voice_control import handle
+    return handle(name, True)

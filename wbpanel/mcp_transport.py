@@ -118,7 +118,8 @@ def application(token, writable=False, port=8099):
 
         def register(name, fields):
             def action(uid, **kwargs):
-                return invoke(perform_action, uid, name, kwargs)
+                request_id = kwargs.pop("request_id", "")
+                return invoke(perform_action, uid, name, kwargs, request_id)
             action.__name__ = name
             action.__doc__ = descriptions.get(name, name)
             action.__annotations__ = {'uid': str, 'return': dict[str, Any]}
@@ -129,6 +130,9 @@ def application(token, writable=False, port=8099):
                 action.__annotations__[key] = tp
                 args.append(P(key, P.KEYWORD_ONLY, annotation=tp,
                               default=P.empty if required else ""))
+            args.append(P("request_id", P.KEYWORD_ONLY, annotation=str, default=""))
+            action.__annotations__["request_id"] = str
+            action.__doc__ += " Для повтора одной команды укажите тот же request_id в течение 120 с."
             action.__signature__ = inspect.Signature(args, return_annotation=dict[str, Any])
             server.tool()(action)
             return action

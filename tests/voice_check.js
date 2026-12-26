@@ -23,3 +23,13 @@ for(const text of ['Поставь в детской 22,3 градуса','Сд�
 for(const text of ['Не включай свет','Включи свет через час','Открой воду','Сними охрану',
   'Включи свет в гараже','Сделай подсветку на 40 процентов больше','Включи свет и выключи розетку',
   'Включи весь свет','Открой шторы на -5%','Выключи лампочку']) assert.strictEqual(run(text).items.length,0,text);
+catalog.context=['living','kitchen'];
+catalog.lights=['library:lamp','inline:home:d'];
+assert.strictEqual(run('Включи свет').items.length,2);
+assert.strictEqual(run('Включи свет').status,'ready');
+assert.strictEqual(run('Включи свет на кухне').items.length,1);
+catalog.context=['living'];
+assert.strictEqual(run('Включи свет').items.length,1);
+catalog.context=[];
+assert.strictEqual(run('Включи свет').status,'invalid');
+assert.strictEqual(run('Включи свет на кухне').items.length,1);

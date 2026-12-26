@@ -66,11 +66,21 @@ def sources(cfg, direct=None):
             yield id(conf), (uid, title, shown, room, list(filter(None, aliases)), unit, scenes)
 
 
+def writable_placements(cfg):
+    """IDs of directly interactive placements. An import cannot unlock its source."""
+    if cfg.get("schema") != 4:
+        return None
+    return {id(tile) for path, panel, tiles in tile_lists(cfg.panels, legacy=True)
+            if panel.get("interactive", cfg.get("interactive", False)) is True
+            for tile in tiles}
+
+
 class Catalog:
     def __init__(self, cfg, state, allowed, *, local=False):
         self.cfg, self.state, self.allowed = cfg, state, allowed
         direct = {} if cfg.get("schema") == 4 and not local else None
         self.source = dict(sources(cfg, direct))
+        self.writable = writable_placements(cfg)
         self.items, self.targets, self.diagnostics = {}, {}, []
         self.services = {}
         reported = set()
@@ -112,7 +122,8 @@ class Catalog:
                         self.targets.pop(uid, None)
                     if entry.get("conflict"):
                         entry["reads"] = []
-                    if interactive and not entry.get("conflict"):
+                    if interactive and not entry.get("conflict") and (
+                            self.writable is None or id(conf) in self.writable):
                         entry["actions"] = cap.actions(allowed)
                         if uid not in self.services:
                             self.targets[uid] = cap

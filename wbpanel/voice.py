@@ -1,4 +1,4 @@
-"""Только проекция опубликованной панели. Здесь нет транспорта команд."""
+"""Projection of published device permissions for text parsing and preflight."""
 import hashlib
 import hmac
 import json
@@ -13,20 +13,32 @@ _KEY = secrets.token_bytes(32)
 
 def enabled(cfg, name):
     opt = cfg.get("voice")
-    return (isinstance(opt, dict) and opt.get("mode") == "preview"
+    if isinstance(opt, dict) and opt.get("mode") == "control":
+        from .voice_control import token
+        switches = opt.get("switches", [])
+        if (cfg.get("schema") != 4 or not token() or not isinstance(switches, list)
+                or not all(isinstance(uid, str) for uid in switches)
+                or set(opt) - {"mode", "panels", "switches", "recognition", "speak"}
+                or opt.get("recognition", "text") != "text" or opt.get("speak", False) is not False):
+            return False
+    return (isinstance(opt, dict) and opt.get("mode") in ("preview", "control")
             and isinstance(opt.get("panels"), list) and name in opt["panels"]
             and name in cfg.panels and bool(public(name))
             and cfg.panels[name].get("interactive", cfg.get("interactive", False)) is True)
 
 
-def preview(cfg, name, state, allowed):
+def preview(cfg, name, state, allowed, *, catalog=None, screen=None):
     if not enabled(cfg, name):
         raise PermissionError
-    catalog = Catalog(cfg, state, allowed)
+    catalog = catalog or Catalog(cfg, state, allowed)
+    opt = cfg.get("voice")
+    mode = opt["mode"]
     rooms = catalog.export()["rooms"]
     elements, bindings = {}, []
     for _, tiles, _, _ in resolve_sections(cfg.panels[name], cfg.panels):
         for tile in tiles:
+            if catalog.writable is not None and id(tile) not in catalog.writable:
+                continue
             if id(tile) not in catalog.source:
                 continue
             uid, title, shown, room, aliases, _, _ = catalog.source[id(tile)]
@@ -34,7 +46,9 @@ def preview(cfg, name, state, allowed):
             if not cap or not (shown or title or aliases):
                 continue
             kind = cap.meta.KIND
-            actions = {k: v for k, v in cap.actions(allowed).items() if k in ACTIONS.get(kind, ())}
+            if mode == "control" and kind == "switch" and uid not in opt.get("switches", []):
+                continue
+            actions = {k: v for k, v in catalog.items[uid]["actions"].items() if k in ACTIONS.get(kind, ())}
             if not actions:
                 continue
             entry = elements.setdefault(uid, dict(id=uid, type=kind, title=shown or title or aliases[0],
@@ -44,9 +58,24 @@ def preview(cfg, name, state, allowed):
                     entry["aliases"].append(alias)
             bindings.append(tile)
     used = {e["room"] for e in elements.values()}
-    body = dict(schema=1, mode="preview", panel=name, elements=list(elements.values()),
+    body = dict(schema=1, mode=mode, panel=name, elements=list(elements.values()),
                 rooms={k: v for k, v in rooms.items() if k in used}, dictionary=RU)
+    if screen and cfg.get("schema") == 4:
+        profile = (cfg.get("screens") or {}).get(screen)
+        if isinstance(profile, dict) and profile.get("type") == "browser":
+            if profile.get("voice") is False:
+                body.update(elements=[], mode="preview")
+            body["context"] = [r for r in profile.get("rooms", []) if r in body["rooms"]]
+            lights = []
+            for r in body["context"]:
+                room = cfg.get("rooms")[r]
+                if isinstance(room, dict):
+                    lights.extend("library:" + k for k in room.get("lights", []) if "library:" + k in elements)
+            body["lights"] = list(dict.fromkeys(lights))
     # Привязки участвуют только в подписи. Телеметрия в ответ и подпись не входит.
+    if mode == "control":
+        from .merge_plan import snapshot
+        bindings.append(snapshot(cfg.documents))
     raw = json.dumps([body, bindings], default=str, ensure_ascii=False).encode()
     body["revision"] = hmac.new(_KEY, raw, hashlib.sha256).hexdigest()
     return body

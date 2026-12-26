@@ -40,6 +40,8 @@ _sharp = _page.split('"saver_img": "', 1)[1].split('"', 1)[0] if '"saver_img": "
 
 # (метод, адрес, тело, допустимые ответы, что должно быть в ответе)
 CASES = [
+    ("POST", "/api/voice/panels/gal/plan", {}, (403,), ""),
+    ("POST", "/api/voice/panels/gal/execute", {}, (403,), ""),
     ("GET", "/voice/gal", None, (404,), ""),
     ("GET", "/api/voice/panels/gal/catalog", None, (404,), ""),
     ("GET", "/" + _wall, None, (200,), ""),
@@ -128,7 +130,7 @@ CASES = [
 ]
 
 #: Адреса, которые проверяются выше (правила Flask).
-COVERED = {"/voice/<name>", "/api/voice/panels/<name>/catalog", "/integrations/mcp", "/", "/healthz", "/manifest.webmanifest", "/icon.svg", "/docs",
+COVERED = {"/api/voice/panels/<name>/plan", "/api/voice/panels/<name>/execute", "/voice/<name>", "/api/voice/panels/<name>/catalog", "/integrations/mcp", "/", "/healthz", "/manifest.webmanifest", "/icon.svg", "/docs",
            "/<name>.html", "/<name>.svg", "/tile/<name>/<int:index>.svg", "/chart.svg",
            "/themes", "/api/theme/draft", "/channels", "/check", "/stats",
            "/api/list/<name>", "/api/publish", "/cam/<name>.jpg", "/cam/<name>.mjpeg",

@@ -261,6 +261,10 @@ class EditorService:
                 for i, tile in enumerate(tiles):
                     placement = {k: policy.label(tile[k], "") for k in sorted(PLACEMENT)
                                  if k in tile}
+                    if candidate.get("schema") == 4 and "element" in tile:
+                        for k in ("icon", "template"):
+                            if isinstance(tile.get(k), str):
+                                placement[k] = policy.label(tile[k], "")
                     if "title" in tile and placement["title"] != tile["title"]:
                         placement["title_protected"] = True
                     item = {"id": address(docs, name, section, i, tile), **placement}
@@ -297,6 +301,8 @@ class EditorService:
             panel_cols = panel.get("cols", 4)
             panels.append({"id": name, "title": policy.label(panel.get("title") or name),
                            "sections": sections, "settings": settings_model(panel)})
+            if candidate.get("schema") == 4:
+                panels[-1]["room"] = policy.label(panel.get("room") or "", "")
             if type(panel_cols) is int and 1 <= panel_cols <= 12 and not policy.contains(str(panel_cols)):
                 panels[-1]["cols"] = panel_cols
         def redact(value):
@@ -313,10 +319,23 @@ class EditorService:
                 "draft_version": session.version, "checked": session.checked == session.version,
                 "element_types": sorted(REGISTRY), "panels": panels, "library": list(library.values()), "themes": palette.names() if panel_id is None else []}
         if panel_id is None:
+            if candidate.get("schema") == 4:
+                from .profiles import public
+                body["rooms"] = [dict(id=k, fields=v if isinstance(v, dict) else {"title": v})
+                                 for k, v in docs.data.get("rooms", {}).items()
+                                 if not policy.contains(k) and not policy.contains(str(v))]
+                body["profiles"] = [dict(id=k, fields=public(v))
+                                    for k, v in docs.data.get("screens", {}).items()
+                                    if isinstance(k, str) and not policy.contains(k)
+                                    and not policy.contains(str(v)) and public(v)["type"] != "revoked"]
+                policy.check_values(body["rooms"])
+                policy.check_values(body["profiles"])
             body["screens"] = []
             screens = docs.data.get("screens") or {}
             if isinstance(screens, dict):
                 for name, value in screens.items():
+                    if isinstance(value, dict) and value.get("type") in ("browser", "revoked"):
+                        continue
                     target = value.get("panel") if isinstance(value, dict) else value
                     if isinstance(name, str) and isinstance(target, str) and not policy.contains(target):
                         body["screens"].append({"name": policy.label(name, None), "panel": target})
@@ -411,6 +430,11 @@ class EditorService:
                             for child in value:
                                 check_keys(child)
                     check_keys(operation["fields"])
+                if operation["op"] == "room_edit":
+                    fields = operation["fields"]
+                    if isinstance(fields, dict) and isinstance(fields.get("sensors"), dict):
+                        for k in fields["sensors"]:
+                            policy.check(str(k))
                 if operation["op"] == "profile":
                     from .profiles import public
                     for name in (operation["screen"], operation["source"]):

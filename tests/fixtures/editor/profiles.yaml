@@ -1,0 +1,9 @@
+schema: 4
+rooms: {a: A, b: B}
+elements:
+  lamp: {type: switch, channel: light/K}
+  air: {type: value, channel: meter/T, unit: °C}
+  mirror: {type: value, ref: air.value}
+panels:
+  home: {room: a, tiles: [{element: lamp}, {element: mirror}]}
+screens: {wall: home}

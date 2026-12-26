@@ -10,7 +10,7 @@ from .assemble import _from_names
 from .editor_drafts import Changeset
 from .editor_operations import NODE_LOADER, OperationError, _node_at, _placement, _serialize, set_fields
 
-FIELDS = {"profile": {"screen", "mode", "source", "fields"}, "add_panel": {"title"}, "remove_panel": set(), "add_section": {"title"},
+FIELDS = {"room_edit": {"room", "fields"}, "room_panel": {"room"}, "profile": {"screen", "mode", "source", "fields"}, "add_panel": {"title"}, "remove_panel": set(), "add_section": {"title"},
           "remove_section": set(), "assign_screen": {"screen"},
           "copy_panel": {"new_panel", "title"}, "copy_section": {"title"}}
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,63}")
@@ -68,6 +68,31 @@ def apply_structure(config, changeset, op, originals):
     elif kind == "remove_panel":
         ensure_removable(expected, name)
         fields[name] = None
+    elif kind in ("room_edit", "room_panel"):
+        from .editor_bindings import locked
+        key = op["room"]
+        if expected.get("schema") != 4 or not isinstance(key, str):
+            raise OperationError("Нужна схема 4 и ID комнаты")
+        rooms = expected.get("rooms", {})
+        if kind == "room_panel":
+            if key and key not in rooms:
+                raise OperationError("Комната не найдена")
+            path = ("panels", name)
+            fields["room"] = key or None
+        else:
+            values = op["fields"]
+            if not key or not isinstance(values, dict) or set(values) - {"title", "aliases", "floor", "icon", "order", "lights", "sensors"}:
+                raise OperationError("Проверьте поля комнаты")
+            if not isinstance(values.get("title", ""), str):
+                raise OperationError("Укажите название комнаты")
+            if locked(doc, ("rooms", key)):
+                raise OperationError("Комната содержит защищённые поля")
+            if "rooms" in expected:
+                path = ("rooms",)
+                fields[key] = values or None
+            else:
+                path = ()
+                fields["rooms"] = {key: values}
     elif kind == "profile":
         from .profiles import edit
         path, fields = edit(expected, op)
@@ -80,6 +105,8 @@ def apply_structure(config, changeset, op, originals):
         elif not isinstance(screens, dict):
             raise OperationError("screens должен быть словарём")
         elif isinstance(screens.get(screen), dict):
+            if screens[screen].get("type") in ("browser", "revoked"):
+                raise OperationError("Выберите профиль в разделе Экраны")
             path = ("screens", screen)
             fields["panel"] = name
         else:

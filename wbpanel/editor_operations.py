@@ -154,7 +154,12 @@ def validate(operation):
     if kind == "update_binding" and (not isinstance(operation["fields"], dict) or not operation["fields"]):
         raise OperationError("Укажите поля привязки", "fields")
     if kind == "update_instance":
-        _placement(operation["fields"])
+        fields = operation["fields"]
+        if isinstance(fields, dict) and fields.keys() & {"icon", "template"}:
+            for k, value in fields.items():
+                _placement({"title" if k in ("icon", "template") else k: value})
+        else:
+            _placement(fields)
     elif kind in ("update_panel", "update_section"):
         from .editor_settings import validate_settings
         validate_settings(operation)
@@ -255,6 +260,8 @@ def apply(config, changeset, operation, originals):
         if not isinstance(node, MappingNode) or node.tag != MAP:
             raise OperationError("Экземпляр должен быть YAML-словарём")
         fields = operation["fields"]
+        if fields.keys() & {"icon", "template"} and (doc.data.get("schema") != 4 or "element" not in tiles[index]):
+            raise OperationError("Локальный вид доступен в схеме 4 для плиток библиотеки")
         event["fields"] = sorted(fields)
         set_fields(node, tiles[index], fields)
     else:

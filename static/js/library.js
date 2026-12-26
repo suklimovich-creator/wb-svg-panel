@@ -151,7 +151,7 @@
     }
 
     var rowColumns = {
-        series: {channel: 'Канал', label: 'Название', unit: 'Единица', color: 'Цвет',
+        series: {ref: 'Показатель вместо канала', channel: 'Канал', label: 'Название', unit: 'Единица', color: 'Цвет',
             digits: 'Знаков после запятой', min: 'Минимум', max: 'Максимум', grid: 'Шаг сетки'},
         items: {title: 'Название', channel: 'Канал', icon: 'Иконка', command_topic: 'Топик команды',
             command_on: 'Значение команды', level: 'Уровень от 0 до 1'},
@@ -175,6 +175,10 @@
                 Object.keys(columns).forEach(function (key) {
                     var label = node('label', columns[key]);
                     var control = node('input', '');
+                    if (key === 'ref') {
+                        if (!model.rooms) { return; }
+                        control.setAttribute('list','available-readings');
+                    }
                     var numeric = ['digits', 'min', 'max', 'grid', 'level'].indexOf(key) >= 0;
                     if (numeric) { control.type = 'number'; control.step = key === 'digits' ? '1' : 'any'; }
                     control.value = row[key] == null ? '' : row[key];
@@ -355,6 +359,31 @@
         advanced.appendChild(summary);
         var basic = node('div', '');
         fields.appendChild(basic);
+        if (model.rooms) {
+            var readings = node('datalist','');
+            readings.id = 'available-readings';
+            model.library.forEach(function (other) {
+                if (other.id === item.id) { return; }
+                (other.readings || []).forEach(function (r) {
+                    if (r.kind !== 'power' && (item.type !== 'chart' || r.history)) {
+                        option(readings,r.ref,other.title+' · '+(r.unit || ''));
+                    }
+                });
+            });
+            fields.appendChild(readings);
+        }
+        if (model.rooms) {
+            var views = node('datalist','');
+            views.id = 'library-views';
+            option(views,'standard','Стандартный вид');
+            model.library.forEach(function (other) {
+                if (other.type !== item.type) { return; }
+                (other.properties||[]).forEach(function(f){
+                    if (f.key==='template' && f.value) { option(views,f.value,other.title); }
+                });
+            });
+            fields.appendChild(views);
+        }
         var optionalCount = 0, configured = 0;
         item.properties.forEach(function (field) {
             var spec = field.spec;
@@ -378,18 +407,31 @@
                     input.min = kind === 'size' ? 0.5 : spec[2]; input.max = kind === 'size' ? 32 : spec[3];
                 } else if (kind !== 'number') { input.min = 0; }
             }
+            if (field.key === 'template') {
+                input.setAttribute('list','library-views');
+                label.appendChild(node('small','Очистите для сброса. До поддержки шаблона используется стандартный вид.'));
+            }
+            if (field.key === 'ref' || field.key === 'current_ref') {
+                input.setAttribute('list','available-readings');
+                label.appendChild(node('small','Очистите прямой канал этого входа перед сохранением.'));
+            }
+            if (field.key === 'room' && model.rooms) {
+                var rooms = node('datalist',''); rooms.id='available-rooms';
+                model.rooms.forEach(function(r){option(rooms,r.id,r.fields.title);});
+                input.setAttribute('list',rooms.id);label.appendChild(rooms);
+            }
             input.name = field.key; input.disabled = field.protected;
             input.value = field.value == null ? '' : kind === 'json' ? JSON.stringify(field.value, null, 2) : field.value;
             input.dataset.initial = input.value;
             if (field.protected) { input.placeholder = 'Задаётся в YAML'; }
             input.addEventListener('input', function () { byId('edit-status').textContent = 'Есть несохранённые изменения свойств.'; });
-            var main = primary.indexOf(field.key) >= 0;
+            var main = primary.indexOf(field.key) >= 0 || ['room','ref','current_ref'].indexOf(field.key)>=0;
             var target = main ? basic : advanced;
             if (!main) {
                 optionalCount++;
                 if (field.value != null || field.protected) { configured++; }
             }
-            if (!automatic && ((field.key === 'channel' && ['switch', 'value', 'scene'].indexOf(item.type) >= 0) ||
+            if (!automatic && !(item.type === 'value' && model.rooms) && ((field.key === 'channel' && ['switch', 'value', 'scene'].indexOf(item.type) >= 0) ||
                 (field.key === 'device' && ['ac', 'tv'].indexOf(item.type) >= 0) ||
                 (item.type === 'list' && field.key === 'list'))) {
                 label.appendChild(node('small', 'Нужно для работы плитки'));

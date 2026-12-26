@@ -37,6 +37,17 @@ def properties(definition):
     return fields
 
 
+def schema_fields(doc, definition):
+    fields = properties(definition)
+    if doc.data.get("schema") == 4:
+        fields["template"] = ("Шаблон вида (ID)", "text")
+        if definition.get("type") == "value":
+            fields["ref"] = ("Показатель вместо канала", "text")
+        if definition.get("type") in ("thermostat", "fancoil"):
+            fields["current_ref"] = ("Показатель вместо канала температуры", "text")
+    return fields
+
+
 def locked(doc, path):
     def protected(node):
         if node.tag.startswith('!'):
@@ -74,7 +85,8 @@ def validate_structure(key, value):
     if key in ('items', 'series', 'status'):
         valid = valid and all(isinstance(row, dict) for row in rows)
         if valid and key != 'status':
-            valid = all(isinstance(row.get('channel'), str) and row['channel'].strip()
+            valid = all((key == 'series' and isinstance(row.get('ref'), str) and row['ref'].strip() and 'channel' not in row)
+                        or isinstance(row.get('channel'), str) and row['channel'].strip()
                         and not any(c in row['channel'] for c in '#+\r\n') for row in rows)
         if valid and key == 'items':
             valid = all('level' not in row or number(row['level']) and 0 <= row['level'] <= 1 for row in rows)
@@ -120,7 +132,7 @@ def property_model(doc, name, definition, policy):
     cls = REGISTRY.get(resolve_type(definition, state))
     contract = describe(cls) if cls else {'bindings': [], 'actions': {}}
     roles = {b['field']: b['role'] for b in contract['bindings']}
-    for key, spec in properties(definition).items():
+    for key, spec in schema_fields(doc, definition).items():
         value = definition.get(key)
         path = ('elements', name, key)
         reference = symbolic(doc, path) if spec[1] in ('topic', 'channel') else None
@@ -145,7 +157,7 @@ def apply_element(config, changeset, op, originals):
 def validate_properties(doc, path, fields):
     definition = doc.data_at(path)
     op = {'fields': fields}
-    specs = properties(definition)
+    specs = schema_fields(doc, definition)
     for key, value in op['fields'].items():
         if key not in specs or (locked(doc, path + (key,)) and not (specs[key][1] in ('topic', 'channel') and symbolic(doc, path + (key,)))):
             raise OperationError('Поле недоступно для редактирования')

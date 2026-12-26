@@ -296,3 +296,9 @@ body.yaml-open > :not(#yaml-sheet) { visibility:hidden }
 @media(max-width:350px) {
   .editor-actions {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+#profiles form,#profiles details[open] {display:grid;gap:10px;min-width:0;grid-template-columns:minmax(0,1fr)}
+#profiles label,#profiles textarea {display:grid;gap:4px;min-width:0}
+#profiles input,#profiles select,#profiles textarea {width:100%;min-width:0;box-sizing:border-box;font-size:16px}
+#profiles summary {padding:10px 0;cursor:pointer;font-weight:600}
+#profiles form {border-top:1px solid #8885;padding-top:12px}
+#map-frame {box-sizing:border-box}

@@ -193,6 +193,7 @@
         themes.value = theme;
         byId('workspace').hidden = false;
         var hasPanel = model.panels.length > 0;
+        byId('profiles').hidden=!hasPanel || !model.rooms;
         ['.components', '.preview', '.inspector'].forEach(function (selector) {
             document.querySelector(selector).hidden = !hasPanel;
         });
@@ -209,10 +210,100 @@
         progress();
     }
 
+    function profiles(current) {
+        var box=byId('profiles');
+        box.hidden=!model.rooms;
+        if(box.hidden) return;
+        var rooms=empty('room-menu'), assigned=empty('room-panel'), screens=empty('screen-menu');
+        var start=empty('screen-start'), themeMenu=empty('screen-theme'), choices=empty('context-rooms');
+        option(rooms,'','Новая комната');
+        option(assigned,'','Без комнаты');
+        option(screens,'','Новый экран');
+        option(themeMenu,'','Из панели');
+        model.themes.concat(['auto']).forEach(function(t){option(themeMenu,t,t);});
+        model.panels.forEach(function(p){option(start,p.id,p.title+' · '+p.id);});
+        model.rooms.forEach(function(r){
+            option(rooms,r.id,r.fields.title+' · '+r.id);
+            option(assigned,r.id,r.fields.title+' · '+r.id);
+            option(choices,r.id,r.fields.title);
+        });
+        assigned.value=current.room||'';
+        model.profiles.forEach(function(s){option(screens,s.id,(s.fields.title||s.id)+' · '+s.id);});
+        function lookup(rows,id){return (rows.filter(function(r){return r.id===id;})[0]||{}).fields||{};}
+        function save(op){
+            op.section=null;op.panel=op.panel||current.id;
+            changeStructure(op);
+        }
+        byId('room-assign').onclick=function(){save({op:'room_panel',room:assigned.value});};
+        rooms.onchange=function(){
+            var f=lookup(model.rooms,rooms.value);
+            byId('room-id').value=rooms.value;
+            byId('room-id').readOnly=!!rooms.value;
+            byId('room-delete').hidden=!rooms.value;
+            ['title','floor','icon','order','aliases','lights','sensors'].forEach(function(k){
+                var v=f[k];
+                byId('room-'+k).value=v==null?'':Array.isArray(v)?v.join(', '):k==='sensors'?JSON.stringify(v):v;
+            });
+        };
+        rooms.onchange();
+        function list(v){return v.split(',').map(function(x){return x.trim();}).filter(Boolean);}
+        byId('room-delete').onclick=function(){
+            if(rooms.value && window.confirm('Удалить комнату из черновика?')) save({op:'room_edit',room:rooms.value,fields:{}});
+        };
+        byId('room-form').onsubmit=function(e){
+            e.preventDefault();
+            var fields={title:byId('room-title').value.trim()};
+            ['floor','icon','order','aliases','lights','sensors'].forEach(function(k){
+                var v=byId('room-'+k).value.trim();
+                var original=lookup(model.rooms,rooms.value)[k];
+                if(v) fields[k]=String(original)===v && typeof original==='number'?original:
+                    k==='order'?Number(v):k==='aliases'||k==='lights'?list(v):v;
+            });
+            if(fields.sensors){
+                try{fields.sensors=JSON.parse(fields.sensors);}
+                catch(err){byId('structure-status').textContent='Проверьте JSON датчиков';return;}
+            }
+            save({op:'room_edit',room:byId('room-id').value.trim(),fields:fields});
+        };
+        var mode=byId('screen-mode'), identity=byId('screen-id');
+        mode.onchange=function(){
+            identity.readOnly=!!screens.value && mode.value==='save';
+            identity.value=identity.readOnly?screens.value:'';
+        };
+        var prefs=['title','theme','lang','cols','lite','saver','notifications','voice'];
+        screens.onchange=function(){
+            var f=lookup(model.profiles,screens.value);
+            mode.value='save';mode.disabled=!screens.value;mode.onchange();
+            start.value=f.panel||current.id;
+            byId('screen-caps').textContent=f.capabilities?'Возможности · '+JSON.stringify(f.capabilities):'Стандартное представление';
+            byId('screen-type').value=f.type||'browser';
+            byId('screen-rooms').value=(f.rooms||[]).join(', ');
+            prefs.forEach(function(k){byId('screen-'+k).value=f[k]==null?'':String(f[k]);});
+        };
+        screens.onchange();
+        byId('context-add').onclick=function(){
+            var field=byId('screen-rooms'), values=list(field.value);
+            if(choices.value && values.indexOf(choices.value)<0) values.push(choices.value);
+            field.value=values.join(', ');
+        };
+        byId('screen-form').onsubmit=function(e){
+            e.preventDefault();
+            var fields={type:byId('screen-type').value,rooms:list(byId('screen-rooms').value)};
+            prefs.forEach(function(k){
+                var val=byId('screen-'+k).value.trim();
+                fields[k]=!val?null:k==='cols'||k==='saver'?Number(val):
+                    ['voice','notifications','lite'].indexOf(k)>=0?val==='true':val;
+            });
+            if(mode.value==='replace'&&!window.confirm('После публикации отключить старую привязку '+screens.value+'?'))return;
+            save({op:'profile',panel:start.value,screen:identity.value.trim(),fields:fields,mode:mode.value,source:screens.value});
+        };
+    }
+
     function showPanel() {
         var current = selectedPanel();
         if (!current) { return; }
         panel = current.id;
+        profiles(current);
         var assigned = (model.screens || []).filter(function (screen) { return screen.panel === panel; });
         byId('screen-list').textContent = 'Назначенные экраны: ' + (assigned.map(function (screen) { return screen.name || 'Имя скрыто'; }).join(', ') || 'нет явных назначений');
         var menu = empty('sections');
@@ -352,6 +443,9 @@
     function dirtyTile() {
         var tile = currentTile();
         if (inspectorMode !== 'tile' || !tile) { return false; }
+        if (!byId('local-view').hidden && ['icon','template'].some(function(k){
+            return byId('tile-'+k).value !== (tile[k]||'');
+        })) return true;
         return byId('title').value !== (tile.title || '') ||
             byId('width').value !== (tile.w == null ? '' : String(tile.w)) ||
             byId('height').value !== (tile.h == null ? '' : String(tile.h));
@@ -452,6 +546,15 @@
         byId('width').placeholder = element.w == null ? 'Авто' : String(element.w);
         byId('height').placeholder = element.h == null ? 'Авто' : String(element.h);
         syncSize();
+        byId('local-view').hidden=!(model.rooms && tile.element);
+        var views=empty('known-views');
+        option(views,'standard','Стандартный вид');
+        model.library.forEach(function(entry){
+            if(entry.type===element.type) (entry.properties||[]).forEach(function(field){
+                if(field.key==='template' && field.value) option(views,field.value,entry.title);
+            });
+        });
+        ['icon','template'].forEach(function(k){byId('tile-'+k).value=tile[k]||'';});
         byId('title').value = tile.title || '';
         byId('title').placeholder = tile.title_protected ? 'Защищённое название' : (element.title || element.type);
         byId('inherit-title').hidden = !tile.title_protected;
@@ -1144,7 +1247,7 @@
         if (busy || !model || !leaveEdits()) { return; }
         byId('structure-status').textContent = 'Сохранение в черновике…';
         run('POST', draftPath('/operation'), {draft_version: model.draft_version, operation: operation}, function (result) {
-            if (operation.op === 'assign_screen') {
+            if (operation.op === 'assign_screen' && !model.rooms) {
                 model.screens = result.screens;
                 model.checked = result.checked;
                 model.draft_version = result.draft_version;
@@ -1266,6 +1369,12 @@
     byId('remove').onclick = function () {
         if (window.confirm('Убрать с панели ' + (currentTile().element || selected) + '?')) { operate('remove_instance', {id: selected}); }
     };
+    byId('preview-size').onchange=function(){
+        byId('map-frame').style.width=this.value?this.value+'px':'';
+        byId('preview-image').style.width=this.value?'100%':'';
+        refreshPreview();
+    };
+    byId('view-clear').onclick=function(){byId('tile-icon').value=byId('tile-template').value='';};
     byId('inherit-title').onclick = function () {
         operate('update_instance', {id: selected, fields: {title: ''}});
     };
@@ -1280,6 +1389,10 @@
             if (value !== (tile[field] == null ? '' : String(tile[field]))) {
                 fields[field] = value === '' ? null : Number(value);
             }
+        });
+        if (!byId('local-view').hidden) ['icon','template'].forEach(function(k){
+            var val=byId('tile-'+k).value.trim();
+            if(val!==(tile[k]||'')) fields[k]=val;
         });
         if (byId('title').value !== (tile.title || '')) { fields.title = byId('title').value; }
         if (Object.keys(fields).length) { operate('update_instance', {id: selected, fields: fields}); }

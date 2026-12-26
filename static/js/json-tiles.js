@@ -771,6 +771,16 @@ function dimmerStatus(p){
   if (p.on) return v2Text('tile_on', 'Вкл');
   return v2Text('tile_off', 'Выкл');
 }
+// Резервируем место для «100 %» справа от диода, выше механизма.
+// У низкой плитки значение уже входит в подпись.
+function jBrightness(p, art, refs){
+  if (p.compact || p.h < 117) return;
+  var label = p.type === 'light' && p.w < 260 ? p.short_min : p.short;
+  var size = Math.min(16, (p.w / 2 - 26) / 3.6);
+  if (p.w >= 260) size = Math.min(16, (p.w / 2 - 26) / Math.max(4, (label || '').length * 0.7));
+  refs.brightness = jText(art, p.w - 8, 20, 'badge', label || '',
+    {'text-anchor': 'end', style: 'font-size:' + jNum(size) + 'px'});
+}
 function artDimmer(p){
   var uid = jsonUid(), art = jEl('g'), refs = {};
   jPlate(p, uid, art, refs);
@@ -790,7 +800,7 @@ function artDimmer(p){
   }
   jRoller(p, uid, art, refs);
   if (p.compact && p.on && p.short) jText(art, p.w / 2, p.h - 31, 'status', p.short, {'text-anchor': 'middle'});
-  if (!p.compact && p.short && p.h >= 117) jText(art, p.w - 20, 41, 'badge', p.short, {'text-anchor': 'end'});
+  jBrightness(p, art, refs);
   jCaption(p, art, dimmerStatus(p), refs);
   art._v2refs = refs;
   return art;
@@ -808,7 +818,7 @@ function updateDimmer(node, p){
     refs.glow.setAttribute('y', jNum(p.h * (1 - p.level) * 0.6));
     refs.glow.setAttribute('opacity', jNum(0.35 + 0.65 * p.level));
   }
-  ltPctText(refs.roller, Math.round(p.level * 100));
+  if (refs.brightness) refs.brightness.textContent = p.short || '';
   jCaptionUpdate(p, dimmerStatus(p), refs);
   jDot(node, p);
   return true;
@@ -952,14 +962,8 @@ function jSpherePaint(p, refs){
   if (refs.knobB) { refs.knobB.setAttribute('cx', jNum(kb[0])); refs.knobB.setAttribute('cy', jNum(kb[1])); }
   if (refs.knobT) { refs.knobT.setAttribute('cx', jNum(kt[0])); refs.knobT.setAttribute('cy', jNum(kt[1])); }
   if (refs.diode && refs.diode.main) jDiodeUpdate('', refs.diode, !p.on, false);
-  ltPctText(refs.body.parentNode, Math.round(level * 100));
-}
-function ltPctText(node, pct){
-  var ts = node.querySelectorAll('text');
-  for (var i = 0; i < ts.length; i++) {
-    var s = ts[i].textContent;
-    if (/\d+\s?%/.test(s)) ts[i].textContent = s.replace(/\d+(\s?%)/, pct + '$1');
-  }
+  if (refs.brightness) refs.brightness.textContent = (p.w < 260 ? p.short_min : p.short) || '';
+  jCaptionUpdate(p, p.status || '', refs);
 }
 function artLight(p){
   var uid = jsonUid(), art = jEl('g'), refs = {};
@@ -967,7 +971,7 @@ function artLight(p){
   if (p.look !== 'classic') {
     var level = p.dot_y === undefined ? 0 : (1 - p.dot_y), temp = p.dot_x === undefined ? 0.5 : p.dot_x;
     jSphere(p, uid, art, refs, level, temp);
-    if (!p.compact && p.w >= 260 && p.short) jText(art, p.w - 20, 41, 'badge', p.short, {'text-anchor': 'end'});
+    jBrightness(p, art, refs);
     jCaption(p, art, p.status || '', refs);
   } else {
     var gid = 'jsc-' + p.slot;

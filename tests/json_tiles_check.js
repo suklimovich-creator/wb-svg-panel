@@ -212,12 +212,22 @@ for (const kind in cases) {
   assert.strictEqual(t.querySelectorAll('[data-topic],[data-kind]').length, 0,
     'thermostat: дети не должны нести команды');
 }
+{
+  const led = pct => group('light', payload('light', {on:true, dot_x:0.6, dot_y:1-pct/100,
+    cold:'#56AAFF', warm:'#FF9337', short_min:pct+' %', short:pct+' % · 3000 K'}), true);
+  const n = ctx.v2Create(led(40));
+  assert.strictEqual(n.querySelector('.badge').textContent, '40 %');
+  assert(ctx.v2Update(n, led(100)));
+  assert.strictEqual(n.querySelector('.badge').textContent, '100 %');
+}
 // 13) Точечное обновление интерактивных плиток без пересоздания узла.
 {
   const d = ctx.v2Create(group('dimmer', payload('dimmer', {on: false, level: 0.2, short: '20 %'}), true));
   const drum = d.querySelector('.drum');
+  assert(+d.querySelector('.badge').getAttribute('y') < d._v2refs.lay.ky - 4);
   assert.strictEqual(ctx.v2Update(d, group('dimmer',
     payload('dimmer', {on: true, level: 0.8, short: '80 %'}), true)), true);
+  assert.strictEqual(d.querySelector('.badge').textContent, '80 %');
   assert.strictEqual(d.querySelector('.drum'), drum, 'dimmer: узел пересоздан');
   assert(d.querySelector('.plate').getAttribute('class').indexOf('on') >= 0, 'dimmer: не включился');
 }

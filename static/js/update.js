@@ -238,7 +238,16 @@ function hold(node){
   var k = kids(g);
   for (var n = node; n && n !== g; n = n.parentNode) {
     var i = k.indexOf(n);
-    if (i >= 0) { holds[i] = Date.now() + HOLD_MS; return; }
+    if (i >= 0) {
+      var until = holds[i] = Date.now() + HOLD_MS;
+      // При неизменном факте long poll может больше не прислать кадр.
+      if (/^(roller|curtain)$/.test(node.getAttribute('data-pad'))) {
+        setTimeout(function(){
+          if (host.contains(node) && holds[i] === until) redraw(node);
+        }, HOLD_MS + 1);
+      }
+      return;
+    }
   }
 }
 

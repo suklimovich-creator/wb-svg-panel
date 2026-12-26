@@ -200,14 +200,17 @@ function padCurtain(node, axis){
   }
   var dragging = false;
 
+  var loadSeq = 0;
   function load(){
+    var seq = ++loadSeq;
     fetch(url + '&t=' + Date.now(), {cache:'no-store'})
       .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); })
       .then(function(svg){
+        if (seq !== loadSeq) return;
         if(svg.indexOf('<svg') < 0) throw new Error('пустой ответ');
         padRender(card,svg);
       })
-      .catch(function(e){ card.textContent = 'Не удалось: ' + e.message; });
+      .catch(function(e){ if (seq === loadSeq) card.textContent = 'Не удалось: ' + e.message; });
   }
   load();
 
@@ -234,30 +237,35 @@ function padCurtain(node, axis){
     if(goal !== null){ goal = null; shown = pos; paint(); }
   }
   function watch(){
-    stopPoll(); ticks = 0; seenMoving = false;
-    poll = setInterval(function(){
+    if (poll) clearInterval(poll);
+    ticks = 0; seenMoving = false;
+    var request = 0, accepted = 0;
+    var timer = poll = setInterval(function(){
+      var id = ++request;
       // Предохранитель: привод мог не ответить вовсе, и таймер не должен
       // остаться тикать до конца сессии.
       if(++ticks > 40){ stopPoll(); return; }
-      var q = Q();
-      fetch(NAME + '.svg' + q + (q ? '&' : '?') + 't=' + Date.now(), {cache:'no-store'})
+      // Тот же формат идентификаторов, что на открытой панели.
+      var q = Q(), actions = key && key.indexOf('@v2/') === 0 ? 'json=1&actions=1&' : '';
+      fetch(NAME + '.svg' + q + (q ? '&' : '?') + actions + 't=' + Date.now(), {cache:'no-store'})
         .then(function(r){ return r.ok ? r.text() : null; })
         .then(function(text){
-          if(!text) return;
+          if(!text || poll !== timer || id <= accepted) return;
+          accepted = id;
           var doc = new DOMParser().parseFromString(text, 'image/svg+xml');
-          var g = doc.querySelector('[data-topic="' + key + '"]');
-          if(!g) return;
+          var g = doc.querySelector('[data-i="' + i + '"][data-pos]');
+          if(!g || g.getAttribute('data-topic') !== key) return;
           var p = parseFloat(g.getAttribute('data-pos') || '0');
-          if(Math.abs(p - pos) > 0.004){
+          var moving = !!g.getAttribute('data-moving');
+          if(Math.abs(p - pos) > 0.004 || (seenMoving && !moving)){
             pos = p;
             if(!dragging && goal === null) shown = p;
             load();
           }
           // Между командой и первым «поехал» проходит несколько секунд:
-          // у приводов за мостом это круг до устройства и обратно. Пока
-          // движения не видели ни разу, даём три круга на раскачку.
-          if(g.getAttribute('data-moving')) seenMoving = true;
-          else if(seenMoving || ticks >= 7) stopPoll();
+          // Без датчика движения ждём фактическую позицию до таймаута.
+          if(moving) seenMoving = true;
+          else if(seenMoving || (ticks >= 7 && (goal === null || Math.abs(goal - pos) < 0.01))) stopPoll();
         })
         .catch(function(){});
     }, 3000);

@@ -102,13 +102,16 @@ def duplicates():
         report = json.loads(result.stdout)
         plan = report["plan"]
         plan["revision"] = hmac.new(_plan_key, plan.pop("snapshot").encode(), hashlib.sha256).hexdigest()
+        if request.headers.get("X-Merge-Details") != "1":
+            for group in plan["groups"]:
+                group.pop("details", None)
         if request.content_length:
             from .merge_plan import confirm
             decision = request.get_json(silent=True)
             if not isinstance(decision, dict) or decision.get("revision") != plan["revision"]:
                 return web._json({"error": "Конфигурация изменилась. Повторите проверку."}, 409)
             try:
-                report = confirm(plan, decision.get("groups"))
+                report = confirm(plan, decision.get("groups"), decision.get("rooms"))
             except ValueError:
                 return web._json({"error": "Проверьте выбранные группы, ID и комнаты."}, 422)
         return Response(json.dumps(report, ensure_ascii=False), mimetype="application/json",

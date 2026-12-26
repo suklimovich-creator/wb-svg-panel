@@ -15,7 +15,7 @@ label{display:flex;align-items:center;font-weight:600;gap:8px}input{width:22px;h
 <a href="./">← Панели</a><h1>Отчёты</h1>
 <details class="dup">
 <summary>Дубли устройств</summary>
-<p>Проверка опубликованной конфигурации. Файлы не изменяются. В отчёте видны идентификаторы панелей и элементов, каналы MQTT скрыты.</p>
+<p>Проверка опубликованной конфигурации. Проверка не меняет файлы. Адреса MQTT доступны в карточках и исключены из скачиваемого отчёта.</p>
 <button id="scan" type="button">Сформировать отчёт</button>
 <a id="download" hidden download="device-duplicates.json">Скачать JSON</a>
 <p id="progress" role="status"></p><div id="groups"></div>
@@ -89,11 +89,48 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       if(linkPlan.href)URL.revokeObjectURL(linkPlan.href);
       linkPlan.removeAttribute('href');linkPlan.hidden=true;
     }
+    var extra=Object.create(null), menus=[];
+    var roomsBox=add(box,'details','');
+    roomsBox.open=!plan.rooms.length;
+    add(roomsBox,'summary','Комнаты · добавить в план');
+    add(roomsBox,'p','Предложения по панелям. Новая комната создаётся только при применении связанной группы.');
+    var id=add(add(roomsBox,'label','ID новой комнаты'),'input','');
+    var name=add(add(roomsBox,'label','Название'),'input','');
+    var save=add(roomsBox,'button','Добавить комнату'), list=add(roomsBox,'div','');
+    function refresh(){
+      list.textContent='';
+      Object.keys(extra).forEach(function(k){
+        var line=add(list,'div',extra[k]+' · '+k);
+        add(line,'button','Убрать').onclick=function(){delete extra[k];refresh();};
+      });
+      menus.forEach(function(f){f();});clear();
+    }
+    save.onclick=function(){
+      var k=id.value.trim();
+      if(!k||!name.value.trim()||plan.rooms.indexOf(k)>=0)return alert('Укажите новый ID и название');
+      extra[k]=name.value.trim();id.value=name.value='';refresh();
+    };
+    Object.keys(plan.suggestions).forEach(function(k){
+      add(roomsBox,'button',plan.suggestions[k]+' · '+k).onclick=function(){
+        id.value=k;name.value=plan.suggestions[k];name.focus();
+      };
+    });
     plan.groups.forEach(function(g,index){
       var row=add(box,'details','');
-      add(row,'summary',(g.reasons.length?'Проверить вручную · ':'')+g.ids.join(' / '));
+      add(row,'summary',(g.reasons.length?'Проверить вручную · ':'')+g.kind+' · '+g.ids.join(' / '));
       g.usage.forEach(function(u){
-        add(row,'div',u.id+' · плиток '+(u.tiles||0)+', чипов '+(u.chips||0)+', ссылок '+(u.refs||0)+', привязок к комнатам '+(u.rooms||0));
+        var d=g.details[u.id];
+        add(row,'strong',u.id+' · '+(d.title||'Без названия'));
+        if(d.description)add(row,'div',d.description);
+        d.places.forEach(function(p){
+          add(row,'div',p.location+' · №'+p.position+' · '+p.title+' · '+p.w+' × '+p.h);
+          if(p.imported.length)add(row,'small','Также через разделы · '+p.imported.join(', '));
+        });
+        if(d.channels.length){
+          var more=add(row,'details','');add(more,'summary','MQTT · '+u.id);
+          d.channels.forEach(function(a){add(more,'div',a[0]+(a[1]==='read'?' ← ':' → ')+a[2]);});
+        }
+        add(row,'small',u.id+' · плиток '+(u.tiles||0)+', чипов '+(u.chips||0)+', ссылок '+(u.refs||0)+', привязок к комнатам '+(u.rooms||0));
       });
       if(g.roles.length)add(row,'div','Различаются роли · '+g.roles.join(', '));
       if(g.differences.length)add(row,'div','Разные поля · '+g.differences.join(', '));
@@ -102,12 +139,28 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       var choose=add(row,'label','Включить в план'), tick=add(choose,'input','');
       tick.type='checkbox';
       var main=add(add(row,'label','Основной ID'),'select','');
-      g.ids.forEach(function(k){add(main,'option',k).value=k;});
-      var rooms=g.rooms.length?g.rooms:plan.rooms;
-      var room=add(add(row,'label','ID комнаты'),rooms.length?'select':'input','');
-      if(rooms.length>1)add(room,'option','Выберите').value='';
-      rooms.forEach(function(k){add(room,'option',k).value=k;});
-      decisions.push(function(){return tick.checked?{index:index,primary:main.value,room:room.value.trim()}:null;});
+      var likely=[];
+      g.ids.forEach(function(k){
+        var d=g.details[k],panel=d.places[0].panel;
+        add(main,'option',k+' · '+d.title+' · '+panel).value=k;
+        if(Object.prototype.hasOwnProperty.call(plan.suggestions,panel)||plan.rooms.indexOf(panel)>=0)likely.push(k);
+      });
+      if(likely.length===1){
+        main.value=likely[0];add(row,'small','По размещению на комнатной панели предлагаем '+main.value);
+      }
+      var title=add(add(row,'label','Название устройства'),'input','');
+      title.placeholder='Оставить название из библиотеки';
+      var room=add(add(row,'label','Комната'),'select','');
+      function options(){
+        var old=room.value;
+        room.textContent='';add(room,'option','Выберите комнату').value='';
+        var keys=g.rooms.length?g.rooms:plan.rooms.concat(Object.keys(extra));
+        keys.forEach(function(k){add(room,'option',(extra[k]||plan.labels[k]||k)+' · '+k).value=k;});
+        room.value=keys.indexOf(old)>=0?old:(g.rooms[0]||'');
+      }
+      menus.push(options);options();
+      function pick(){return {index:index,primary:main.value,room:room.value,title:title.value};}
+      decisions.push(function(){return tick.checked?pick():null;});
     });
     if(!decisions.length){add(box,'p','Нет подходящих групп.');return;}
     var submit=add(box,'button','Подтвердить выбор'), note=add(box,'p','');
@@ -118,7 +171,7 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       clear();submit.disabled=true;
       note.textContent='Сверяем файлы…';
       fetch('api/diagnostics/duplicates',{method:'POST',headers:{'X-WB-Editor':'1','Content-Type':'application/json'},
-        body:JSON.stringify({revision:plan.revision,groups:picks})})
+        body:JSON.stringify({revision:plan.revision,groups:picks,rooms:extra})})
         .then(function(r){return r.json();}).then(function(data){
           if(data.error){note.textContent=data.error;return;}
           if(JSON.stringify(picks)!==JSON.stringify(decisions.map(function(fn){return fn();}).filter(Boolean))){
@@ -139,7 +192,7 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
     link.removeAttribute('href');
     progress.textContent='Проверяем конфигурацию…';
     groups.textContent='';
-    fetch('api/diagnostics/duplicates',{method:'POST',headers:{'X-WB-Editor':'1'},cache:'no-store'})
+    fetch('api/diagnostics/duplicates',{method:'POST',headers:{'X-WB-Editor':'1','X-Merge-Details':'1'},cache:'no-store'})
     .then(function(r){return r.json();}).then(function(report){
       if(report.error){progress.textContent=report.error;return;}
       var s=report.summary;
@@ -156,6 +209,7 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
         });
       }
       planUI(report.plan);
+      if(report.plan)report.plan.groups.forEach(function(g){delete g.details;});
       report.groups.forEach(function(g){
         var row=add(groups,'details','');
         add(row,'summary',(titles[g.verdict]||'Проверить')+' · '+g.placements[0].type+' × '+g.placements.length);

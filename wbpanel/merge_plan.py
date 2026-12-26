@@ -59,6 +59,16 @@ def build(doc, placements, clusters, invalid, policy):
         return result
     rooms = data.get("rooms") or {}
     result["rooms"] = sorted(k for k in rooms if safe(k))
+    def label(v):
+        return policy.label(v, "") if isinstance(v, str) and "${" not in v else ""
+
+    result["schema"] = data["schema"]
+    result["labels"] = {k: label(rooms[k].get("title") if isinstance(rooms[k], dict) else rooms[k])
+                        for k in result["rooms"]}
+    panels = data["panels"]
+    result["suggestions"] = {k: label(v.get("title")) or k for k, v in panels.items()
+                             if safe(k) and v.get("tiles") and k not in rooms
+                             and k not in ("home", "all", "main", "saver") and not k.startswith("wall")}
     defs = data.get("elements", {})
     # Read-only sensors have no control cluster. Equal inputs still require review.
     inputs_index = defaultdict(list)
@@ -98,7 +108,33 @@ def build(doc, placements, clusters, invalid, policy):
         visible = set(VIEW) | {"room", "aliases", "source", "step", "unit", "type", "inverted",
                                "invert", "digits", "sensors", "items", "series", "screen", "interactive",
                                "scale_min", "scale_max", "temp_min", "temp_max", "command_on", "command_off"}
-        result["groups"].append(dict(ids=keys, reasons=reasons, roles=[r for r in roles if safe(r)],
+        details = {}
+        for key in keys:
+            spec = defs[key]
+            places, channels = [], set()
+            for item in members:
+                if item["element"] != key:
+                    continue
+                panel, section = item["panel"], item["section"]
+                block = panels[panel]
+                title = label(block.get("title"))
+                location = (title + " · " if title else "") + label(panel)
+                if section is not None:
+                    block = block["sections"][section]
+                    location += " / " + (label(block.get("title")) or str(section + 1))
+                tile = block["tiles"][item["index"]]
+                places.append(dict(location=location, panel=label(panel), position=item["index"]+1,
+                                   imported=[label(x) for x in item["imported_by"]],
+                                   title=label(tile.get("title")), w=label(str(tile.get("w","авто"))),
+                                   h=label(str(tile.get("h","авто")))))
+                if not reasons:
+                    for role, binding in item["rolemap"].items():
+                        for direction, topic in binding.items():
+                            if safe(role) and label(topic) and "://" not in topic:
+                                channels.add((role, direction, topic))
+            details[key] = dict(title=label(spec.get("title")), description=label(spec.get("description")),
+                                places=places, channels=sorted(channels))
+        result["groups"].append(dict(ids=keys, details=details, kind=label(base["type"]), reasons=reasons, roles=[r for r in roles if safe(r)],
             differences=sorted({k if k in visible else "other" for k in changed}),
             preserve=sorted(changed.intersection(VIEW)), rooms=sorted(r for r in assigned if safe(r)),
             usage=[dict(id=k, **usage[k]) for k in keys]))
@@ -111,12 +147,17 @@ def build(doc, placements, clusters, invalid, policy):
     return result
 
 
-def confirm(plan, selections):
+def confirm(plan, selections, additions=None):
     if plan.get("blocked") or not isinstance(selections, list) or not selections:
+        raise ValueError
+    additions = {} if additions is None else additions
+    if not isinstance(additions, dict) or any(
+            not ID.fullmatch(k) or k in plan["rooms"] or not isinstance(v, str)
+            or not v.strip() or len(v)>96 or "${" in v for k,v in additions.items()):
         raise ValueError
     seen, changes = set(), []
     for item in selections:
-        if not isinstance(item, dict) or set(item) != {"index", "primary", "room"}:
+        if not isinstance(item, dict) or set(item) - {"title"} != {"index", "primary", "room"}:
             raise ValueError
         index, main, room = item["index"], item["primary"], item["room"]
         if type(index) is not int or not 0 <= index < len(plan["groups"]):
@@ -124,11 +165,15 @@ def confirm(plan, selections):
         group = plan["groups"][index]
         if (group["reasons"] or main not in group["ids"] or seen.intersection(group["ids"])
                 or not isinstance(room, str) or not ID.fullmatch(room)
-                or plan["rooms"] and room not in plan["rooms"]
+                or plan["rooms"] and room not in plan["rooms"] and room not in additions
                 or group["rooms"] and room not in group["rooms"]):
             raise ValueError
+        title = item.get("title", "")
+        if not isinstance(title, str) or len(title)>128 or "${" in title:
+            raise ValueError
         seen.update(group["ids"])
-        changes.append(dict(primary=main, room=room, preserve=group["preserve"], usage=group["usage"],
+        changes.append(dict(primary=main, title=title.strip(), room=room, preserve=group["preserve"], usage=group["usage"],
                             mapping=[dict(old=k, new=main) for k in group["ids"] if k != main]))
     return dict(version=1, dry_run=True, revision=plan["revision"], changes=changes,
+                rooms={c["room"]: additions[c["room"]] for c in changes if c["room"] in additions},
                 retain_external_ids=True)

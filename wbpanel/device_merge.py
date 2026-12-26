@@ -1,0 +1,160 @@
+"""Publish an explicitly confirmed set of complete library groups."""
+from copy import deepcopy
+from dataclasses import asdict
+import hashlib
+import hmac
+import json
+
+import yaml
+
+from .editor_documents import DocumentError
+from .editor_drafts import Changeset
+from .editor_model import address, tile_lists
+from .editor_operations import _node_at, _serialize
+from .editor_revisions import Conflict
+from .editor_service import SecretPolicy
+from .merge_plan import VIEW, snapshot
+from .references import containers, inputs
+
+
+def transform(doc, plan):
+    data = deepcopy(doc.data)
+    library = data["elements"]
+    rooms = data.setdefault("rooms", {})
+    rooms.update(plan["rooms"])
+    data["schema"] = 4
+    remap, views = {}, {}
+    for change in plan["changes"]:
+        primary, room = change["primary"], change["room"]
+        if room not in rooms:
+            raise DocumentError("Неизвестная комната")
+        keys = [primary] + [pair["old"] for pair in change["mapping"]]
+        for k in keys:
+            remap[k] = primary
+            views[k] = {f: library[k][f] for f in VIEW if f in library[k]}
+        target = library[primary]
+        target["room"] = room
+        # A missing override inherits. Move sparse fields to the placements instead.
+        for f in VIEW:
+            if any(f not in views[k] for k in keys):
+                target.pop(f, None)
+        if change["title"]:
+            target["title"] = change["title"]
+        for k in keys[1:]:
+            del library[k]
+
+    def ref(obj, field):
+        key, _, prop = obj[field].rpartition(".")
+        if key in remap:
+            obj[field] = remap[key] + "." + prop
+
+    def update_inputs(tile):
+        for obj, loc, _, _ in inputs(tile, ()):
+            ref(obj, loc[-1])
+
+    for tile in library.values():
+        update_inputs(tile)
+    for path, block in containers(data["panels"]):
+        for kind in ("tiles", "chips"):
+            for i, item in enumerate(block.get(kind) or []):
+                key = item.get("element")
+                loc = path + (kind, i)
+                if kind == "tiles":
+                    if key is None:
+                        update_inputs(item)
+                        continue
+                    if doc.data["schema"] != 4 or key in remap:
+                        item["id"] = address(doc, path[1], path[3] if len(path)>2 else None, i, item)
+                    if key in remap:
+                        for f, value in views[key].items():
+                            if library[remap[key]].get(f) != value:
+                                item.setdefault(f, value)
+                else:
+                    if loc in getattr(doc, "placement_ids", {}):
+                        if key in remap or item.get("ref", "").rpartition(".")[0] in remap:
+                            item["id"] = doc.placement_ids[loc]
+                    if "ref" in item:
+                        ref(item, "ref")
+                if key in remap:
+                    item["element"] = remap[key]
+    for room in rooms.values():
+        if isinstance(room, dict):
+            for prop, key in room.get("sensors", {}).items():
+                room["sensors"][prop] = remap.get(key, key)
+            if "lights" in room:
+                room["lights"] = list(dict.fromkeys(remap.get(k,k) for k in room["lights"]))
+    switches = (data.get("voice") or {}).get("switches", [])
+    for i, value in enumerate(switches):
+        key = value[len("library:"):]
+        if value.startswith("library:") and key in remap:
+            switches[i] = "library:" + remap[key]
+    return data
+
+
+def changeset(doc, updated):
+    """Edit original tagged nodes. Never dump a resolved config or a secret."""
+    roots = {}
+
+    def node(path):
+        origin = doc.origins[path]
+        file = origin.file
+        if file in doc.secret_files:
+            raise DocumentError("Закрытый файл")
+        if file not in roots:
+            roots[file] = yaml.compose(doc.files[file], Loader=yaml.SafeLoader)
+        return _node_at(roots[file], origin.physical_path)
+
+    def fresh(value):
+        return yaml.compose(yaml.safe_dump(value, allow_unicode=True))
+
+    def patch(path, before, after):
+        if before == after:
+            return
+        if isinstance(before, dict) and isinstance(after, dict):
+            if before.keys() != after.keys():
+                obj = node(path)
+                obj.value[:] = [(k,v) for k,v in obj.value if k.value not in before or k.value in after]
+                for k,v in after.items():
+                    if k not in before:
+                        obj.value.append((fresh(k), fresh(v)))
+            for k in before.keys() & after.keys():
+                patch(path+(k,), before[k], after[k])
+        elif isinstance(before, list) and len(before)==len(after):
+            for i, value in enumerate(before):
+                patch(path+(i,), value, after[i])
+        else:
+            obj = node(path)
+            if obj.tag.startswith("!") or isinstance(before, str) and "${" in obj.value:
+                raise DocumentError("Защищённое поле")
+            new = fresh(after)
+            obj.tag, obj.value = new.tag, new.value
+            if isinstance(obj, yaml.ScalarNode):
+                obj.style = new.style
+
+    patch((), doc.data, updated)
+    return Changeset({p.relative_to(doc.root.parent): _serialize(root) for p,root in roots.items()})
+
+
+def apply_plan(service, plan, key):
+    store = service.store(create=True)
+    old, draft = store.draft_with_config(managed=True)
+    doc = old.documents
+    if hmac.new(key, snapshot(doc).encode(), hashlib.sha256).hexdigest() != plan["revision"]:
+        raise Conflict("Конфигурация изменилась")
+    policy = SecretPolicy(old)
+    for value in list(plan["rooms"].values()) + [v for c in plan["changes"] for v in (c["title"],c["room"])]:
+        if policy.contains(value):
+            raise DocumentError("Защищённое поле")
+    updated = transform(doc, plan)
+    draft.changeset = changeset(doc, updated)
+    candidate, summary = store.candidate(draft)
+    if json.dumps(candidate.documents.data, ensure_ascii=False, default=str) != json.dumps(
+            updated, ensure_ascii=False, default=str):
+        raise DocumentError("Неоднозначное изменение YAML")
+    # Compare resolved tile order, geometry, controls and state bindings.
+    def signature(cfg):
+        return [(path, [{k:v for k,v in item.items() if k != "room"} for item in tiles])
+                for path, _, tiles in tile_lists(cfg.panels, legacy=True)]
+    if signature(candidate) != signature(old):
+        raise DocumentError("Изменились плитки")
+    return asdict(store.publish(draft, device_merge=True))

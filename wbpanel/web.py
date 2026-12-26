@@ -342,6 +342,10 @@ def main():
         level=logging.INFO, stream=sys.stdout,
         format="%(asctime)s %(levelname)-7s %(message)s")
 
+    from pathlib import Path
+    if (Path(CONFIG_PATH).resolve().parent / "data/editor/journal.json").exists():
+        from .editor_revisions import RevisionStore
+        RevisionStore(CONFIG_PATH, create=False).history()  # recover under exclusive lock
     config = Config(CONFIG_PATH)
     # Свои темы (с 1.25): папка themes/ рядом с config.yaml, или своя -
     # themes_dir в конфиге. Перечитывается сама, когда файлы меняются.

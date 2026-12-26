@@ -303,9 +303,9 @@ class RevisionStore:
         except Exception:
             raise DocumentError("Не удалось проверить разрешённую конфигурацию") from None
 
-    def publish(self, draft, *, migrate=False):
+    def publish(self, draft, *, migrate=False, device_merge=False):
         with self._locked():
-            return self._publish(draft, migrate=migrate)
+            return self._publish(draft, migrate=migrate, device_merge=device_merge)
 
     def inspect(self, draft, *, migrate=False):
         with self._locked():
@@ -337,7 +337,7 @@ class RevisionStore:
             return self._publish(draft, candidate_only=True, verify=verify)
 
     def _publish(self, draft, *, migrate=False, source=None, preview=False,
-                 candidate_only=False, verify=True, managed=False):
+                 candidate_only=False, verify=True, managed=False, device_merge=False):
         from .editor_migration import id_changes, verify_migration
 
         def check_base():
@@ -404,7 +404,7 @@ class RevisionStore:
             if draft._restore:
                 modes.update(self._manifest(source)["modes"])
             revision = self._revision(uuid.uuid4().hex, draft.base_revision,
-                                      "migration" if migrate else "rollback" if source else "publish",
+                                      "device_merge" if device_merge else "migration" if migrate else "rollback" if source else "publish",
                                       source)
             journal = {"base": revision.parent, "next": revision.id,
                        "files": {}}

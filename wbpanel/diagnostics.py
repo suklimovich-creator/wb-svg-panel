@@ -112,8 +112,34 @@ def duplicates():
                 return web._json({"error": "Конфигурация изменилась. Повторите проверку."}, 409)
             try:
                 report = confirm(plan, decision.get("groups"), decision.get("rooms"))
-            except ValueError:
+            except (TypeError, ValueError):
                 return web._json({"error": "Проверьте выбранные группы, ID и комнаты."}, 422)
+            if decision.get("apply") is True:
+                from .device_merge import apply_plan
+                from .editor_documents import DocumentError
+                from .editor_revisions import Conflict
+                from .web_editor import _service, _editor_request
+                if decision.get("replace_ids") is not True or len(report["changes"]) != 1:
+                    return web._json({"error": "Подтвердите замену ID одного устройства."}, 422)
+                request_context = _editor_request.set(True)
+                try:
+                    with web.config._lock:
+                        revision = apply_plan(_service(), report, _plan_key)
+                    try:
+                        web.config.reload(force=True)
+                    except Exception:
+                        _service().rollback(revision["parent"], revision["id"])
+                        web.config.reload(force=True)
+                        return web._json({"error": "Загрузка не удалась. Восстановлена резервная копия."}, 500)
+                    report = {"revision": revision, "applied": True}
+                except Conflict:
+                    return web._json({"error": "Файлы изменились. Сформируйте отчёт заново."}, 409)
+                except (DocumentError, ValueError, TypeError, KeyError, AttributeError):
+                    return web._json({"error": "Не удалось проверить миграцию. Проверьте схему, привязки и YAML в редакторе."}, 422)
+                except OSError:
+                    return web._json({"error": "Ошибка записи. Проверьте историю перед повтором."}, 500)
+                finally:
+                    _editor_request.reset(request_context)
         return Response(json.dumps(report, ensure_ascii=False), mimetype="application/json",
                         headers={"Cache-Control": "private, no-store"})
     except subprocess.TimeoutExpired:

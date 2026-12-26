@@ -115,6 +115,24 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
         id.value=k;name.value=plan.suggestions[k];name.focus();
       };
     });
+    function apply(button,picks){
+      if(picks.some(function(p){return !p.room;}))return alert('Выберите комнату.');
+      var description=picks.map(function(p){
+        var g=plan.groups[p.index];
+        return g.ids.join(', ')+' → '+p.primary+' · '+(p.title||g.details[p.primary].title)+' · '+(extra[p.room]||plan.labels[p.room]||p.room);
+      }).join('\n');
+      var warning=plan.schema===4?'':'Вся конфигурация перейдёт на схему 4. Проверьте доступ MCP и ESP32.\n';
+      if(!confirm(warning+description+'\nБудут сохранены размещения и создана резервная копия. Старые ID дублей удалятся. Проверьте внешние ссылки. Форматирование и комментарии изменённых файлов могут быть потеряны. Применить?'))return;
+      button.disabled=true;scan.disabled=true;
+      fetch('api/diagnostics/duplicates',{method:'POST',headers:{'X-WB-Editor':'1','Content-Type':'application/json'},
+        body:JSON.stringify({revision:plan.revision,groups:picks,rooms:extra,apply:true,replace_ids:true})})
+      .then(function(r){return r.json();}).then(function(data){
+        if(!data.applied){alert(data.error||'Проверьте историю.');return;}
+        alert('Применено. Резервная копия в истории редактора.');
+        scan.disabled=false;scan.click();
+      }).catch(function(){alert('Ответ не получен. Проверьте историю перед повтором.');})
+      .then(function(){button.disabled=false;scan.disabled=false;});
+    }
     plan.groups.forEach(function(g,index){
       var row=add(box,'details','');
       add(row,'summary',(g.reasons.length?'Проверить вручную · ':'')+g.kind+' · '+g.ids.join(' / '));
@@ -160,6 +178,8 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       }
       menus.push(options);options();
       function pick(){return {index:index,primary:main.value,room:room.value,title:title.value};}
+      var single=add(row,'button','Применить это устройство');
+      single.onclick=function(){apply(single,[pick()]);};
       decisions.push(function(){return tick.checked?pick():null;});
     });
     if(!decisions.length){add(box,'p','Нет подходящих групп.');return;}
@@ -209,7 +229,7 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
         });
       }
       planUI(report.plan);
-      if(report.plan)report.plan.groups.forEach(function(g){delete g.details;});
+      if(report.plan)report.plan=JSON.parse(JSON.stringify(report.plan,function(k,v){return k==='details'?undefined:v;}));
       report.groups.forEach(function(g){
         var row=add(groups,'details','');
         add(row,'summary',(titles[g.verdict]||'Проверить')+' · '+g.placements[0].type+' × '+g.placements.length);

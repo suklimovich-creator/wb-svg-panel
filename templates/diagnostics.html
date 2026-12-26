@@ -18,6 +18,7 @@ label{display:flex;align-items:center;font-weight:600;gap:8px}input{width:22px;h
 <p>Проверка опубликованной конфигурации. Проверка не меняет файлы. Адреса MQTT доступны в карточках и исключены из скачиваемого отчёта.</p>
 <button id="scan" type="button">Сформировать отчёт</button>
 <a id="download" hidden download="device-duplicates.json">Скачать JSON</a>
+<details id="mergeHistory"><summary>История объединений</summary><div id="historyRows"></div></details>
 <p id="progress" role="status"></p><div id="groups"></div>
 </details>
 <h2>Замеры панели</h2>
@@ -73,13 +74,39 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
   var scan=document.getElementById('scan'),link=document.getElementById('download');
   var progress=document.getElementById('progress'),groups=document.getElementById('groups');
   var titles={duplicate:'Возможный дубль',conflict:'Конфликт',repeated:'Повторное размещение',partial:'Совпадение датчиков'};
+  var historyBox=document.getElementById('mergeHistory'), historyRows=document.getElementById('historyRows');
+  function historyList(){
+    historyRows.textContent='Загрузка…';
+    fetch('api/editor/revisions',{cache:'no-store'}).then(function(r){return r.json();}).then(function(data){
+      var rows=data.revisions.filter(function(r){return r.action==='device_merge';});
+      historyRows.textContent=rows.length?'Откат всей последней операции доступен, пока нет более новых правок.':'Пока нет объединений.';
+      rows.forEach(function(r){
+        var line=add(historyRows,'section','');
+        add(line,'strong',new Date(r.timestamp).toLocaleString());
+        add(line,'div',r.source||'Объединение устройства');
+        if(data.revisions.some(function(x){return x.action==='rollback'&&x.source===r.parent&&x.parent===r.id;}))
+          add(line,'small','Отменено');
+        if(r.id!==data.head||!data.revisions.some(function(x){return x.id===r.parent;}))return;
+        var undo=add(line,'button','Откатить объединение');
+        undo.onclick=function(){
+          if(!confirm('Восстановить все файлы до этой операции? Будут отменены все группы данного шага.'))return;
+          undo.disabled=true;
+          fetch('api/editor/rollback',{method:'POST',headers:{'X-WB-Editor':'1','Content-Type':'application/json'},
+            body:JSON.stringify({revision:r.parent,base_revision:r.id,confirm:true})})
+          .then(function(res){if(!res.ok)throw Error();historyList();scan.click();})
+          .catch(function(){alert('Проверьте историю редактора и активную версию.');historyList();});
+        };
+      });
+    }).catch(function(){historyRows.textContent='Не удалось получить историю.';});
+  }
+  historyBox.ontoggle=function(){if(historyBox.open)historyList();};
   function planUI(plan){
     if(!plan)return;
     var box=add(groups,'section',''), decisions=[], linkPlan=add(box,'a','Скачать пробный план');
     linkPlan.hidden=true;linkPlan.download='device-merge-plan.json';
     add(box,'h3','Пробное объединение');
     if(plan.blocked){add(box,'p','Для плана нужна корректная библиотека схемы 2, 3 или 4.');return;}
-    add(box,'p','Выберите группы, основной ID и комнату. Подтверждение создаёт только план. YAML останется без изменений.');
+    add(box,'p','Выберите группы, основной ID и комнату. «Подтвердить выбор» создаёт пробный план. Только «Применить» меняет YAML. Сохраните незавершённый выбор перед обновлением отчёта.');
     var reasons={inline:'есть встроенные плитки',composite:'составное устройство или особый тип',
       roles:'разные роли или каналы',definition:'разные настройки',protected:'защищённые поля',room:'конфликт комнат'};
     (plan.water||[]).forEach(function(w){
@@ -129,7 +156,7 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       .then(function(r){return r.json();}).then(function(data){
         if(!data.applied){alert(data.error||'Проверьте историю.');return;}
         alert('Применено. Резервная копия в истории редактора.');
-        scan.disabled=false;scan.click();
+        if(historyBox.open)historyList();scan.disabled=false;scan.click();
       }).catch(function(){alert('Ответ не получен. Проверьте историю перед повтором.');})
       .then(function(){button.disabled=false;scan.disabled=false;});
     }
@@ -184,6 +211,12 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
     });
     if(!decisions.length){add(box,'p','Нет подходящих групп.');return;}
     var submit=add(box,'button','Подтвердить выбор'), note=add(box,'p','');
+    var batch=add(box,'button','Применить выбранные');
+    batch.onclick=function(){
+      var picks=decisions.map(function(fn){return fn();}).filter(Boolean);
+      if(!picks.length)return alert('Отметьте устройства в плане.');
+      apply(batch,picks);
+    };
     box.oninput=box.onchange=function(){clear();note.textContent='';};
     submit.onclick=function(){
       var picks=decisions.map(function(fn){return fn();}).filter(Boolean);

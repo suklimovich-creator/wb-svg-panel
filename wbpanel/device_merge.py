@@ -147,14 +147,30 @@ def apply_plan(service, plan, key):
             raise DocumentError("Защищённое поле")
     updated = transform(doc, plan)
     draft.changeset = changeset(doc, updated)
-    candidate, summary = store.candidate(draft)
+    candidate, _ = store.candidate(draft)
     if json.dumps(candidate.documents.data, ensure_ascii=False, default=str) != json.dumps(
             updated, ensure_ascii=False, default=str):
         raise DocumentError("Неоднозначное изменение YAML")
     # Compare resolved tile order, geometry, controls and state bindings.
     def signature(cfg):
-        return [(path, [{k:v for k,v in item.items() if k != "room"} for item in tiles])
-                for path, _, tiles in tile_lists(cfg.panels, legacy=True)]
+        rows = []
+        for path, _, tiles in tile_lists(cfg.panels, legacy=True):
+            for i, tile in enumerate(tiles):
+                item = deepcopy(tile)
+                item.pop("room", None)
+                # Compare compiled channels, units and flags after remapping refs.
+                for obj, loc, _, _ in inputs(item, ()):
+                    del obj[loc[-1]]
+                if cfg is old and "title" not in item:
+                    key = candidate.documents.data_at(path + (i,)).get("element")
+                    for c in plan["changes"]:
+                        if c["primary"] == key and c["title"]:
+                            item["title"] = c["title"]
+                rows.append((path, i, item))
+        return rows
     if signature(candidate) != signature(old):
         raise DocumentError("Изменились плитки")
-    return asdict(store.publish(draft, device_merge=True))
+    summary = " / ".join(", ".join(pair["old"] for pair in change["mapping"]) +
+                         " → " + change["primary"] + " · " + change["room"]
+                         for change in plan["changes"])
+    return asdict(store.publish(draft, device_merge=summary))

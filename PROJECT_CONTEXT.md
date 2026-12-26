@@ -75,7 +75,7 @@ SVG-панели умного дома для контроллеров Wiren Boa
   tests/element_contract_check.py (оба в CI).
 
 ## Версия и релиз
-Текущая: 1.134.0. Источник — `__version__` в wbpanel/__init__.py,
+Текущая: 1.134.1. Источник — `__version__` в wbpanel/__init__.py,
 сверяется с первой записью CHANGELOG.md. Релиз: поднять `__version__`, дописать
 CHANGELOG.md, commit+push в main; тег v<версия> ставит CI (.github/workflows/tag.yml)
 после пуша (если тега ещё нет), update.sh на контроллере обновляется по тегам.

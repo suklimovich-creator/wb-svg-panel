@@ -405,7 +405,7 @@ class RevisionStore:
                 modes.update(self._manifest(source)["modes"])
             revision = self._revision(uuid.uuid4().hex, draft.base_revision,
                                       "device_merge" if device_merge else "migration" if migrate else "rollback" if source else "publish",
-                                      source)
+                                      device_merge or source)
             journal = {"base": revision.parent, "next": revision.id,
                        "files": {}}
             _replace(self.journal, _json(journal))

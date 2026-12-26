@@ -119,8 +119,8 @@ def duplicates():
                 from .editor_documents import DocumentError
                 from .editor_revisions import Conflict
                 from .web_editor import _service, _editor_request
-                if decision.get("replace_ids") is not True or len(report["changes"]) != 1:
-                    return web._json({"error": "Подтвердите замену ID одного устройства."}, 422)
+                if decision.get("replace_ids") is not True:
+                    return web._json({"error": "Подтвердите замену выбранных ID."}, 422)
                 request_context = _editor_request.set(True)
                 try:
                     with web.config._lock:

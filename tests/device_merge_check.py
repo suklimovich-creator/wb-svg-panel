@@ -74,6 +74,17 @@ d: {type: switch, channel: sw/K2, title: D}
         post(dict(revision=revision["parent"], base_revision=revision["id"], confirm=True),
              target="/api/editor/rollback")
         assert runtime.panels==previous and [path.read_bytes(), lib.read_bytes()] == original
+        if schema == 3:
+            pair = dict(body, groups=[pick("x"),pick("c")])
+            post(dict(pair, groups=[pick("x"),dict(pick("c"),room="bad id")]),422)
+            assert [path.read_bytes(),lib.read_bytes()] == original
+            rev = post(pair)["revision"]
+            assert set(runtime.documents.data["elements"]) == {"x","c"}
+            assert "y → x" in rev["source"] and "d → c" in rev["source"]
+            assert client.get("/api/editor/revisions").json["revisions"][0]==rev
+            post(dict(revision=rev["parent"],base_revision=rev["id"],confirm=True),
+                 target="/api/editor/rollback")
+            assert [path.read_bytes(),lib.read_bytes()] == original
 
 
 for version in (2,3,4):
@@ -81,3 +92,31 @@ for version in (2,3,4):
         scenario(Path(tmp),version)
 assert not sent
 print("OK device migration")
+
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / 'config.yaml'
+    path.write_text("""schema: 4
+rooms: {a: {title: A, lights: [x,y]}}
+voice: {mode: preview, panels: [home], switches: ['library:y']}
+elements:
+  x: {type: switch, channel: sw/K1}
+  y: {type: switch, channel: sw/K1}
+panels:
+  home:
+    chips: [{element: y}, {ref: y.power}]
+    tiles: [{element: x}, {element: y}]
+""")
+    runtime = Config(str(path))
+    with patch.object(web, "config", runtime):
+        plan = post()["plan"]
+        ids = runtime.documents.placement_ids
+        post(dict(revision=plan["revision"], apply=True, replace_ids=True,
+                  groups=[dict(index=0, primary="x", room="a", title="Лампа")]))
+        assert ids == runtime.documents.placement_ids
+        data = runtime.documents.data
+        assert data["rooms"]["a"]["lights"] == ["x"]
+        assert data["voice"]["switches"] == ["library:x"]
+        assert data["panels"]["home"]["chips"][1]["ref"] == "x.power"
+        assert data["panels"]["home"]["chips"][0]["element"] == "x"
+        assert data["elements"]["x"]["title"] == "Лампа"
+assert not sent

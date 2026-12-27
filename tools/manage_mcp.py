@@ -169,9 +169,14 @@ def manage(action):
             raise RuntimeError("Панель не слушает порт MCP")
         os.environ.update(WB_MCP_TOKEN=key, WB_MCP_PORT=str(port))
         mcp_probe.probe()
-        print("MCP http://127.0.0.1:%d/mcp · управление /integrations/mcp" % port)
-        if ADMIN in changes:
-            print("Ключ администратора сохранён в", ADMIN)
+        print("MCP только на контроллере · http://127.0.0.1:%d/mcp" % port)
+        print("С телефона или ПК откройте список панелей по HTTPS → Менеджер MCP.")
+        if ADMIN.is_file():
+            print("Ключ для входа в менеджер · WB_MCP_ADMIN в", ADMIN)
+        elif active.get("WB_MCP_ADMIN"):
+            print("Для входа используйте WB_MCP_ADMIN из настроек службы.")
+        if access.is_file():
+            print("Токен внешнего клиента · поле key в", access)
 
     if changes:
         apply(changes, verify, access, saved)

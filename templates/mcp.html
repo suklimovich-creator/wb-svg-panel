@@ -22,10 +22,20 @@ sh update.sh --enable-mcp</pre>
 <button id="copy-setup">Скопировать команды</button>
 <p>После успешного запуска откройте на контроллере <code>/etc/wb-panel-mcp-admin.env</code>. Сохраните ключ у себя и обновите страницу. Не отправляйте ключ в чат.</p>
 {% else %}
-<p>Войдите с ключом WB_MCP_ADMIN. Начните с чтения, проверьте каталог и только затем при необходимости разрешите управление.</p>
+<p>Для проверки с телефона оставайтесь на этой странице. Менеджер сам подключается к MCP на контроллере. Начните с режима чтения.</p>
 {% endif %}</section>
 <section><h2>Настройки и проверка</h2>
-<p>Используйте HTTPS или локальный SSH-туннель. Отдельный ключ WB_MCP_ADMIN задаётся в службе панели.</p>
+<p>Откройте менеджер по HTTPS, в том числе через Wiren Board Cloud. Для входа нужен ключ администратора WB_MCP_ADMIN.</p>
+<details{% if admin_ready %} open{% endif %}><summary>Где взять ключ администратора?</summary>
+<p>После стандартной установки выполните в терминале контроллера от root</p>
+<pre>sed -n 's/^WB_MCP_ADMIN=//p' /etc/wb-panel-mcp-admin.env</pre>
+<p>Вставьте полученную строку в поле ниже и нажмите «Войти». Не присылайте ключ в чат. При ручной настройке используйте значение WB_MCP_ADMIN из настроек службы.</p></details>
+<details><summary>Как подключить внешний клиент или Hermes?</summary>
+<p>127.0.0.1 означает само устройство. На телефоне этот адрес ведёт на телефон. Для проверки через менеджер туннель не нужен.</p>
+<p>Для отдельного клиента на ПК с доступом по SSH запустите на ПК следующую команду. Замените user и wb-host на логин и адрес контроллера.</p>
+<pre>ssh -N -L 127.0.0.1:18099:127.0.0.1:{{runtime.port or 8099}} user@wb-host</pre>
+<p>Оставьте терминал открытым. На этом ПК укажите <code>http://127.0.0.1:18099/mcp</code>. Для Hermes в Docker туннель нужен в сети контейнера.</p>
+<p>Для клиента нужен отдельный Bearer-токен. При стандартной установке он хранится в поле key файла data/mcp-access.json рядом с конфигурацией. «Сменить токен» покажет новый ключ один раз и отключит прежний у всех клиентов.</p></details>
 <input type="password" id="admin" autocomplete="off" placeholder="Ключ администратора" aria-label="Ключ администратора">
 <button id="connect">Войти</button>
 <div id="controls" hidden>
@@ -43,7 +53,7 @@ sh update.sh --enable-mcp</pre>
 <script src="../static/mcp.js?v={{version}}" defer></script>
 <section id="initial">Панель {{version}} · MQTT {{'подключён' if connected else 'отключён'}}<br>
 <strong>{% if runtime.error %}Ошибка запуска. Проверьте токен и порт в журнале службы.
-{% elif runtime.running %}127.0.0.1:{{runtime.port}}/mcp · {{'управление разрешено' if runtime.write and enabled else 'только чтение' if enabled else 'доступ отключён'}}
+{% elif runtime.running %}Только на контроллере · http://127.0.0.1:{{runtime.port}}/mcp · {{'управление разрешено' if runtime.write and enabled else 'только чтение' if enabled else 'доступ отключён'}}
 {% else %}Сервер остановлен{% endif %}</strong>
 {% if enabled != runtime.running %}<p>После изменения конфигурации перезапустите службу панели.</p>{% endif %}
 {% if not enabled %}<p>MCP отключён в конфигурации.</p>{% endif %}</section>

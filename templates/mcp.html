@@ -1,25 +1,36 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Диагностика MCP</title>
+<title>Менеджер MCP</title>
 <style>
 body{font:16px/1.5 system-ui,sans-serif;background:#101b28;color:#edf4fd;max-width:980px;margin:auto;padding:20px}
 a,strong{color:#74dece}section,article{background:#1b2b3d;padding:16px;margin:12px 0;border-radius:12px;overflow-wrap:anywhere}
 h2,h3{margin:0}small{color:#bad0e6}input{font:inherit;padding:9px;width:100%;box-sizing:border-box;border-radius:8px}
 </style>
 <a href="../">← Панели</a> · <a href="">Обновить</a>
-<h1>Диагностика MCP</h1>
+<h1>Менеджер MCP</h1>
 <style>
 button,select{font:inherit;background:#28425b;color:white;border:0;border-radius:8px;margin:6px 0;padding:10px;max-width:100%}
 button{background:#74dece;color:#101b28;cursor:pointer}button:disabled{opacity:.55}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}#issued{color:#ffd697}
 </style>
+<section><h2>Встроенный сервер MCP</h2>
+<p>{{ 'Запущен' if runtime.running else 'Не запущен' }} · {{ 'Управление настроено' if admin_ready else 'Нужна первичная настройка' }}</p>
+{% if not admin_ready %}
+<p>Для голосового ввода MCP не нужен. Для подключения внешнего помощника один раз выполните на контроллере от root следующие команды. Служба панели может перезапуститься.</p>
+<pre id="setup">cd /mnt/data/wb-svg-panel
+sh update.sh --enable-mcp</pre>
+<button id="copy-setup">Скопировать команды</button>
+<p>После успешного запуска откройте на контроллере <code>/etc/wb-panel-mcp-admin.env</code>. Сохраните ключ у себя и обновите страницу. Не отправляйте ключ в чат.</p>
+{% else %}
+<p>Войдите с ключом WB_MCP_ADMIN. Начните с чтения, проверьте каталог и только затем при необходимости разрешите управление.</p>
+{% endif %}</section>
 <section><h2>Настройки и проверка</h2>
 <p>Используйте HTTPS или локальный SSH-туннель. Отдельный ключ WB_MCP_ADMIN задаётся в службе панели.</p>
 <input type="password" id="admin" autocomplete="off" placeholder="Ключ администратора" aria-label="Ключ администратора">
 <button id="connect">Войти</button>
 <div id="controls" hidden>
 <select id="mode" aria-label="Доступ"><option value="off">Отключён</option><option value="read">Чтение</option><option value="write">Чтение и управление</option></select>
-<button id="save">Применить</button> <button id="rotate">Сменить токен</button>
+<button id="start-read" hidden>Запустить для чтения</button> <button id="save">Применить</button> <button id="rotate">Сменить токен</button>
 <pre id="issued"></pre>
 <div id="test" hidden>
 <h3>Проверка через MCP</h3>

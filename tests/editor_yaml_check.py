@@ -14,6 +14,7 @@ def run():
     with root.open("a", encoding="utf-8") as fp:
         fp.write("defaults: &common\n  title: Дом\nrooms:\n  room:\n    <<: *common\n  a: &name Зал\n  b: *name\n")
         fp.write("screens:\n  display: &shared_panel {panel: room}\n  other: *shared_panel\n")
+        fp.write("# panel example\n  third: {panel: room, title: wall-panel}\n")
     initial = root.read_bytes()
     prefix = "/api/editor"
 
@@ -34,6 +35,7 @@ def run():
     for name in ("secrets.yaml", "../managed.yaml", str(root), "data/editor/lock"):
         edit(name=name, status=404)
     source = doc["text"]
+    assert "wall-panel" not in source and "# __WB_COMMENT_" in source
     assert sentinel not in source
     assert "panel: room" in source and "*shared_panel" in source
     assert edit(source.replace("panel: room", "panel: panel"), status=422)["error"]["code"] == "protected_output"

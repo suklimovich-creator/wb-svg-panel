@@ -1,6 +1,13 @@
 (function(){
  'use strict';
  function el(id){return document.getElementById(id);}
+ if(el('copy-setup'))el('copy-setup').onclick=function(){
+   var b=this;
+   function select(){var r=document.createRange(),s=window.getSelection();r.selectNodeContents(el('setup'));s.removeAllRanges();s.addRange(r);}
+   if(!navigator.clipboard){select();return;}
+   navigator.clipboard.writeText(el('setup').textContent).then(function(){b.textContent='Скопировано';},select);
+ };
+ el('start-read').onclick=function(){el('mode').value='read';save(false);};
  var items=[],busy=false;
  function option(field,text,value){field.add(new Option(text,value));}
  function request(data,done){
@@ -31,6 +38,7 @@
    el('initial').hidden=true;
    el('controls').hidden=false;
    el('mode').value=s.running?(s.write?'write':'read'):'off';
+   el('start-read').hidden=s.running;
    el('test').hidden=!s.running;
    el('issued').textContent=r.issued?'Скопируйте токен сейчас, он показан один раз\n'+r.issued:'';
    items=[];el('device').options.length=0;choose();

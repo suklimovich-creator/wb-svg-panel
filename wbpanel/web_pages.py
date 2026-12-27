@@ -170,7 +170,7 @@ def index():
  <a href="editor?view=merge">Объединение устройств</a>
  <a href="channels">Каналы MQTT</a>
  <a href="check">Проверка конфига</a>
- <a href="integrations/mcp">Диагностика MCP</a>
+ <a href="integrations/mcp">Менеджер MCP</a>
  <a href="themes">Темы</a>
  <a href="docs">Инструкция</a>
  <a href="healthz">Состояние сервиса</a>
@@ -665,6 +665,7 @@ def mcp_diagnostics():
         except Exception:
             failed = True
     body = web._template("mcp.html").render(enabled=enabled, runtime=status(),
+        admin_ready=len(os.getenv("WB_MCP_ADMIN", "")) >= 32,
         connected=state.connected, catalog=catalog, failed=failed, version=__version__)
     return Response(body, headers={"Cache-Control": "no-store"})
 

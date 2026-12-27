@@ -35,7 +35,7 @@ class _SourceLoader(_Loader):
         return node
 
 
-def inspect(text, root, *, restore=None):
+def inspect(text, root, *, restore=None, policy=None):
     """Mask restricted values. Accept their placeholders only in the same position."""
     try:
         tree = yaml.compose(text, Loader=_SourceLoader)
@@ -54,7 +54,12 @@ def inspect(text, root, *, restore=None):
         if len(path) > 60:
             reject("Слишком глубокая вложенность.", node)
         key = str(path[-1]) if path else ""
-        if ((root and len(path) == 1 and key not in ROOT) or PRIVATE.search(key)
+        # Mask existing collisions, never accept new plaintext on write.
+        collision = (restore is not None and path in restore) or (
+            policy is not None and isinstance(node, yaml.ScalarNode)
+            and node.tag not in ("!include", "!alias")
+            and policy.contains(node.value))
+        if (collision or (root and len(path) == 1 and key not in ROOT) or PRIVATE.search(key)
                 or (isinstance(node, yaml.ScalarNode) and "://" in node.value)):
             a, b = node.start_mark.index, node.end_mark.index
             raw = text[a:b].rstrip()
@@ -90,6 +95,29 @@ def inspect(text, root, *, restore=None):
         elif node.tag.startswith("!") or "${" in node.value:
             refs[("link", path)] = (node.tag, node.value if node.tag.startswith("!") else yamlx._SUB.findall(node.value))
     visit(tree, ())
+    # Comments occupy scanner gaps. Never treat a # inside a scalar as a comment.
+    if (policy and policy.contains(text)) or restore:
+        end = 0
+        count = 0
+        for token in yaml.scan(text, Loader=_Loader):
+            for match in re.finditer(r"#[^\r\n]*", text[end:token.start_mark.index]):
+                start = end + match.start()
+                if any(a <= start < b for a,b,_ in spans):
+                    continue
+                raw = match.group()
+                key = ("#comment", count, None)
+                if restore is None and policy and policy.contains(raw):
+                    marker = "# __WB_COMMENT_%d__" % count
+                    locks[key] = (marker, raw)
+                    spans.append((start, start + len(raw), marker))
+                elif restore and key in restore:
+                    if raw != restore[key][0]:
+                        reject("Оставьте защищённый комментарий на месте.")
+                    locks[key] = restore[key]
+                    spans.append((start, start + len(raw), restore[key][1]))
+                count += 1
+            end = max(end, token.end_mark.index)
+        spans.sort()
     if restore is not None and locks != restore:
         reject("Нельзя удалять защищённые поля.")
     chunks, offset = [], 0
@@ -240,7 +268,7 @@ def edit(service, key, version, name, text):
             raise EditorError("yaml_size", "Файл больше 256 КиБ.", 413)
         try:
             original = raw.decode("utf-8")
-            visible, locks, refs = inspect(original, path == docs.root)
+            visible, locks, refs = inspect(original, path == docs.root, policy=policy)
             _check_visible(policy, visible, paths)
             if text is None:
                 return dict(files=sorted(paths), file=name, text=visible, draft_version=version)
@@ -253,7 +281,7 @@ def edit(service, key, version, name, text):
             if refs != links:
                 reject("Сохраните исходные якоря, ссылки, !include, !secret и подстановки на своих местах.")
             # A placeholder cannot change the structure of its protected subtree.
-            checked, same, _ = inspect(restored, path == docs.root)
+            checked, same, _ = inspect(restored, path == docs.root, policy=policy)
             if checked != text or same != locks or len(restored.encode()) > LIMIT:
                 reject("Проверьте служебные поля и размер файла.")
             changes = dict(session.draft.changeset._files)

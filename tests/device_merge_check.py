@@ -20,11 +20,13 @@ def post(body=None, code=200, target=url):
     return reply.json
 
 
-def scenario(folder, schema):
+def scenario(folder, schema, interactive=True):
     path = folder / "config.yaml"
     lib = folder / "elements.yaml"
     path.write_text(f"""schema: {schema}
+interactive: {str(interactive).lower()}
 elements: !include elements.yaml
+screens: {{panel-demo: main}}
 panels:
   kitchen: {{tiles: [{{element: x}}, {{element: c}}]}}
   main: {{tiles: [{{element: y, h: 2}}, {{element: d}}]}}
@@ -38,6 +40,12 @@ d: {type: switch, channel: sw/K2, title: D}
     runtime = Config(str(path))
     with patch.object(web, "config", runtime):
         previous = runtime.panels
+        def screen():
+            response = client.get("/api/screen/panel-demo")
+            assert response.status_code == 200 and response.json["version"] == 1
+            return response.json
+        before = screen()
+        assert len(before["pages"][0]["tiles"]) == 2
         stable = address(runtime.documents, "main", None, 0, {"element":"y"})
         plan = post()["plan"]
         def pick(key):
@@ -75,6 +83,16 @@ d: {type: switch, channel: sw/K2, title: D}
         assert {"scan","load","transform","validate","compare","save","reload","total"} <= applied["timings_ms"].keys()
         revision = applied["revision"]
         assert revision["action"] == "device_merge"
+        after = screen()
+        if interactive:
+            assert after == before
+            assert after["pages"][0]["tiles"][0]["cmd"] == "/devices/sw/controls/K1/on"
+        else:
+            assert schema == 3 and "cmd" in before["pages"][0]["tiles"][0]
+            assert "/on" not in str(after)
+            for original_tile, passive in zip(before["pages"][0]["tiles"], after["pages"][0]["tiles"]):
+                assert passive["type"] == "info" and "pad" not in passive
+                assert all(passive[k] == original_tile[k] for k in ("w", "h", "title"))
         post(body,409)
         doc = runtime.documents
         assert doc.data["schema"]==4 and set(doc.data["elements"])=={"x","c","d"}
@@ -87,6 +105,7 @@ d: {type: switch, channel: sw/K2, title: D}
         assert runtime.panels["main"]["tiles"][0]["h"]==2
         post(dict(revision=revision["parent"], base_revision=revision["id"], confirm=True),
              target="/api/editor/rollback")
+        assert screen() == before
         assert runtime.panels==previous and [path.read_bytes(), lib.read_bytes()] == original
         if schema == 3:
             pair = dict(body, groups=[pick("x"),pick("c")])
@@ -104,6 +123,8 @@ d: {type: switch, channel: sw/K2, title: D}
 for version in (2,3,4):
     with TemporaryDirectory() as tmp:
         scenario(Path(tmp),version)
+with TemporaryDirectory() as tmp:
+    scenario(Path(tmp), 3, interactive=False)
 assert not sent
 print("OK device migration")
 

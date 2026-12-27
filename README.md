@@ -106,6 +106,7 @@ journalctl -u wb-svg-panel -f
 | конфигурация: панели, плитки, шторы, активности, доступ | [docs/CONFIG.md](docs/CONFIG.md) |
 | адреса HTTP API, V2/JSON, язык, MCP | [docs/API.md](docs/API.md) |
 | редактор, библиотека, размещения, резервирование и откат | [docs/EDITOR.md](docs/EDITOR.md) |
+| пример схемы 4, проверка WB7, V2, ESP32 и откат | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) |
 | переход со старых конфигов | [docs/MIGRATIONS.md](docs/MIGRATIONS.md) |
 | публикация прошивок esp32-panel | [docs/FIRMWARE.md](docs/FIRMWARE.md) |
 | разработка и стенд графика | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) |

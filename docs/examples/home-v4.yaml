@@ -1,0 +1,46 @@
+# Самостоятельный пример. Каналы вымышлены, управление отключено.
+schema: 4
+interactive: false
+
+rooms:
+  kitchen: {title: Кухня}
+  living: {title: Гостиная}
+
+elements:
+  light-001: {type: switch, title: Подсветка, channel: demo/K1}
+  temp-001: {type: value, title: Температура, channel: demo/T, unit: °C}
+  curtain-001: {type: curtain, title: Штора, channel: demo/Position}
+
+panels:
+  kitchen:
+    title: Кухня
+    room: kitchen
+    tiles:
+      - element: light-001
+      - element: temp-001
+    chips:
+      - ref: temp-001.value
+  living:
+    title: Гостиная
+    room: living
+    tiles:
+      - element: curtain-001
+  home:
+    title: Весь дом
+    sections:
+      - {title: Кухня, from: kitchen}
+      - {title: Гостиная, from: living}
+  wall:
+    title: Экран на стене
+    cols: 4
+    tiles:
+      - {element: light-001, title: Кухня, w: 1, h: 1}
+      - {element: curtain-001, title: Гостиная, w: 2, h: 2}
+
+screens:
+  panel-demo: wall
+  tablet-demo:
+    type: browser
+    title: Планшет на кухне
+    panel: home
+    rooms: [kitchen, living]

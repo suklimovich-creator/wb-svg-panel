@@ -202,7 +202,7 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
         var g=plan.groups[p.index];
         return g.ids.join(', ')+' → '+p.primary+' · '+(p.title||g.details[p.primary].title)+' · '+(extra[p.room]||plan.labels[p.room]||p.room);
       }).join('\n');
-      var warning=plan.schema===4?'':'Вся конфигурация перейдёт на схему 4. Проверьте доступ MCP и ESP32.\n';
+      var warning=plan.schema===4?'':'Вся конфигурация перейдёт на схему 4. На ESP32 управлять плиткой можно будет только при interactive: true у панели экрана и у панели-источника (включая наследование). Иначе управление отключится. Проверьте также доступ MCP.\n';
       var only=!picks.length;
       try{
         var draft=JSON.parse(sessionStorage.getItem('wb-editor:shared'));

@@ -31,6 +31,59 @@ const assert = require('assert');
     assert.deepStrictEqual(requests,Array(2).fill(['GET',base+'api/voice/panels/home/catalog',null]));
     assert.deepStrictEqual(await(await fetch(base+'_log')).json(),[]);
     assert.deepStrictEqual(errors,[]);
+    await p.addInitScript(()=>{
+      window.SpeechRecognition=class {
+        start(){window.recording=this;}
+        stop(){this.onend();}
+        abort(){this.aborted=true;}
+      };
+      window.speechSynthesis.speak=u=>{window.spoken=u.text;};
+    });
+    for(const renderer of ['v1','v2']){
+      await p.goto(base+'home.html?renderer='+renderer+'&lang=ru');
+      const mic=p.locator('#voice-mic');
+      await mic.tap();
+      const f=p.frameLocator('#voice-sheet iframe');
+      await f.locator('#listen').waitFor();
+      await p.locator('#voice-sheet').evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished)));
+      const box=await p.locator('#voice-sheet').boundingBox();
+      assert(box.width<=390 && box.height<400 && Math.abs(box.y+box.height-844)<2);
+      assert(await f.locator('body').evaluate(body=>body.scrollWidth<=window.innerWidth));
+      await f.locator('#speak').check();
+      const listen=f.locator('#listen');
+      await listen.tap();
+      await listen.evaluate(btn=>{
+        const rec=window.recording;
+        if(rec.lang!=='ru-RU')throw Error('wrong language');
+        const result=[{transcript:'Включи свет'}];result.isFinal=true;
+        rec.onresult({results:[result]});rec.onresult({results:[result]});
+      });
+      await f.getByText('Уточните устройство').first().waitFor();
+      assert.strictEqual(await f.locator('#result button').count(),2);
+      assert.strictEqual(await listen.evaluate(()=>window.spoken),'Уточните устройство');
+      await listen.tap();
+      await listen.evaluate(()=>window.recording.onerror({error:'not-allowed'}));
+      assert((await f.locator('#notice').innerText()).includes('Нет доступа'));
+      await listen.tap();await listen.tap();
+      assert.strictEqual(await listen.getAttribute('aria-pressed'),'false');
+      await f.locator('#phrase').fill('Закрой шторы в спальне');
+      await f.locator('#go').tap();
+      await f.locator('#result article').waitFor();
+      await p.locator('#voice-sheet > button').tap();
+      await mic.waitFor();
+      assert.strictEqual(p.url(),base+'home.html?renderer='+renderer+'&lang=ru');
+    }
+    await p.addInitScript(()=>{window.SpeechRecognition=window.webkitSpeechRecognition=undefined;});
+    await p.goto(base+'voice/home');
+    await p.getByText('Доступные устройства · 5').waitFor();
+    assert(await p.locator('#listen').isHidden());
+    await p.fill('#phrase','Включи свет');
+    await p.tap('#go');
+    await p.getByText('Уточните устройство').first().waitFor();
+    await p.goto(base+'copy.html');
+    assert.strictEqual(await p.locator('#voice-mic').count(),0);
+    assert.deepStrictEqual(errors,[]);
+    assert.deepStrictEqual(await(await fetch(base+'_log')).json(),[]);
     console.log('VOICE mobile preview OK');
   } finally {server.kill();await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

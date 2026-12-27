@@ -47,7 +47,7 @@ alias_copy: *shared_panel
          patch.object(Changeset, 'summary', side_effect=AssertionError('counted diff')), \
          patch.object(RevisionStore, '_verify', side_effect=AssertionError('rendered on save')):
         room = edit('update_panel', {'title': 'New room', 'cols': 2, 'hidden': True,
-                    'tabs': False, 'accordion': True, 'swipe': False, 'theme': 'dark',
+                    'tabs': False, 'accordion': True, 'swipe': False, 'voice_button': True, 'theme': 'dark',
                     'pad_close': '30s', 'screensaver': {'after': '45s'}})
         assert room['settings']['screensaver'] == {'after': '45s', 'panel': 'utility'}
         assert room['title'] == 'New room' and room['cols'] == 2
@@ -81,6 +81,7 @@ alias_copy: *shared_panel
     service.diff(key)
     revision = service.publish(key, state['draft_version'])
     published = Config(cfg.path, strict=True, confined=True)
+    assert published.panels['room']['voice_button'] is True
     assert published.panels['room']['cols'] == 2 and published.panels['room']['hidden'] is True
     assert published.panels['summary']['sections'][0]['screensaver'] == '30s'
     for p, data in before.items():

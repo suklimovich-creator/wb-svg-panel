@@ -34,6 +34,17 @@ def probe():
     names = {t["name"] for t in rpc("tools/list")["tools"]}
     elements = rpc("tools/call", {"name": "find_elements"})["structuredContent"]["elements"]
     ids = [e["id"] for e in elements]
+    if len(set(ids)) != len(ids):
+        raise RuntimeError("Повтор ID в каталоге")
+    rooms = rpc("tools/call", {"name": "list_rooms"})["structuredContent"]
+    for room in sorted(set(e["room"] for e in elements if e.get("room"))):
+        subset = rpc("tools/call", {"name": "find_elements", "arguments": {"room": room}})["structuredContent"]
+        expected = {e["id"] for e in elements if e["room"] == room}
+        if {e["id"] for e in subset["elements"]} != expected:
+            raise RuntimeError("Состав комнаты не совпал с каталогом")
+    if any(set(e["actions"]) - names for e in elements):
+        raise RuntimeError("Действие отсутствует в списке инструментов")
+    print("Комнат", len(rooms), "· с управлением", sum(bool(e["actions"]) for e in elements))
     states = rpc("tools/call", {"name": "get_states", "arguments": {"ids": ids}})
     if set(states["structuredContent"]) != set(ids):
         raise RuntimeError("Не все состояния доступны")

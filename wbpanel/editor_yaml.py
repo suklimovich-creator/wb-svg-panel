@@ -121,9 +121,8 @@ def validate(candidate, current, file):
             issue(("voice", "mode") if isinstance(voice, dict) and "mode" in voice else ("voice",),
                   "Для voice.mode укажите preview, control или off.")
         extra = set(voice) - {"mode", "panels", "recognition", "speak", "switches"}
-        if voice["mode"] == "control" and (candidate.get("schema") != 4 or
-                voice.get("recognition", "text") != "text" or voice.get("speak", False) is not False):
-            issue(("voice", "mode"), "Для управления нужна схема 4 и текстовый режим без озвучки.")
+        if voice["mode"] == "control" and candidate.get("schema") != 4:
+            issue(("voice", "mode"), "Для управления нужна схема 4.")
         switches = voice.get("switches", [])
         if not isinstance(switches, list) or not all(isinstance(v, str) for v in switches):
             issue(("voice", "switches"), "Укажите список ID выключателей.")
@@ -140,7 +139,7 @@ def validate(candidate, current, file):
             if not isinstance(name, str) or name not in candidate.panels:
                 issue(("voice", "panels", i), "В VOICE указана неизвестная панель.")
     for p, obj in [((), docs.data)] + [(("panels", k), v) for k, v in candidate.panels.items()]:
-        for key in ("interactive", "show_status", "live_controls", "tile_gestures", "v2_enabled"):
+        for key in ("interactive", "show_status", "live_controls", "tile_gestures", "v2_enabled", "voice_button"):
             if key in obj and type(obj[key]) is not bool:
                 issue(p + (key,), "Укажите true или false.")
         if "cols" in obj and (type(obj["cols"]) is not int or not 1 <= obj["cols"] <= 12):

@@ -793,3 +793,15 @@ html.tdrag #host{touch-action:none}
  #saver .sv-act.in-head .sv-tchip{max-height:28px;box-sizing:border-box;padding:3px 8px;
                   font-size:12px;line-height:1.2;white-space:nowrap;box-shadow:none}
  #saver .sv-act.in-head .sv-alert i,#saver .sv-act.in-head .sv-tchip i{margin-left:5px}
+
+body.with-voice #host {padding-bottom:80px;padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+#voice-mic,#voice-sheet button {border:0;cursor:pointer;touch-action:manipulation;color:#fff;border-radius:50%;padding:0}
+#voice-mic {position:fixed;z-index:16;right:16px;bottom:16px;right:calc(16px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:52px;height:52px;background:#075f66;box-shadow:0 3px 14px #0005}
+#voice-mic svg {vertical-align:middle}
+#voice-mic:active {transform:scale(.94)}
+html.dock-bottom #voice-mic {bottom:82px;bottom:calc(82px + env(safe-area-inset-bottom))}
+#voice-sheet {position:fixed;z-index:2147483010;right:0;bottom:0;width:440px;max-width:100%;height:315px;max-height:80vh;border-radius:22px 22px 0 0;overflow:hidden;background:#101b28;box-shadow:0 -4px 26px #0004;animation:voice-up .2s ease-out}
+#voice-sheet button {position:absolute;top:6px;right:9px;background:#24374a;font:25px/40px system-ui;width:40px}
+#voice-sheet iframe {display:block;border:0;width:100%;height:100%}
+@keyframes voice-up {from {transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce) {#voice-sheet {animation:none}}

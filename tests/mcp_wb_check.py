@@ -16,11 +16,12 @@ tmp = tempfile.TemporaryDirectory()
 path = Path(tmp.name) / "config.yaml"
 path.write_text("""schema: 3
 mcp_enabled: true
+rooms: {living: Гостиная, a: Зал, b: Зал}
 panels:
   p:
     interactive: true
     tiles:
-      - {type: light, id: lamp, title: '<i>test</i>', aliases: [sofa], channel_switch: led/K, channel_brightness: led/B, channel_temp: led/T, temp_unit: percent}
+      - {type: light, id: lamp, room: living, title: '<i>test</i>', aliases: [sofa], channel_switch: led/K, channel_brightness: led/B, channel_temp: led/T, temp_unit: percent}
       - {type: scene, id: 'off', channel: scenes/off_all}
       - {type: scenes, id: group, items: [{title: cinema, channel: scenes/cinema}]}
       - {type: roller, id: roller, channel: ro/pos, inverted: true}
@@ -59,6 +60,12 @@ os.environ.pop("WB_MCP_WRITE", None)
 with listener(cfg) as srv:
     assert srv
     assert "run_scene" not in probe()
+    def find(**filters):
+        return rpc("tools/call", dict(name="find_elements", arguments=filters))["structuredContent"]
+    assert find(room="гостиная", kind="light", query="sofa")["selection"] == "unique"
+    assert find(room="Зал")["selection"] == "ambiguous_room"
+    assert find(room="living", action="set_power")["selection"] == "none"
+    assert find(kind="missing")["selection"] == "none"
     assert rpc("tools/list", origin="https://invalid.example") == 403
     assert call("run_scene", "off")["isError"] and not sent
     assert b"sofa" not in client.get("/integrations/mcp").data
@@ -83,6 +90,7 @@ with listener(cfg) as srv:
 os.environ["WB_MCP_WRITE"] = "1"
 with listener(cfg):
     assert "run_scene" in probe()
+    assert find(room="living", action="set_power")["selection"] == "unique"
     for _ in range(2):
         assert not call("set_power", "lamp", on=True, request_id="same-action").get("isError")
     assert len(sent) == 1

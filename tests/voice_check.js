@@ -33,3 +33,12 @@ assert.strictEqual(run('Включи свет').items.length,1);
 catalog.context=[];
 assert.strictEqual(run('Включи свет').status,'invalid');
 assert.strictEqual(run('Включи свет на кухне').items.length,1);
+
+catalog.context=['living','kitchen'];
+catalog.room_lights={living:['library:lamp'],kitchen:['inline:home:d']};
+assert.deepStrictEqual(run('Включи свет на кухне.').items.map(x=>x.id),['inline:home:d']);
+assert.strictEqual(parse('Turn on the light in kitchen.',catalog,'en').items.length,1);
+assert.strictEqual(parse('Turn off all lights',catalog,'en').items.length,2);
+assert.strictEqual(parse('Turn off the light and open curtains',catalog,'en').items.length,0);
+catalog.room_lights.kitchen=[];
+assert.strictEqual(run('Включи свет на кухне').items.length,0);

@@ -85,6 +85,7 @@ with tempfile.TemporaryDirectory() as root:
                    input=json.dumps(body).encode())
     assert not sent
     if "--serve" in sys.argv:
+        config(DATA.replace("  home:\n", "  home:\n    voice_button: true\n") + OPT.replace("mode: preview", "mode: preview, recognition: browser"))
         web.app.run(host="127.0.0.1", port=8876, use_reloader=False)
     config(DATA)
     assert client.get(url).status_code == 404

@@ -19,7 +19,7 @@ def enabled(cfg, name):
         if (cfg.get("schema") != 4 or not token() or not isinstance(switches, list)
                 or not all(isinstance(uid, str) for uid in switches)
                 or set(opt) - {"mode", "panels", "switches", "recognition", "speak"}
-                or opt.get("recognition", "text") != "text" or opt.get("speak", False) is not False):
+                or opt.get("recognition", "text") not in ("text", "browser") or type(opt.get("speak", False)) is not bool):
             return False
     return (isinstance(opt, dict) and opt.get("mode") in ("preview", "control")
             and isinstance(opt.get("panels"), list) and name in opt["panels"]
@@ -60,18 +60,28 @@ def preview(cfg, name, state, allowed, *, catalog=None, screen=None):
     used = {e["room"] for e in elements.values()}
     body = dict(schema=1, mode=mode, panel=name, elements=list(elements.values()),
                 rooms={k: v for k, v in rooms.items() if k in used}, dictionary=RU)
-    if screen and cfg.get("schema") == 4:
-        profile = (cfg.get("screens") or {}).get(screen)
-        if isinstance(profile, dict) and profile.get("type") == "browser":
-            if profile.get("voice") is False:
-                body.update(elements=[], mode="preview")
-            body["context"] = [r for r in profile.get("rooms", []) if r in body["rooms"]]
-            lights = []
-            for r in body["context"]:
-                room = cfg.get("rooms")[r]
-                if isinstance(room, dict):
-                    lights.extend("library:" + k for k in room.get("lights", []) if "library:" + k in elements)
-            body["lights"] = list(dict.fromkeys(lights))
+    body.update(recognition="browser" if opt.get("recognition") == "browser" else "text",
+                speak=opt.get("speak") is True)
+    if cfg.get("schema") == 4:
+        # Project only writable devices on this panel, in their resolved room.
+        groups = {}
+        for r in used:
+            room = (cfg.get("rooms") or {}).get(r)
+            if isinstance(room, dict) and room.get("lights"):
+                groups[r] = [uid for key in room["lights"] for uid in ["library:" + key]
+                             if uid in elements and elements[uid]["room"] == r
+                             and "set_power" in elements[uid]["actions"]]
+        body["room_lights"] = groups
+        if screen:
+            profile = (cfg.get("screens") or {}).get(screen)
+            body["context"] = []
+            if isinstance(profile, dict) and profile.get("type") == "browser":
+                if profile.get("voice") is False:
+                    body.update(elements=[], mode="preview", recognition="text", speak=False)
+                else:
+                    body["context"] = [r for r in profile.get("rooms", []) if r in body["rooms"]]
+                    body["language"] = "en" if profile.get("lang") == "en" else "ru"
+            body["lights"] = list(dict.fromkeys(uid for r in body["context"] for uid in groups.get(r, [])))
     # Привязки участвуют только в подписи. Телеметрия в ответ и подпись не входит.
     if mode == "control":
         from .merge_plan import snapshot

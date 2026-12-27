@@ -14,7 +14,7 @@ from wbpanel.state import state
 source = """schema: 4
 interactive: true
 mcp_enabled: true
-voice: {mode: control, panels: [all], switches: ['library:a', 'library:b']}
+voice: {mode: control, recognition: browser, speak: true, panels: [all], switches: ['library:a', 'library:b']}
 rooms:
   kitchen: {title: Кухня, lights: [a]}
   hall: {title: Зал, lights: [b]}
@@ -52,6 +52,9 @@ tiles = layout["pages"][0]["tiles"]
 assert tiles[0]["cmd"] and tiles[-1]["type"] == "info" and "cmd" not in tiles[-1]
 assert "/on" not in str(screen_layout("readonly"))
 catalog = client.get(url+'catalog?screen=browser').json
+assert catalog["recognition"] == "browser" and catalog["speak"]
+assert catalog["room_lights"] == {"kitchen": ["library:a"], "hall": ["library:b"]}
+assert client.get(url+"catalog?screen=unknown").json["context"] == []
 assert catalog["context"] == ["kitchen","hall"]
 assert catalog["lights"] == ["library:a","library:b"]
 assert len(catalog["elements"]) == 2 and 'sw/' not in str(catalog)

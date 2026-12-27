@@ -352,6 +352,7 @@ def panel_html(name):
             # общие; устройство может выбрать своё в меню шестерёнки.
             ("__CONTROLS__", json.dumps({
                 "voice": voice_enabled(web.config, name),
+                "voiceButton": panel_conf.get("voice_button") is True,
                 "v2": preview, "contract": contract,
                 "renderer": "v2" if use_v2 else "v1",
                 "section_mode": section_mode(panel_conf),

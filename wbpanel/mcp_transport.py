@@ -42,19 +42,29 @@ def application(token, writable=False, port=8099):
         return invoke(mcp_catalog)["rooms"]
 
     @server.tool()
-    def find_elements(query: str = "", room: str = "") -> dict[str, Any]:
-        """Поиск по ID, названию, типу, псевдониму и точному ID комнаты."""
+    def find_elements(query: str = "", room: str = "", kind: str = "", action: str = "") -> dict[str, Any]:
+        """Поиск по ID, имени, типу и псевдониму. room — ID или полное название комнаты.
+        kind и action — точные фильтры типа и действия. При нескольких совпадениях уточните выбор."""
         data = invoke(mcp_catalog)
+        if room and room not in data["rooms"] and not any(e["room"] == room for e in data["elements"]):
+            matches = [k for k, title in data["rooms"].items() if title.casefold() == room.strip().casefold()]
+            if len(matches) != 1:
+                return {"elements": [], "diagnostics": data["diagnostics"],
+                        "selection": "ambiguous_room" if matches else "none", "room_ids": matches}
+            room = matches[0]
         found = []
         for e in data["elements"]:
             fields = [e["id"], e["type"], e["title"] or ""] + e["aliases"]
-            if room and room != e["room"]:
+            if (room and room != e["room"]) or (kind and kind != e["type"]):
+                continue
+            if action and (not writable or action not in e["actions"]):
                 continue
             if any(query.casefold() in f.casefold() for f in fields):
                 if not writable:
                     e["actions"] = {}
                 found.append(e)
-        return {"elements": found, "diagnostics": data["diagnostics"]}
+        return {"elements": found, "diagnostics": data["diagnostics"],
+                "selection": "none" if not found else "unique" if len(found) == 1 else "ambiguous"}
 
     @server.tool()
     def get_states(ids: list[str]) -> dict[str, Any]:

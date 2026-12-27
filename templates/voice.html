@@ -1,25 +1,38 @@
 <!doctype html>
-<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VOICE · Проверка команды</title>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Голосовое управление</title>
 <style>
-*{box-sizing:border-box}body{max-width:680px;margin:auto;padding:24px 18px;font:16px/1.5 system-ui,sans-serif;background:#101b28;color:#edf4fd}
-a,small{color:#74dece}h1{font-size:26px;margin:24px 0 4px}p{color:#bad0e6}
-input,button,article{font:inherit;padding:12px;border:0;border-radius:12px;width:100%;margin:5px 0;overflow-wrap:anywhere}
-button{background:#74dece;color:#101b28;cursor:pointer;font-weight:600}button:disabled{opacity:.5}
-article,.option{display:block;background:#203349;color:#edf4fd;text-align:left}.option:hover{background:#315272}
-details{margin-top:24px}summary{cursor:pointer}#result{margin-top:18px}
+*{box-sizing:border-box}body{max-width:680px;margin:auto;padding:16px;font:16px/1.4 system-ui,sans-serif;background:#101b28;color:#edf4fd;overflow-wrap:anywhere;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+a,small,summary{color:#74dece}h1{font-size:20px;margin:6px 0}p{color:#bad0e6;margin:5px 0}
+input,button,article,select{font:inherit;padding:10px;border:0;border-radius:12px;width:100%;margin:4px 0;overflow-wrap:anywhere}
+button{background:#74dece;color:#101b28;cursor:pointer;font-weight:600}button:disabled{opacity:.55}
+article,.option,select{background:#203349;color:#edf4fd;text-align:left}.option:hover{background:#315272}
+details{margin-top:14px}summary{cursor:pointer}#result{margin-top:8px}
+.sheet #back{display:none}.sheet{padding-top:8px}.sheet h1{padding-right:40px;font-size:17px}
+.row{display:flex;align-items:center}.row>*+*{margin-left:7px}.row button,select{width:auto;flex-shrink:0}
+#phrase{min-width:0}#speak{width:auto}#explain,#notice,.prefs{font-size:13px}.prefs{justify-content:space-between}
+#listen[aria-pressed=true]{background:#ffbb98}#listen svg{vertical-align:middle}
+#notice{color:#fcd5a5}#result:empty{margin:0}
 </style>
+<body>
 <a id="back" href="../">← К панели</a>
-<h1>Проверка команды</h1>
+<h1>Голосовое управление</h1>
 <p id="explain">Загрузка настроек…</p>
 <form id="test">
-<label for="phrase">Фраза</label>
-<input id="phrase" required maxlength="200" autocomplete="off" placeholder="Сделай подсветку в гостиной на 40 %">
-<button id="go" disabled>Проверить</button>
+<div class="row">
+<input id="phrase" aria-label="Фраза" required maxlength="200" autocomplete="off" placeholder="Включи свет">
+<button id="listen" aria-label="Начать запись" type="button" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button>
+<button id="go" aria-label="Проверить" disabled>Проверить</button>
+</div>
+<p id="notice" role="status"></p>
 </form>
 <section id="result" aria-live="polite">Загрузка каталога…</section>
+<div class="row prefs">
+<select id="locale" aria-label="Язык команды"><option value="ru">Русский</option><option value="en">English</option></select>
+<label id="sound" hidden><input type="checkbox" id="speak"> Озвучить ответ</label>
+</div>
 <details><summary>Примеры фраз</summary><div id="examples"></div></details>
 <details><summary id="count">Доступные устройства</summary><div id="devices"></div></details>
 <script src="../static/voice.js?v={{version}}"></script>
 <script src="../static/voice-ui.js?v={{version}}"></script>
-</html>
+</body></html>

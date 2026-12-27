@@ -12,7 +12,7 @@ from .editor_drafts import Changeset
 from .editor_operations import NODE_LOADER, MAP, OperationError, _node_at, _placement, _serialize, set_fields
 
 PANEL_FIELDS = frozenset(("title", "hidden", "cols", "theme", "tabs", "accordion",
-                          "swipe", "pad_close", "screensaver"))
+                          "voice_button", "swipe", "pad_close", "screensaver"))
 SECTION_FIELDS = frozenset(("title", "screensaver"))
 
 
@@ -39,7 +39,7 @@ def validate_settings(operation):
             continue
         if name == "title":
             _placement({"title": value})
-        elif name in ("hidden", "tabs", "accordion", "swipe"):
+        elif name in ("hidden", "tabs", "accordion", "swipe", "voice_button"):
             if type(value) is not bool:
                 raise OperationError("Требуется да или нет", name)
         elif name == "cols":

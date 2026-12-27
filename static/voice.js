@@ -1,5 +1,5 @@
 /* Чистый разбор. Вход — текст и снимок каталога, выход — только предложения. */
-function parseVoice(text, catalog) {
+function parseVoice(text, catalog, lang) {
   'use strict';
   var d = catalog.dictionary, forms = Object.create(null);
   function clean(s) {
@@ -23,7 +23,20 @@ function parseVoice(text, catalog) {
     if (parts.length === 2 && tens >= 2 && tens < 10 && unit > 0 && unit < 10) return tens*10 + unit;
     return NaN;
   }
-  var phrase = norm(text).replace(/[.!?]$/, '');
+  // Map only supported single English commands into the same validated grammar.
+  if (lang === 'en') {
+    var en = clean(text).replace(/[.!?]$/, '').replace(/^the /,'');
+    if (/\b(not|never|don't|do|and|or|after|later|without|except|unless|more|less|then)\b/.test(en))
+      return fail('Use one direct command.');
+    var verbs = {'turn on':'включи','turn off':'выключи',open:'открой',close:'закрой',stop:'останови',set:'установи'};
+    var start = /^(turn on|turn off|open|close|stop|set) (.+)$/.exec(en);
+    if (!start) return fail('Try Turn on the light or Close curtains.');
+    text = verbs[start[1]]+' '+start[2].replace(/^(all )?(the )?/, function(_,all){return all?'весь ':'';})
+      .replace(/ in (the )?/g,' в ').replace(/ to (\d)/,' на $1')
+      .replace(/ percent$/,' %').replace(/ degrees?$/,' градусов')
+      .replace(/^((?:весь )?)lights?(?= |$)/,'$1свет').replace(/^((?:весь )?)curtains?(?= |$)/,'$1штора');
+  }
+  var phrase = norm(clean(text).replace(/[.!?]$/, ''));
   if (!phrase || phrase.length > 200) return fail('Введите одну короткую команду.', 'invalid');
   if (/(^| )(не|ни|нет|нельзя|без|отмени)( |$)/.test(phrase)) return fail('Команда содержит отрицание.');
   if (/(^| )(и|или|через|потом|затем|больше|меньше|прибавь|убавь|таймер|ярче|темнее|воду|охрану)( |$)|[,;:+]/.test(phrase))
@@ -55,20 +68,30 @@ function parseVoice(text, catalog) {
   var context = !room && catalog.context || [];
   if (!room && Array.isArray(catalog.context) && !context.length)
     return fail("Уточните комнату.", "invalid");
-  var localLights = context.length && target === 'свет' && !unit && (catalog.lights||[]).length;
+  var roomKeys = Object.keys(catalog.rooms).filter(function(k){
+    return norm(catalog.rooms[k])===room || norm(k)===room;
+  });
+  if(room && roomKeys.length>1)return fail('Несколько комнат с таким названием. Укажите ID комнаты.', 'invalid');
+  var groups = catalog.room_lights || {};
+  var lights = room ? groups[roomKeys[0]] : catalog.lights;
+  var configured = room ? Array.isArray(lights) : context.some(function(k){return Array.isArray(groups[k]);});
+  var localLights = target === 'свет' && !unit && (configured || (lights||[]).length);
+  if(localLights && !(lights||[]).length)return fail('Нет доступных устройств в группе света.');
   if (localLights) group=true;
   if (room === '' || (group && ((!room && !context.length) || !target)) || (!target && !(room && unit === 'temperature')))
     return fail('Уточните устройство и комнату.', 'invalid');
+  var byType = {'кондиционер':'ac','термостат':'thermostat','диммер':'dimmer','фанкойл':'fancoil',
+                'thermostat':'thermostat','air conditioner':'ac','dimmer':'dimmer'};
   var found = [], invalid = false, seen = Object.create(null);
   catalog.elements.forEach(function(e) {
-    if (seen[e.id] || (room && (!e.room || norm(catalog.rooms[e.room] || e.room) !== room))) return;
+    if (seen[e.id] || (room && (!e.room || (roomKeys[0] !== e.room && norm(e.room) !== room)))) return;
     if (context.length && context.indexOf(e.room)<0) return;
-    if (localLights && catalog.lights.indexOf(e.id)<0) return;
+    if (localLights && lights.indexOf(e.id)<0) return;
     var light = e.type === 'light' || e.type === 'dimmer';
     var cover = e.type === 'curtain' || e.type === 'roller';
     var named = [e.title].concat(e.aliases).some(function(s) {return norm(s) === target;});
     if (target === 'свет' && group && !light && !localLights) return;
-    if (target && !localLights && !named && !(light && target === 'свет') && !(cover && target === 'штора')) return;
+    if (target && byType[target] !== e.type && !localLights && !named && !(light && target === 'свет') && !(cover && target === 'штора')) return;
     rules.some(function(r) {
       var schema = e.actions[r[1]];
       if (!schema) return false;

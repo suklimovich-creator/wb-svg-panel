@@ -723,6 +723,7 @@
             field('theme', 'Тема панели', [['', 'Из общих настроек']].concat(model.themes.map(function (name) { return [name, name]; })));
             field('tabs', 'Вкладки разделов', booleanChoices);
             field('accordion', 'Сворачиваемые разделы', booleanChoices);
+            field('voice_button', 'Микрофон справа внизу (нужен Voice)', booleanChoices);
             field('swipe', 'Перелистывание на ESP32', booleanChoices);
             field('pad_close', 'Закрытие пульта при бездействии (например, 30s или 2m)');
         }
@@ -772,7 +773,7 @@
             controls[key] = el.value;
             if (key.indexOf('saver_') === 0 || el.value === settingsInitial[key]) { return; }
             fields[key] = el.value === '' ? null : (key === 'cols' ? Number(el.value) :
-                (['hidden', 'tabs', 'accordion', 'swipe'].indexOf(key) >= 0 ? el.value === 'true' : el.value));
+                (['hidden', 'tabs', 'accordion', 'swipe', 'voice_button'].indexOf(key) >= 0 ? el.value === 'true' : el.value));
         });
         var saverChanged = ['saver_mode', 'saver_after', 'saver_panel'].some(function (key) { return controls[key] !== settingsInitial[key]; });
         if (saverChanged) {

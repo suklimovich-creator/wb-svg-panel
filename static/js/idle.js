@@ -157,6 +157,7 @@ function saverShow(){
                       (CONTROLS.saver_clock ? '<div class="sv-clock"></div>' : '') +
                       '<div class="sv-hint">коснитесь, чтобы вернуться</div>';
   saverMin = -1;
+  if (document.getElementById('voice-sheet')) document.dispatchEvent(new Event('voice-dismiss'));
   saverOn = true;
   saverEl.className = 'on';
   saverTick();
@@ -471,3 +472,68 @@ setInterval(function(){
   if (sv > 0 && idle >= sv && !saverOn) saverShow();
   saverTick();
 }, 1000);
+
+// A same-origin sheet keeps the live panel, scroll and selected tab intact.
+(function(){
+  if (!CONTROLS.voice || !CONTROLS.voiceButton) return;
+  var mic = document.createElement('button'), sheet, frame, vp = window.visualViewport;
+  var label = LANG === 'en' ? 'Voice control' : 'Голосовое управление';
+  mic.id = 'voice-mic';
+  mic.setAttribute('aria-label', label);
+  mic.setAttribute('aria-expanded', 'false');
+  mic.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg>';
+  document.body.appendChild(mic);
+  document.body.classList.add('with-voice');
+  function fit(){
+    if (!sheet || !vp) return;
+    sheet.style.bottom = Math.max(0, window.innerHeight - vp.height - vp.offsetTop)+'px';
+    sheet.style.maxHeight = Math.floor(vp.height * 0.88)+'px';
+  }
+  function close(){
+    if (!sheet) return;
+    if (vp) {
+      vp.removeEventListener('resize', fit);
+      vp.removeEventListener('scroll', fit);
+    }
+    sheet.parentNode.removeChild(sheet);
+    frame = sheet = null;
+    mic.hidden = false;
+    mic.setAttribute('aria-expanded','false');
+    mic.focus();
+    idleTouch();
+  }
+  mic.onclick = function(){
+    if (sheet || saverOn) return;
+    sheet = document.createElement('div');
+    sheet.id = 'voice-sheet';
+    sheet.setAttribute('role','dialog');
+    sheet.setAttribute('aria-label', label);
+    var exit = document.createElement('button');
+    exit.setAttribute('aria-label', LANG === 'en' ? 'Close' : 'Закрыть');
+    exit.textContent = '×';
+    exit.onclick = close;
+    frame = document.createElement('iframe');
+    frame.title = label;
+    frame.src = 'voice/'+encodeURIComponent(NAME)+'?sheet=1&lang='+LANG;
+    sheet.appendChild(exit);
+    sheet.appendChild(frame);
+    document.body.appendChild(sheet);
+    mic.hidden = true;
+    mic.setAttribute('aria-expanded','true');
+    exit.focus();
+    if (vp) {
+      fit();
+      vp.addEventListener('resize',fit);
+      vp.addEventListener('scroll',fit);
+    }
+  };
+  window.addEventListener('message',function(e){
+    if (!frame || e.source !== frame.contentWindow || e.origin !== location.origin) return;
+    if (e.data === 'voice-close') close();
+    if (e.data === 'voice-active') idleTouch();
+  });
+  document.addEventListener('keydown',function(e){if (e.key === 'Escape') close();});
+  window.addEventListener('pagehide',close);
+  document.addEventListener('visibilitychange',function(){if (document.hidden) close();});
+  document.addEventListener('voice-dismiss',close);
+}());

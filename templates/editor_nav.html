@@ -1,0 +1,7 @@
+<nav class="editor-nav" aria-label="Разделы редактора">
+  {% for key, label, url in [('panels','Панели','editor'),('library','Библиотека','editor/library'),('rooms','Комнаты','editor?view=rooms'),('screens','Экраны','editor?view=screens'),('merge','Объединение','editor?view=merge')] %}
+  <a {% if key == 'panels' %}id="editor-link"{% elif key == 'library' %}id="library-link"{% endif %}
+     {% if key == view %}class="on" aria-current="page"{% endif %} href="{{ root }}{{ url }}">{{ label }}</a>
+  {% endfor %}
+  {% if view != 'merge' %}<button id="yaml-open" type="button" disabled>YAML</button>{% endif %}
+</nav>

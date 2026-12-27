@@ -67,7 +67,9 @@ d: {type: switch, channel: sw/K2, title: D}
         doc = runtime.documents
         assert doc.data["schema"]==4 and set(doc.data["elements"])=={"x","c","d"}
         assert doc.data["elements"]["x"]["room"]=="kitchen"
-        assert doc.data["panels"]["main"]["tiles"][0]["id"]==stable
+        tile = doc.data["panels"]["main"]["tiles"][0]
+        assert "id" not in tile and tile["element"] == "x"
+        assert address(doc, "main", None, 0, tile) == "tile.main.main.x" != stable
         assert runtime.panels["main"]["tiles"][0]["title"]=="B"
         assert runtime.panels["main"]["tiles"][0]["w"]==2
         assert runtime.panels["main"]["tiles"][0]["h"]==2
@@ -104,7 +106,8 @@ elements:
 panels:
   home:
     chips: [{element: y}, {ref: y.power}]
-    tiles: [{element: x}, {element: y}]
+    tiles: [{element: x}]
+    sections: [{key: second, tiles: [{element: y}]}]
 """)
     runtime = Config(str(path))
     with patch.object(web, "config", runtime):
@@ -112,7 +115,9 @@ panels:
         ids = runtime.documents.placement_ids
         post(dict(revision=plan["revision"], apply=True, replace_ids=True,
                   groups=[dict(index=0, primary="x", room="a", title="Лампа")]))
-        assert ids == runtime.documents.placement_ids
+        assert ids.keys() == runtime.documents.placement_ids.keys()
+        assert "tile.home.key-second.x" in runtime.documents.placement_ids.values()
+        assert "id:" not in path.read_text()
         data = runtime.documents.data
         assert data["rooms"]["a"]["lights"] == ["x"]
         assert data["voice"]["switches"] == ["library:x"]
@@ -128,7 +133,8 @@ elements:
   a: {type: switch, channel: sw/K1}
   b: {type: switch, channel: sw/K1}
 panels:
-  home: {tiles: [{element: a}, {element: b}]}
+  home: {tiles: [{element: a}]}
+  other: {tiles: [{element: b}]}
 """)
     runtime = Config(str(path))
     with patch.object(web, "config", runtime):
@@ -149,3 +155,54 @@ panels:
         assert path.read_bytes()==original
 assert not sent
 print("Room persistence OK")
+
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / 'config.yaml'
+    path.write_text("""schema: 4
+elements:
+  a: {type: switch, channel: sw/K1}
+  b: {type: switch, channel: sw/K1}
+panels:
+  home: {tiles: [{element: a}, {element: b}]}
+""")
+    original = path.read_bytes()
+    with patch.object(web, "config", Config(str(path))):
+        plan = post()["plan"]
+        assert "same_section" in plan["groups"][0]["reasons"]
+        post(dict(revision=plan["revision"], apply=True, replace_ids=True,
+                  rooms={"r":"Room"}, groups=[dict(index=0,primary="a",room="r")]), 422)
+        assert path.read_bytes() == original
+
+with TemporaryDirectory() as tmp:
+    from wbpanel.editor_service import EditorService
+    path = Path(tmp) / "config.yaml"
+    panels = Path(tmp) / "panels.yaml"
+    path.write_text("schema: 4\nrooms: {a: A}\nelements: {lamp: {type: switch, channel: sw/K1}}\npanels: !include panels.yaml\n")
+    old = "ref-" + "a"*64
+    panels.write_text(f"""home:
+  room: a
+  tiles:
+    - {{element: lamp, id: {old}, w: 2}}
+    - {{element: lamp, id: {old}-2, title: Extra}}
+  chips: [{{ref: lamp.power, id: {old}-3}}]
+wall: {{tiles: [{{id: custom, element: lamp}}]}}
+""")
+    original = panels.read_bytes()
+    service = EditorService(path)
+    model = service.create()
+    key = model["draft_id"]
+    assert model["legacy_placements"] == 3
+    result = service.operation(key, 0, dict(op="simplify_instances", panel="home", section=None))
+    assert not result["legacy_placements"] and panels.read_bytes() == original
+    service.diff(key)
+    revision = service.publish(key, result["draft_version"])
+    assert old not in panels.read_text() and "!include" in path.read_text()
+    doc = Config(path).documents
+    assert doc.placement_ids[("panels","home","tiles",0)] == "tile.home.main.lamp"
+    assert doc.placement_ids[("panels","home","chips",0)].startswith("chip.home.main.")
+    assert doc.data["panels"]["home"]["chips"] == [{"ref":"lamp.power"}]
+    assert doc.data["panels"]["home"]["tiles"] == [{"element":"lamp","w":2},{"element":"lamp","title":"Extra"}]
+    assert doc.data["panels"]["wall"]["tiles"][0]["id"] == "custom"
+    service.rollback(model["base_revision"],revision["id"])
+    assert panels.read_bytes()==original and not sent
+print("Placement cleanup, collision protection and rollback OK")

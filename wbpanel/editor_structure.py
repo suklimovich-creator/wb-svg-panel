@@ -10,7 +10,7 @@ from .assemble import _from_names
 from .editor_drafts import Changeset
 from .editor_operations import NODE_LOADER, OperationError, _node_at, _placement, _serialize, set_fields
 
-FIELDS = {"room_edit": {"room", "fields"}, "room_panel": {"room"}, "profile": {"screen", "mode", "source", "fields"}, "add_panel": {"title"}, "remove_panel": set(), "add_section": {"title"},
+FIELDS = {"simplify_instances": set(), "room_edit": {"room", "fields"}, "room_panel": {"room"}, "profile": {"screen", "mode", "source", "fields"}, "add_panel": {"title"}, "remove_panel": set(), "add_section": {"title"},
           "remove_section": set(), "assign_screen": {"screen"},
           "copy_panel": {"new_panel", "title"}, "copy_section": {"title"}}
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,63}")
@@ -59,6 +59,17 @@ def apply_structure(config, changeset, op, originals):
     path = ("panels",)
     fields = {}
     move_tiles = False
+    if kind == "simplify_instances":
+        from .device_merge import changeset as patch_documents
+        from .editor_model import legacy_placements
+        from .references import protected
+        for location, item in legacy_placements(expected):
+            if protected(doc, location + ("id",)):
+                raise OperationError("Закрытый ID нельзя изменить")
+            del item["id"]
+        files = dict(changeset._files)
+        files.update(patch_documents(doc, expected)._files)
+        return Changeset(files), expected, dict(op=kind, panel=name, file=doc.root.name), None, None
     if kind == "add_panel":
         if name in panels:
             raise OperationError("Панель с таким ID уже существует")

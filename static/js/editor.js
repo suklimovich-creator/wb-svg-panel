@@ -1,6 +1,8 @@
 (function () {
     'use strict';
     var root = document.body.getAttribute('data-root');
+    var view = document.body.getAttribute('data-view') || 'panels';
+    var directory = view === 'rooms' || view === 'screens';
     var api = root + 'api/editor/';
     var model, panel, section, selected, busy, padOpen;
     var previewToken = 0;
@@ -15,7 +17,8 @@
         catch (err) { initialPanel = ''; }
     }
     var operationNames = {
-        yaml: 'Изменён YAML',
+        room_edit:'Изменение комнаты', room_panel:'Назначение комнаты', profile:'Изменение экрана',
+        yaml: 'Изменён YAML', simplify_instances: 'Убраны старые ID размещений',
         place_instance: 'Перемещена плитка', move_instances: 'Перенесены плитки',
         update_instances: 'Изменены размеры', remove_instances: 'Убраны плитки',
         remove_element: 'Удалён элемент библиотеки', update_element: 'Изменены свойства элемента', update_binding: 'Изменена привязка', copy_panel: 'Скопирована панель', copy_section: 'Скопирована секция',
@@ -147,6 +150,19 @@
         return libraryIndex[id];
     }
 
+    var kinds = {ac:'Кондиционер', thermostat:'Термостат', chart:'График', curtain:'Шторы',
+        roller:'Рулонная штора', light:'Подсветка', dimmer:'Диммер', switch:'Выключатель',
+        value:'Показатель', camera:'Камера', forecast:'Погода', clock:'Часы', scenes:'Сцены',
+        scene:'Сцена', header:'Заголовок', link:'Ссылка', fancoil:'Фанкойл', leak:'Протечка',
+        valve:'Кран', tv:'Телевизор', today:'Календарь', list:'Список', notification:'Уведомление'};
+    function tileName(tile) {
+        var entry = tile.element && libraryItem(tile.element);
+        var type = tile.type || (entry && entry.type);
+        var kind = kinds[type] || type || 'Плитка';
+        var title = tile.title || (entry && entry.title);
+        return title && title !== kind ? title + ' · ' + kind : kind;
+    }
+
     function label(item) { return item.title + ' · ' + item.id + ' · ' + item.type; }
 
     function search() {
@@ -154,7 +170,7 @@
         var menu = empty('elements');
         var current = selectedSection();
         model.library.forEach(function (item) {
-            var placed = !model.inline_tiles && current && current.tiles.some(function (tile) { return tile.element === item.id; });
+            var placed = (!model.inline_tiles || model.rooms) && current && current.tiles.some(function (tile) { return tile.element === item.id; });
             if (!placed && label(item).toLowerCase().indexOf(query) >= 0) {
                 option(menu, item.id, label(item));
             }
@@ -163,7 +179,7 @@
             model.panels.forEach(function (p) {
                 p.sections.forEach(function (s) {
                     s.tiles.filter(function (tile) { return !tile.element; }).forEach(function (tile) {
-                        var name = label({id: tile.id, type: tile.type, title: tile.title || tile.type});
+                        var name = p.title + ' / ' + s.title + ' · ' + tileName(tile);
                         if (name.toLowerCase().indexOf(query) >= 0) {
                             option(menu, 'copy:' + tile.id, 'Копия · ' + name);
                         }
@@ -173,7 +189,7 @@
 
         }
         byId('library-title').textContent = 'Добавить плитку из библиотеки';
-        byId('custom-id').hidden = !model.inline_tiles;
+        byId('custom-id').hidden = !model.inline_tiles || !!model.rooms;
         byId('add').disabled = !menu.options.length;
     }
 
@@ -193,12 +209,17 @@
         themes.value = theme;
         byId('workspace').hidden = false;
         var hasPanel = model.panels.length > 0;
-        byId('profiles').hidden=!hasPanel || !model.rooms;
+        byId('simplify-ids').hidden=directory || !model.legacy_placements;
+        byId('profiles').hidden=!directory || !hasPanel || !model.rooms;
+        byId('panel-room').hidden=directory || !model.rooms || !hasPanel;
+        byId('directory-help').hidden=!directory || !!(hasPanel && model.rooms);
+        byId('rooms-view').hidden=view!=='rooms';
+        byId('screens-view').hidden=view!=='screens';
         ['.components', '.preview', '.inspector'].forEach(function (selector) {
             document.querySelector(selector).hidden = !hasPanel;
         });
         ['section-management', 'assign-screen', 'remove-panel', 'copy-panel', 'panel-settings'].forEach(function (id) {
-            byId(id).hidden = !hasPanel;
+            byId(id).hidden = !hasPanel || (id==='assign-screen' && !!model.rooms);
         });
         if (!hasPanel) {
             empty('sections'); empty('sources'); byId('section-settings').hidden = true;
@@ -211,9 +232,7 @@
     }
 
     function profiles(current) {
-        var box=byId('profiles');
-        box.hidden=!model.rooms;
-        if(box.hidden) return;
+        if(!model.rooms) return;
         var rooms=empty('room-menu'), assigned=empty('room-panel'), screens=empty('screen-menu');
         var start=empty('screen-start'), themeMenu=empty('screen-theme'), choices=empty('context-rooms');
         option(rooms,'','Новая комната');
@@ -228,7 +247,39 @@
             option(choices,r.id,r.fields.title);
         });
         assigned.value=current.room||'';
-        model.profiles.forEach(function(s){option(screens,s.id,(s.fields.title||s.id)+' · '+s.id);});
+        function screenTitle(s,i) {
+            return s.fields.title || (s.fields.type==='browser'?'Браузер':'Экран')+' № '+(i+1);
+        }
+        model.profiles.forEach(function(s,i){option(screens,s.id,screenTitle(s,i));});
+        function cards(listId, items, menu, name, subtitle, create, formId) {
+            var host=empty(listId);
+            byId(formId).hidden=true;
+            function open(id){
+                menu.value=id;
+                menu.onchange();
+                byId(formId).hidden=false;
+                byId(formId).scrollIntoView({block:'start'});
+            }
+            if(!items.length)host.appendChild(node('p',listId==='room-list'?'Комнат пока нет.':'Экраны пока не настроены.'));
+            items.forEach(function(item,i){
+                var b=node('button','');
+                b.type='button';
+                b.appendChild(node('strong',name(item,i)));
+                b.appendChild(node('span',subtitle(item)));
+                b.onclick=function(){open(item.id);};
+                host.appendChild(b);
+            });
+            byId(create).onclick=function(){open('');};
+        }
+        if(view==='rooms')cards('room-list',model.rooms,rooms,function(r){return r.fields.title;},function(r){
+            var linked=model.panels.filter(function(p){return p.room===r.id;}).map(function(p){return p.title;});
+            var count=model.profiles.filter(function(s){return (s.fields.rooms||[]).indexOf(r.id)>=0;}).length;
+            return (r.fields.floor!=null?'Этаж '+r.fields.floor+' · ':'')+(linked.length?linked.join(', '):'Без панели')+' · экранов '+count;
+        },'create-room','room-form');
+        if(view==='screens')cards('profile-list',model.profiles,screens,screenTitle,function(s){
+            var page=model.panels.filter(function(p){return p.id===s.fields.panel;})[0];
+            return (s.fields.type==='browser'?'Браузер':'ESP32')+' · '+(page?page.title:s.fields.panel);
+        },'create-screen','screen-form');
         function lookup(rows,id){return (rows.filter(function(r){return r.id===id;})[0]||{}).fields||{};}
         function save(op){
             op.section=null;op.panel=op.panel||current.id;
@@ -304,6 +355,7 @@
         if (!current) { return; }
         panel = current.id;
         profiles(current);
+        if(directory){remember();return;}
         var assigned = (model.screens || []).filter(function (screen) { return screen.panel === panel; });
         byId('screen-list').textContent = 'Назначенные экраны: ' + (assigned.map(function (screen) { return screen.name || 'Имя скрыто'; }).join(', ') || 'нет явных назначений');
         var menu = empty('sections');
@@ -373,7 +425,7 @@
         (current ? current.tiles : []).forEach(function (tile, index) {
             var li = existing[tile.id];
             var item = tile.element && libraryItem(tile.element);
-            var title = (tile.title || (item && item.title) || tile.type) + ' · ' + (tile.implicit_id ? tile.element : tile.id);
+            var title = tileName(tile);
             if (!li) {
                 li = node('li', '');
                 li.setAttribute('data-instance', tile.id);
@@ -540,7 +592,8 @@
         link.hidden = !tile.element;
         if (tile.element) link.href = root+'editor/library?element='+encodeURIComponent(tile.element);
         link.onclick = byId('library-link').onclick;
-        byId('identity').textContent = (tile.implicit_id ? 'Элемент ' + tile.element : 'ID ' + tile.id + (tile.element ? ' · элемент ' + element.id : '')) + ' · ' + element.type;
+        byId('identity').textContent = '№ ' + (selectedSection().tiles.indexOf(tile)+1) + ' · ' + tileName(tile)
+            + (tile.element && tile.element !== element.title ? ' · ' + tile.element : '');
         byId('width').value = tile.w == null ? '' : tile.w;
         byId('height').value = tile.h == null ? '' : tile.h;
         byId('width').placeholder = element.w == null ? 'Авто' : String(element.w);
@@ -745,7 +798,7 @@
                 list.style.gridTemplateColumns = 'repeat(' + (2 * cols) + ', minmax(0, 1fr))';
                 part.tiles.forEach(function (tile) {
                     var item = tile.element && libraryItem(tile.element);
-                    var cell = node('div', tile.title || (item && item.title) || tile.id);
+                    var cell = node('div', tileName(tile));
                     cell.style.gridColumn = 'span ' + Math.min(cols * 2, Math.max(1, Math.round(2 * (tile.w || (item && item.w) || 1))));
                     cell.style.gridRow = 'span ' + Math.max(1, Math.round(2 * (tile.h || (item && item.h) || 1)));
                     list.appendChild(cell);
@@ -838,6 +891,7 @@
     }
 
     function refreshPreview() {
+        if(directory)return;
         if (!model || !selectedPanel() || busy) { return; }
         var query = previewQuery();
         if (!query) { return; }
@@ -965,10 +1019,10 @@
             else if(picked.length===1)handle(active,false,rect[0]+22,rect[1]+22);
             handle(active,true,rect[0]+rect[2]-14,rect[1]+rect[3]-14);
         }
-        regions.forEach(function(r){
+        regions.forEach(function(r,regionNumber){
             var b=node('button',''), rect=r.rect;
             b.type='button'; b.className='region'; b.dataset.placement=r.id;
-            b.setAttribute('aria-label','Выбрать '+r.id);
+            b.setAttribute('aria-label','Выбрать плитку № '+(regionNumber+1));
             position(b,rect[0],rect[1]);b.style.width=100*rect[2]/view[2]+'%';b.style.height=100*rect[3]/view[3]+'%';
             layer.appendChild(b);boxes.push({el:b,r:r});
             b.onclick=function(e){
@@ -1243,6 +1297,12 @@
         });
     }
 
+    byId('simplify-ids').onclick=function(){
+        if(window.confirm('Убрать старые ID во всех панелях? Найдено: '+model.legacy_placements+
+                '. Проверьте черновик перед публикацией. Оформление и комментарии в изменённых YAML могут потеряться.')){
+            changeStructure({op:'simplify_instances',panel:panel,section:null});
+        }
+    };
     function changeStructure(operation, form) {
         if (busy || !model || !leaveEdits()) { return; }
         byId('structure-status').textContent = 'Сохранение в черновике…';
@@ -1322,7 +1382,7 @@
         byId('workspace').hidden = true;
         byId('check').disabled = true;
         byId('publish').disabled = true;
-        status(message + ' · ' + revision.id, false);
+        status(message, false);
     }
 
     byId('restart').onclick = function () {
@@ -1349,6 +1409,9 @@
         if (busy || !leaveEdits()) { event.preventDefault(); return; }
         remember();
     };
+    Array.prototype.forEach.call(document.querySelectorAll('.editor-nav a'),function(a){
+        a.onclick=byId('library-link').onclick;
+    });
     byId('esp-page').onchange = function () { refreshPreview(true); };
     byId('preview-renderer').onchange = function () { refreshPreview(true); };
     byId('theme').onchange = function () { refreshPreview(true); };
@@ -1363,7 +1426,7 @@
         var fields = {element: source};
         if (model.inline_tiles && source.indexOf('copy:') === 0) { fields = {element: source.slice(5)}; }
         var id = byId('new-id').value.trim();
-        if (model.inline_tiles && id) { fields.id = id; }
+        if (model.inline_tiles && !model.rooms && id) { fields.id = id; }
         if (leaveEdits()) { operate('add_instance', fields); }
     };
     byId('remove').onclick = function () {
@@ -1413,8 +1476,8 @@
                                     ', изменено ' + s.instances.changed + '.'));
             var list = node('ul', '');
             diff.operations.forEach(function (op) {
-                list.appendChild(node('li', operationNames[op.op] + ' · ' + (op.panel ? op.panel + ' · ' : '') +
-                                      (op.new_panel || op.element || op.id || '') + (op.ids ? ' · ' + op.ids.join(', ') : '') + (op.file ? ' · ' + op.file : '') + (op.fields ? ' · ' + op.fields.join(', ') : '')));
+                list.appendChild(node('li', (operationNames[op.op] || 'Изменение') + ' · ' + (op.panel ? op.panel + ' · ' : '') +
+                                      (op.new_panel || op.element || op.room || (/^ref-/.test(op.id) ? 'плитка' : op.id) || '') + (op.ids ? ' · ' + 'плиток ' + op.ids.length : '') + (op.file ? ' · ' + op.file : '') + (op.fields ? ' · ' + op.fields.join(', ') : '')));
             });
             target.appendChild(list);
             progress();
@@ -1470,12 +1533,15 @@
             target.appendChild(node('h2', 'История ревизий'));
             if (!history.revisions.length) { target.appendChild(node('p', 'Ревизий пока нет.')); }
             history.revisions.forEach(function (item) {
-                var row = node('p', item.timestamp + ' · ' + item.id + ' · ' + item.action + ' ');
+                var row = node('p', new Date(item.timestamp).toLocaleString('ru-RU') + ' · ' + ({
+                    initial:'Исходная версия', publish:'Публикация', rollback:'Восстановление', external:'Изменения в файлах',
+                    migration:'Миграция', device_merge:'Объединение и комнаты'
+                }[item.action] || item.action) + (item.id === history.head ? ' · текущая' : '') + ' ');
                 if (item.id !== history.head) {
                     var original = item.id === 'legacy-0';
                     var button = node('button', original ? 'Вернуть конфигурацию до миграции' : 'Откатить к этой ревизии');
                     button.onclick = function () {
-                        if (!window.confirm(original ? 'Восстановить исходные файлы? Панели вернутся к состоянию до миграции. Для дальнейшего редактирования потребуется миграция через терминал.' : 'Восстановить ' + item.id + ' как новую ревизию?')) { return; }
+                        if (!window.confirm(original ? 'Восстановить исходные файлы? Панели вернутся к состоянию до миграции. Для дальнейшего редактирования потребуется миграция через терминал.' : 'Восстановить снимок от ' + new Date(item.timestamp).toLocaleString('ru-RU') + ' как новую ревизию?')) { return; }
                         run('POST', 'rollback', {revision: item.id, base_revision: history.head, confirm: true}, function (rev) {
                             receivedRevision(rev, 'Откат выполнен');
                             if (original) { newDraft(); } else { byId('history').click(); }
@@ -1484,7 +1550,7 @@
                     row.appendChild(button);
                     var remove = node('button', 'Удалить ревизию');
                     remove.onclick = function () {
-                        if (!window.confirm('Удалить снимок ' + item.id + '? Откат к нему станет недоступен.')) { return; }
+                        if (!window.confirm('Удалить снимок от ' + new Date(item.timestamp).toLocaleString('ru-RU') + '? Откат к нему станет недоступен.')) { return; }
                         run('POST', 'revisions/delete', {revision: item.id, base_revision: history.head, confirm: true}, function () {
                             status('Ревизия удалена.');
                             byId('history').click();

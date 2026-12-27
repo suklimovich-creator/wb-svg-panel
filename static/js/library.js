@@ -6,7 +6,8 @@
     var affectedPanels = [], previewToken = 0;
     var resumeKey = 'wb-editor:shared';
     var operationNames = {
-        yaml:'Изменён YAML', move_instances:'Перенос плиток', remove_instances:'Удаление плиток',
+        room_edit:'Изменение комнаты', room_panel:'Назначение комнаты', profile:'Изменение экрана',
+        yaml:'Изменён YAML', simplify_instances:'Убраны старые ID размещений', move_instances:'Перенос плиток', remove_instances:'Удаление плиток',
         update_instances:'Размеры плиток', place_instance:'Порядок плиток',
         create_element: 'Создан элемент библиотеки', remove_element: 'Удалён элемент библиотеки', update_element: 'Изменены свойства элемента', update_binding: 'Изменена привязка', copy_panel: 'Скопирована панель', copy_section: 'Скопирована секция',
         add_instance: 'Добавлен', remove_instance: 'Удалён', move_instance: 'Перемещён', update_instance: 'Изменён',
@@ -556,7 +557,7 @@
     function receivedRevision(revision, message) {
         model = null; remember(); previewToken++;
         byId('workspace').hidden = true; byId('check').disabled = true; byId('publish').disabled = true;
-        status(message + ' · ' + revision.id, false);
+        status(message, false);
     }
     byId('restart').onclick = function () {
         if (model && model.draft_version && !window.confirm('Открыть новый черновик? Незавершённая работа останется в предыдущем черновике до истечения его срока.')) { return; }
@@ -624,8 +625,8 @@
                 s.instances.added + ', удалено ' + s.instances.removed + ', изменено ' + s.instances.changed + '.'));
             var list = node('ul', '');
             diff.operations.forEach(function (op) {
-                list.appendChild(node('li', operationNames[op.op] + ' · ' + (op.panel ? op.panel + ' · ' : '') +
-                    (op.new_panel || op.element || op.id || '') + (op.file ? ' · ' + op.file : '') +
+                list.appendChild(node('li', (operationNames[op.op] || 'Изменение') + ' · ' + (op.panel ? op.panel + ' · ' : '') +
+                    (op.new_panel || op.element || op.room || (/^ref-/.test(op.id) ? 'плитка' : op.id) || '') + (op.file ? ' · ' + op.file : '') +
                     (op.fields ? ' · ' + op.fields.join(', ') : '')));
             });
             target.appendChild(list); progress(); byId('publish').disabled = !s.writes && !s.deletes;
@@ -669,12 +670,15 @@
             var target = empty('details'); target.hidden = false; target.appendChild(node('h2', 'История ревизий'));
             if (!history.revisions.length) { target.appendChild(node('p', 'Ревизий пока нет.')); }
             history.revisions.forEach(function (item) {
-                var row = node('p', item.timestamp + ' · ' + item.id + ' · ' + item.action + ' ');
+                var row = node('p', new Date(item.timestamp).toLocaleString('ru-RU') + ' · ' + ({
+                    initial:'Исходная версия', publish:'Публикация', rollback:'Восстановление', external:'Изменения в файлах',
+                    migration:'Миграция', device_merge:'Объединение и комнаты'
+                }[item.action] || item.action) + (item.id === history.head ? ' · текущая' : '') + ' ');
                 if (item.id !== history.head) {
                     var original = item.id === 'legacy-0';
                     var button = node('button', original ? 'Вернуть конфигурацию до миграции' : 'Откатить к этой ревизии');
                     button.onclick = function () {
-                        if (!window.confirm(original ? 'Восстановить исходные файлы? Панели вернутся к состоянию до миграции. Для дальнейшего редактирования потребуется миграция через терминал.' : 'Восстановить ' + item.id + ' как новую ревизию?')) { return; }
+                        if (!window.confirm(original ? 'Восстановить исходные файлы? Панели вернутся к состоянию до миграции. Для дальнейшего редактирования потребуется миграция через терминал.' : 'Восстановить снимок от ' + new Date(item.timestamp).toLocaleString('ru-RU') + ' как новую ревизию?')) { return; }
                         run('POST', 'rollback', {revision: item.id, base_revision: history.head, confirm: true}, function (rev) {
                             receivedRevision(rev, 'Откат выполнен'); if (original) { newDraft(); } else { byId('history').click(); }
                         });
@@ -682,7 +686,7 @@
                     row.appendChild(button);
                     var remove = node('button', 'Удалить ревизию');
                     remove.onclick = function () {
-                        if (!window.confirm('Удалить снимок ' + item.id + '? Откат к нему станет недоступен.')) { return; }
+                        if (!window.confirm('Удалить снимок от ' + new Date(item.timestamp).toLocaleString('ru-RU') + '? Откат к нему станет недоступен.')) { return; }
                         run('POST', 'revisions/delete', {revision: item.id, base_revision: history.head, confirm: true}, function () {
                             status('Ревизия удалена.'); byId('history').click();
                         });

@@ -9,15 +9,11 @@
 <body data-root="{{ root }}">
   <header>
     <div class="top">
-      <a class="back" href="{{ root }}">← панели</a>
+      <a class="back" href="{{ root }}">← Все панели</a>
       <h1>Библиотека элементов</h1>
     </div>
     <p class="sub">Общие свойства плиток, которые используются на панелях. Изменения сначала попадают в черновик и применяются только после публикации.</p>
-    <nav class="editor-nav" aria-label="Разделы редактора">
-      <a id="editor-link" href="{{ root }}editor">Панели</a>
-      <a class="on" aria-current="page" href="{{ root }}editor/library">Библиотека</a>
-      <button id="yaml-open" type="button" disabled>YAML</button>
-    </nav>
+    {% include 'editor_nav.html' %}
     <p id="status" role="status" aria-live="polite">Загрузка конфигурации…</p>
     <button id="retry-start" type="button" hidden>Повторить загрузку редактора</button>
     <div id="legacy" hidden>

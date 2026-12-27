@@ -3,8 +3,6 @@
 from copy import deepcopy
 from dataclasses import replace
 
-import hashlib
-import json
 import re
 
 from .editor_documents import DocumentError, MANAGED_SCHEMAS, INLINE_SCHEMAS
@@ -14,11 +12,34 @@ CUSTOM_TILE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 NUMBERED_TILE_ID = re.compile(r"([A-Za-z0-9][A-Za-z0-9_-]*)-([0-9]{1,18})")
 
 
+def _part(value):
+    # Keep path separators and dots out of individual components.
+    return re.sub(r"[^a-zA-Z0-9-]", lambda m: "_%x_" % ord(m[0]), str(value))
+
+
+def _address(panel, section, ref, kind="tiles"):
+    scope = "main" if section is None else (
+        "section-%d" % (section + 1) if isinstance(section, int) else "key-" + _part(section))
+    return ".".join(("tile" if kind == "tiles" else "chip", _part(panel), scope, _part(ref)))
+
+
 def placement_id(panel, item, section=None):
     if "id" in item or not isinstance(item.get("element"), str):
         return item.get("id")
-    pair = json.dumps([panel, section, item["element"]], ensure_ascii=True)
-    return "ref-" + hashlib.sha256(pair.encode("ascii")).hexdigest()
+    return _address(panel, section, item["element"])
+
+
+def legacy_placements(data):
+    """Only former automatic placement IDs, never inline tiles or device IDs."""
+    from .references import containers
+    if data.get("schema") != 4:
+        return
+    for path, block in containers(data["panels"]):
+        for kind in ("tiles", "chips"):
+            for i, item in enumerate(block.get(kind) or []):
+                if (item.get("element") or kind == "chips" and (item.get("ref") or item.get("system"))) and (
+                        re.fullmatch(r"ref-[0-9a-f]{64}(?:-\d+)?", item.get("id", ""))):
+                    yield path + (kind, i), item
 
 
 def next_tile_id(tile, occupied):
@@ -96,10 +117,7 @@ def addresses(data):
                         raise DocumentError("Нужен уникальный key раздела")
                     explicit.add((name, section))
                 else:
-                    # For old unkeyed sections use membership, never titles or offsets.
-                    section = sorted(str(x.get("element") or x.get("ref") or x.get("id"))
-                                     for k in ("tiles", "chips") for x in part.get(k) or []
-                                     if isinstance(x, dict))
+                    section = index - 1
             for kind in ("tiles", "chips"):
                 for i, item in enumerate(part.get(kind) or []):
                     if not isinstance(item, dict):
@@ -111,15 +129,18 @@ def addresses(data):
                         ref = item.get("element") or item.get("ref") or item.get("system")
                         if not ref:
                             raise DocumentError("Встроенной плитке нужен id")
-                        identity = json.dumps([name, section, kind, ref], ensure_ascii=True)
-                        base = "ref-" + hashlib.sha256(identity.encode("ascii")).hexdigest()
-                        n = seen.get(identity, 0)
+                        base = _address(name, section, ref, kind)
+                        if kind == "chips" and item.get("property"):
+                            base += "." + _part(item["property"])
+                        # Old layouts may contain repeated tiles. Keep both editable.
+                        n = seen.get(base, 0)
                         while True:
                             n += 1
                             value = base if n == 1 else "%s-%d" % (base, n)
                             if value not in reserved:
                                 break
-                        seen[identity] = n
+                        seen[base] = n
+                        reserved.add(value)
                     if not isinstance(value, str) or not value.strip():
                         raise DocumentError("Некорректный id размещения")
                     result[path + (kind, i)] = value

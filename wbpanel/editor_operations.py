@@ -221,7 +221,8 @@ def apply(config, changeset, operation, originals):
         if stable_id in occupied:
             raise OperationError("Такой ID уже занят", "id")
         compact_id = placement_id(panel, {"element": element}, section)
-        if not inline and any(t.get("element") == element for t in tiles):
+        if (not inline or config.get("schema") == 4 and element in library) and any(
+                t.get("element") == element for t in tiles):
             raise OperationError("Этот элемент уже размещён в выбранном разделе", "element")
         if not inline and stable_id is not None:
             raise OperationError("Для ссылки на библиотеку отдельный id не нужен", "id")
@@ -229,11 +230,9 @@ def apply(config, changeset, operation, originals):
         if compact:
             stable_id = compact_id
         elif stable_id is None and config.get("schema") == 4 and element in library:
-            # Allocate an address once. Future moves retain it even if the scope changes.
+            compact = True
             probe = deepcopy(expected)
             _, dest = list_at(probe, panel, section)
-            for i, existing in enumerate(dest.get("tiles", [])):
-                existing["id"] = doc.placement_ids[list_path + (i,)]
             dest.setdefault("tiles", []).append({"element": element})
             stable_id = addresses(probe)[list_path + (len(tiles),)]
         elif stable_id is None:
@@ -274,7 +273,6 @@ def apply(config, changeset, operation, originals):
             container["tiles"] = tiles
         if not isinstance(node, SequenceNode) or node.tag != SEQ:
             raise OperationError("Размещение должно быть YAML-списком")
-        pin_addresses(doc, list_path, tiles, node.value)
         if kind == "add_instance":
             if not inline or (config.get("schema") == 4 and source_path[0] == "elements"):
                 entry = {"element": element} if compact else {"id": stable_id, "element": element}
@@ -316,7 +314,7 @@ def apply(config, changeset, operation, originals):
     files = dict(changeset._files)
     original = originals.get(relative, doc.files[origin.file])
     counters = expected.get("last_tile_ids", {})
-    if inline and kind == "add_instance" and reserve_tile_id(counters, stable_id):
+    if inline and kind == "add_instance" and not compact and reserve_tile_id(counters, stable_id):
         expected["last_tile_ids"] = counters
         config_root = root if origin.file == doc.root else yaml.compose(
             doc.files[doc.root], Loader=NODE_LOADER)
@@ -339,16 +337,6 @@ def apply(config, changeset, operation, originals):
 
 def _serialize(node):
     return yaml.serialize(node, Dumper=NODE_DUMPER, allow_unicode=True).encode("utf-8")
-
-
-def pin_addresses(doc, path, tiles, nodes):
-    """Persist implicit IDs before a structural edit can change repeat suffixes."""
-    if doc.data.get("schema") == 4:
-        for i, (tile, node) in enumerate(zip(tiles, nodes)):
-            if "id" not in tile:
-                if node.tag != MAP:
-                    raise OperationError("Перенесите включённую плитку в её файле")
-                set_fields(node, tile, {"id": doc.placement_ids[path + (i,)]})
 
 
 def batch(config, changeset, op, originals):
@@ -376,8 +364,6 @@ def batch(config, changeset, op, originals):
         seq = _node_at(roots[origin.file], origin.physical_path)
         if seq.tag != SEQ or not isinstance(seq, SequenceNode):
             raise OperationError("Список доступен только для чтения")
-        if op["op"] != "update_instances":
-            pin_addresses(doc, key, obj["tiles"], seq.value)
         return obj["tiles"], seq.value, origin.file
 
     items, nodes, source = get_list(src, section)
@@ -412,19 +398,28 @@ def batch(config, changeset, op, originals):
             if before is not None and before not in keys:
                 raise OperationError("Точка вставки изменилась")
             idx = len(keys) if before is None else keys.index(before)
+            current_schema = data.get("schema") == 4
+            placed = {t["element"] for t in other if "element" in t}
+            for offset, (tile, node) in enumerate(moving):
+                if current_schema and other is not items and "element" in tile:
+                    if tile["element"] in placed:
+                        raise OperationError("Это устройство уже есть в разделе назначения")
+                    placed.add(tile["element"])
+                other.insert(idx + offset, tile)
+                seq.insert(idx + offset, block_copy(node, source.parent, file.parent))
             mapped = {}
-            for pos, (tile, node) in zip(indices, moving):
-                if data.get("schema") == 4:
-                    uid = original_ids[pos]
+            if current_schema:
+                target_path, _ = list_at(data, target, part)
+                final = addresses(data)
+            for offset, pos in enumerate(indices):
+                if current_schema:
+                    uid = final[target_path + ("tiles", idx + offset)]
                 else:
-                    uid = placement_id(target, tile, part)
-                if uid in keys:
-                    raise OperationError("Такая плитка уже есть в месте назначения")
-                keys.append(uid)
+                    uid = placement_id(target, other[idx + offset], part)
+                    if uid in keys:
+                        raise OperationError("Такая плитка уже есть в месте назначения")
+                    keys.append(uid)
                 mapped[original_ids[pos]] = uid
-                seq.insert(idx, block_copy(node, source.parent, file.parent))
-                other.insert(idx, tile)
-                idx += 1
             event.update(new_panel=target, id_map=mapped)
     for file, root in roots.items():
         relative = file.relative_to(doc.root.parent)

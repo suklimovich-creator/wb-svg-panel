@@ -34,7 +34,7 @@ def _write(path, rows):
 
 @web.app.route("/diagnostics")
 def diagnostics():
-    return Response((Path(BASE_DIR) / "templates/diagnostics.html").read_bytes(),
+    return Response(web._template("diagnostics.html").render(merge=False),
                     mimetype="text/html", headers={"Cache-Control": "no-store"})
 
 

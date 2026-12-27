@@ -136,7 +136,8 @@ def index():
           margin:4px;padding:0 12px;background:white;color:inherit;text-decoration:none;
           border:1px solid #DADADD;border-radius:10px;font-weight:600}
  .links a:hover,.links a:focus{border-color:#E09B2D}
- .links a:first-child{background:#17665F;color:white}
+ .tools summary{padding:9px 0 15px;cursor:pointer;font-weight:600}
+ body>.links a:first-child{background:#17665F;color:white}
  .hint{margin-top:18px;color:#666;font-size:13px}
  @media(max-width:580px){
    body{padding:12px}
@@ -157,16 +158,23 @@ def index():
 <div class="sub">%(count)d шт. · каналов в памяти: %(chan)d · история: %(hist)s
  %(mqtt)s</div>
 <nav class="links" aria-label="Инструменты панели">
+ <a href="editor">Редактор панелей</a>
+ <a href="editor/library">Библиотека</a>
+ <a href="editor?view=rooms">Комнаты</a>
+ <a href="editor?view=screens">Экраны</a>
  <a href="screen-start">Этот экран</a>
  <a href="diagnostics">Отчёты</a>
- <a href="editor">Редактор панелей</a>
- <a href="channels">Список каналов</a>
+</nav>
+<details class="tools"><summary>Настройка и обслуживание</summary>
+<nav class="links" aria-label="Обслуживание">
+ <a href="editor?view=merge">Объединение устройств</a>
+ <a href="channels">Каналы MQTT</a>
  <a href="check">Проверка конфига</a>
  <a href="integrations/mcp">Диагностика MCP</a>
  <a href="themes">Темы</a>
- <a href="docs">Как собирать панели</a>
- <a href="healthz">healthz</a>
-</nav>
+ <a href="docs">Инструкция</a>
+ <a href="healthz">Состояние сервиса</a>
+</nav></details>
 %(toggle)s<span id="cols"></span>
 <div class="grid" id="g">%(rows)s</div>
 <div class="hint">

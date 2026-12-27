@@ -9,7 +9,7 @@ import yaml
 
 from .editor_documents import DocumentError
 from .editor_drafts import Changeset
-from .editor_model import address, tile_lists
+from .editor_model import tile_lists
 from .editor_operations import _node_at, _serialize
 from .editor_revisions import Conflict
 from .editor_service import SecretPolicy
@@ -74,23 +74,25 @@ def transform(doc, plan):
         update_inputs(tile)
     for path, block in containers(data["panels"]):
         for kind in ("tiles", "chips"):
-            for i, item in enumerate(block.get(kind) or []):
+            targets = {}
+            for item in block.get(kind) or []:
                 key = item.get("element")
-                loc = path + (kind, i)
                 if kind == "tiles":
                     if key is None:
                         update_inputs(item)
                         continue
-                    if doc.data["schema"] != 4 or key in remap:
-                        item["id"] = address(doc, path[1], path[3] if len(path)>2 else None, i, item)
                     if key in remap:
+                        target = remap[key]
+                        previous = targets.setdefault(target, key)
+                        if previous != key:
+                            section = block.get("title") or block.get("key") or "Основной раздел"
+                            raise DocumentError(
+                                f"Панель {path[1]}, {section}. Плитки {previous} и {key} окажутся "
+                                "в одном разделе. Уберите одну из них или перенесите в другой раздел.")
                         for f, value in views[key].items():
                             if library[remap[key]].get(f) != value:
                                 item.setdefault(f, value)
                 else:
-                    if loc in getattr(doc, "placement_ids", {}):
-                        if key in remap or item.get("ref", "").rpartition(".")[0] in remap:
-                            item["id"] = doc.placement_ids[loc]
                     if "ref" in item:
                         ref(item, "ref")
                 if key in remap:

@@ -321,6 +321,8 @@ class EditorService:
         if panel_id is None:
             if candidate.get("schema") == 4:
                 from .profiles import public
+                from .editor_model import legacy_placements
+                body["legacy_placements"] = sum(1 for _ in legacy_placements(docs.data))
                 body["rooms"] = [dict(id=k, fields=v if isinstance(v, dict) else {"title": v})
                                  for k, v in docs.data.get("rooms", {}).items()
                                  if not policy.contains(k) and not policy.contains(str(v))]
@@ -523,7 +525,7 @@ class EditorService:
             affected = set()
             for event in operations:
                 for data in (session.baseline.documents.data, candidate.documents.data):
-                    if event["op"] == "yaml":
+                    if event["op"] in ("yaml", "simplify_instances"):
                         names = data.get("panels", {}).keys()
                     elif event["op"] in ("create_element", "update_element", "remove_element", "update_binding") and "element" in event:
                         names = element_panels(data, event["element"])

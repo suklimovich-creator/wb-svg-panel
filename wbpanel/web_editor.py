@@ -213,14 +213,20 @@ def _svg(value, policy):
 @_route
 def library_page():
     return Response(web._template("library.html").render(
-        version=__version__, root="../"), mimetype="text/html")
+        version=__version__, root="../", view="library"), mimetype="text/html")
 
 
 @app.route("/editor")
 @app.route("/editor/<name>")
 @_route
 def editor_page(name=None):
+    view = request.args.get("view", "panels") if name is None else "panels"
+    if view == "merge":
+        return Response(web._template("diagnostics.html").render(
+            merge=True, view=view, root="./", version=__version__),
+            mimetype="text/html", headers={"Cache-Control": "no-store"})
     return Response(web._template("editor.html").render(
+        view=view if view in ("rooms", "screens") else "panels",
         version=__version__, root="../" if name is not None else "./"),
         mimetype="text/html")
 

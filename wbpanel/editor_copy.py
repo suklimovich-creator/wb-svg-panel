@@ -88,8 +88,10 @@ def apply_copy(config, changeset, op, originals):
 
     new_ids(value, copied)
     if kind == "copy_section" and config.get("schema") == 4 and "key" in value:
-        from uuid import uuid4
-        set_fields(copied, value, {"key": "section-" + uuid4().hex[:12]})
+        used = {p.get("key") for p in sections if isinstance(p, dict)}
+        key = next("section-%03d" % n for n in range(1, len(used) + 2)
+                   if "section-%03d" % n not in used)
+        set_fields(copied, value, {"key": key})
     set_fields(copied, value, {'title': op['title']})
     if kind == 'copy_panel':
         expected['panels'][op['new_panel']] = value

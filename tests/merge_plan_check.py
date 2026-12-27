@@ -22,8 +22,9 @@ water:
 panels:
   home:
     room: a
-    tiles: [{element: x}, {element: y}, {element: a1}, {element: a2}, {element: wet}, {element: other}]
+    tiles: [{element: x}, {element: a1}, {element: a2}, {element: wet}, {element: other}]
     chips: [{element: x}]
+  tablet: {tiles: [{element: y}]}
 """
 path.write_text(source)
 client = web.app.test_client()

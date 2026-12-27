@@ -88,6 +88,12 @@ def build(doc, placements, clusters, invalid, policy):
         roles = sorted({role for p in members for role in p["rolemap"]
                         if p["rolemap"].get(role) != base["rolemap"].get(role)})
         reasons = []
+        scopes = defaultdict(set)
+        for placement in members:
+            if placement["element"]:
+                scopes[placement["panel"], placement["section"]].add(placement["element"])
+        if any(len(devices) > 1 for devices in scopes.values()):
+            reasons.append("same_section")
         if any(not p["element"] for p in members):
             reasons.append("inline")
         if any(p["type"] not in SIMPLE for p in members):

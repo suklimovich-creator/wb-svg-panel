@@ -505,7 +505,7 @@ def _analyze(placements):
         verdict = max((_SEVERITY[r["verdict"]] for r in relations), default=0)
         verdict = next(k for k, v in _SEVERITY.items() if v == verdict)
         devices = sorted({device_key(ch) for ch in shared_channels})
-        locations = sorted({(p["panel"], p["section"]) for p in members})
+        locations = {(p["panel"], p["section"]) for p in members}
         groups.append({
             "verdict": verdict,
             "channels": sorted(shared_channels),

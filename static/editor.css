@@ -302,3 +302,20 @@ body.yaml-open > :not(#yaml-sheet) { visibility:hidden }
 #profiles summary {padding:10px 0;cursor:pointer;font-weight:600}
 #profiles form {border-top:1px solid #8885;padding-top:12px}
 #map-frame {box-sizing:border-box}
+
+.editor-nav {flex-wrap:wrap;max-width:100%}
+body[data-view=rooms] #workspace:not([hidden]),body[data-view=screens] #workspace:not([hidden]) {display:block;max-width:780px;margin:auto}
+body[data-view=rooms] #workspace>.card:not(.sidebar),body[data-view=screens] #workspace>.card:not(.sidebar),
+body[data-view=rooms] .sidebar>:not(#profiles):not(#structure-status):not(#directory-help),
+body[data-view=screens] .sidebar>:not(#profiles):not(#structure-status):not(#directory-help) {display:none!important}
+#profiles h2 {display:block}
+.directory {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;margin-bottom:12px}
+.directory button {text-align:left;overflow-wrap:anywhere;white-space:normal;min-height:54px;padding:10px}
+.directory span {display:block;font-weight:400;font-size:13px;color:var(--dim);margin-top:4px}
+#profiles form,#panel-room {border-top:1px solid var(--line);margin-top:16px;padding-top:12px;scroll-margin-top:100px}
+#panel-room a {display:inline-block;padding:10px}
+@media(max-width:760px) {
+  .editor-nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .editor-nav a,#yaml-open {display:flex;align-items:center;justify-content:center;min-height:40px;padding:5px 1px;font-size:13px;overflow-wrap:anywhere}
+  #profiles form {scroll-margin-top:150px}
+}

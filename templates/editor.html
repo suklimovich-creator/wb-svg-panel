@@ -3,21 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Редактор панелей</title>
+  <title>{{ {'rooms':'Комнаты','screens':'Экраны'}.get(view,'Редактор панелей') }}</title>
   <link rel="stylesheet" href="{{ root }}static/editor.css?v={{ version }}">
 </head>
-<body data-root="{{ root }}">
+<body data-view="{{ view }}" data-root="{{ root }}">
   <header>
     <div class="top">
-      <a class="back" href="{{ root }}">← панели</a>
-      <h1>Редактор панелей</h1>
+      <a class="back" href="{{ root }}">← Все панели</a>
+      <h1>{{ {'rooms':'Комнаты','screens':'Экраны'}.get(view,'Редактор панелей') }}</h1>
     </div>
-    <p class="sub">Здесь меняются расположение и размер. Общие свойства — в библиотеке.</p>
-    <nav class="editor-nav" aria-label="Разделы редактора">
-      <a class="on" aria-current="page" href="{{ root }}editor">Панели</a>
-      <a id="library-link" href="{{ root }}editor/library">Библиотека</a>
-      <button id="yaml-open" type="button" disabled>YAML</button>
-    </nav>
+    <p class="sub">{% if view=='rooms' %}Создайте комнаты здесь. Привязка панели к комнате находится в разделе «Панели».{% elif view=='screens' %}Настройте настенные экраны и планшеты. Первая комната в списке задаёт основной контекст.{% else %}Выберите панель, измените порядок и размер плиток. Общие свойства устройств находятся в библиотеке.{% endif %}</p>
+    {% include 'editor_nav.html' %}
     <p id="status" role="status" aria-live="polite">Загрузка конфигурации…</p>
     <button id="retry-start" type="button" hidden>Повторить загрузку редактора</button>
     <div id="legacy" hidden>
@@ -42,27 +38,38 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       <h2>Панель</h2>
       <label for="panels">Выбор панели</label><select id="panels"></select>
       <label for="sections">Раздел</label><select id="sections"></select>
+      <button type="button" id="simplify-ids" hidden>Убрать старые ID размещений</button>
+      <details id="panel-room" hidden><summary>Комната панели</summary>
+        <label>Комната выбранной панели<select id="room-panel"></select></label>
+        <button type="button" id="room-assign">Назначить панели</button>
+        <a href="{{ root }}editor?view=rooms">Управление комнатами</a>
+      </details>
+      <p id="directory-help" hidden>Для справочника нужна схема 4 и хотя бы одна панель. <a href="{{ root }}editor?view=merge">Проверить объединение</a></p>
       <div id="profiles" hidden>
-        <details><summary>Комнаты</summary>
-          <label>Комната выбранной панели<select id="room-panel"></select></label>
-          <button type="button" id="room-assign">Назначить панели</button>
+        <section id="rooms-view">
+          <h2>Список комнат</h2>
+          <div id="room-list" class="directory"></div>
+          <button type="button" id="create-room">Добавить комнату</button>
           <form id="room-form">
-            <label>Изменить или создать<select id="room-menu"></select></label>
-            <label>ID<input id="room-id" required></label>
+            <label hidden>Комната<select id="room-menu"></select></label>
+            <label>Код комнаты<input id="room-id" required placeholder="Например, kitchen" autocapitalize="off"></label>
             <label>Название<input id="room-title" required></label>
-            <label>Этаж<input id="room-floor"></label>
+            <details><summary>Дополнительные свойства</summary><label>Этаж<input id="room-floor"></label>
             <label>Иконка<input id="room-icon"></label>
             <label>Порядок<input id="room-order" type="number"></label>
             <label>Другие имена через запятую<input id="room-aliases"></label>
             <label>ID основного света через запятую<input id="room-lights"></label>
-            <label>Датчики · JSON<textarea id="room-sensors" placeholder='{"temperature":"sensor-1"}'></textarea></label>
-            <button>Сохранить комнату</button><button type="button" id="room-delete">Удалить комнату</button>
+            <label>Датчики · JSON<textarea id="room-sensors" placeholder='{"temperature":"sensor-1"}'></textarea></label></details>
+            <button>Сохранить комнату в черновике</button><button type="button" id="room-delete">Удалить комнату</button>
           </form>
-        </details>
-        <details><summary>Экраны</summary>
+        </section>
+        <section id="screens-view">
+          <h2>Экраны и планшеты</h2>
+          <div id="profile-list" class="directory"></div>
+          <button type="button" id="create-screen">Добавить экран</button>
           <p>На планшете откройте «Этот экран» на главной странице. Для ESP32 используйте имя из прошивки.</p>
           <form id="screen-form">
-            <label>Профиль<select id="screen-menu"></select></label>
+            <label hidden>Профиль<select id="screen-menu"></select></label>
             <label>Действие<select id="screen-mode"><option value="save">Сохранить</option><option value="copy">Скопировать на новый экран</option><option value="replace">Заменить экран</option></select></label>
             <label>ID экрана<input required id="screen-id" maxlength="64" autocapitalize="off"></label>
             <label>Имя<input required id="screen-title"></label>
@@ -80,10 +87,10 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
             <small id="screen-caps"></small>
             <button>Сохранить экран в черновике</button>
           </form>
-        </details>
+        </section>
       </div>
       <p id="structure-status" role="status"></p>
-      <details id="structure"><summary>Настройки панели, разделов и ESP32</summary>
+      <details id="structure"><summary>Настройки панели и разделов</summary>
       <div class="actions order"><button id="panel-settings" type="button">Настройки панели</button><button id="section-settings" type="button" hidden>Настройки раздела</button></div>
         <form id="create-panel"><label>ID новой панели <input name="key" required maxlength="64" pattern="[A-Za-z0-9_][A-Za-z0-9_\-]{0,63}" placeholder="livingroom"></label>
           <label>Название панели <input name="caption" required maxlength="512"></label><button>Добавить панель</button></form>

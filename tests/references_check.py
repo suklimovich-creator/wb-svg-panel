@@ -114,16 +114,20 @@ def run(root):
         moved = service.operation(key, 0, move)
         service.diff(key)
         rev = service.publish(key, moved["draft_version"])
-        assert labels(Config(path))["east"] == [ids["west"][1], "preserved"]
+        assert labels(Config(path))["east"] == ["tile.dashboard.key-east.mirror", "preserved"]
+        assert "id" not in Config(path).documents.data["panels"]["dashboard"]["sections"][1]["tiles"][0]
         history.channels_with_history.return_value = {}
         service.rollback(model["base_revision"], rev["id"])
     assert path.read_bytes() == original
     add = service.create()
-    for version in (0, 1):
-        service.operation(add["draft_id"], version, dict(op="add_instance",
-                          panel="dashboard", section=0, element="mirror"))
-    assert labels(service.get(add["draft_id"]).candidate)["west"] == [
-        ids["west"][0], ids["west"][1], ids["west"][0] + "-3", ids["west"][0] + "-4"]
+    reject(lambda: service.operation(add["draft_id"], 0, dict(op="add_instance",
+           panel="dashboard", section=0, element="mirror")), EditorError)
+    service.operation(add["draft_id"], 0, dict(op="add_instance",
+                      panel="dashboard", section=1, element="mirror"))
+    candidate = service.get(add["draft_id"]).candidate
+    assert labels(candidate)["west"] == ids["west"]
+    assert candidate.documents.data["panels"]["dashboard"]["sections"][1]["tiles"][-1] == {"element":"mirror"}
+    reject(lambda: service.operation(add["draft_id"], 1, move), EditorError)
     data = yaml.safe_load(BASE)
     sections = data["panels"]["dashboard"]["sections"]
     sections.reverse()

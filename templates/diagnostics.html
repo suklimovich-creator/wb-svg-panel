@@ -12,6 +12,10 @@ label{display:flex;align-items:center;font-weight:600;gap:8px}input{width:22px;h
 .dup a:not([hidden]){display:inline-block}.dup details{border-top:1px solid #ddd;padding:6px 0}
 .dup section{padding:10px}.dup label{flex-wrap:wrap;margin:10px 0}
 .dup select,.dup input:not([type=checkbox]){min-width:0;max-width:100%;width:100%;height:auto;padding:8px;font:inherit;box-sizing:border-box}
+.dup small,.dup strong{display:block;margin:6px 0}
+.dup strong{padding-top:10px;border-top:1px solid #ddd}
+.dup table{table-layout:fixed;margin:8px 0}.dup th,.dup td{text-align:left;vertical-align:top}
+.dup .blocked{color:#923e1b}
 </style>
 {% if merge %}
 <header>
@@ -126,9 +130,9 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
     add(box,'h3','Пробное объединение');
     if(plan.blocked){add(box,'p','Для плана нужна корректная библиотека схемы 2, 3 или 4.');return;}
     add(box,'p','Выберите группы, основной ID и комнату. «Предпросмотр изменений» создаёт пробный план. При применении сохраняются все добавленные комнаты.');
-    var reasons={inline:'есть встроенные плитки',composite:'составное устройство или особый тип',
+    var reasons={inline:'есть встроенные плитки',composite:'Тип пока не поддерживает объединение',
       same_section:'Плитки окажутся в одном разделе. В редакторе панелей уберите лишнюю плитку или перенесите её, затем опубликуйте правки',
-      roles:'разные роли или каналы',definition:'разные настройки',protected:'защищённые поля',room:'конфликт комнат'};
+      roles:'разные роли или каналы',definition:'разные настройки',protected:'Не удаётся сохранить ссылку',room:'конфликт комнат'};
     (plan.water||[]).forEach(function(w){
       add(box,'div',w.id+' · датчиков '+w.sensors+', клапанов '+w.valves+', сбросов '+w.resets);
     });
@@ -209,7 +213,24 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
     }
     plan.groups.forEach(function(g,index){
       var row=add(box,'details','');
-      add(row,'summary',(g.reasons.length?'Проверить вручную · ':'')+g.kind+' · '+g.ids.join(' / '));
+      var info=g.details[g.ids[0]], blocked=g.reasons.map(function(k){
+        if(k==='protected' && info.issues.length)return info.issues.join(' · ');
+        if(k==='composite' && g.kind==='leak')return 'Протечка объединяет датчики и краны. Проверьте их отдельно в YAML';
+        return reasons[k]||k;
+      });
+      add(row,'summary',(blocked.length?blocked[0]+' · ':'')+g.kind+' · '+g.ids.join(' / '));
+      if(info.shared.length)add(row,'p','Одинаковые ссылки будут сохранены · '+info.shared.join(', '));
+      if(g.differences.length){
+        var table=add(row,'table',''), head=add(table,'tr','');
+        ['Устройство','Поле','Значение'].forEach(function(t){add(head,'th',t);});
+        g.differences.forEach(function(f){
+          g.ids.forEach(function(k){
+            var line=add(table,'tr','');
+            add(line,'td',k);add(line,'td',f==='other'?'Другое поле':f);
+            add(line,'td',g.details[k].comparison[f]||'Скрыто');
+          });
+        });
+      }
       g.usage.forEach(function(u){
         var d=g.details[u.id];
         add(row,'strong',u.id+' · '+(d.title||'Без названия'));
@@ -225,8 +246,8 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
         add(row,'small',u.id+' · плиток '+(u.tiles||0)+', чипов '+(u.chips||0)+', ссылок '+(u.refs||0)+', привязок к комнатам '+(u.rooms||0));
       });
       if(g.roles.length)add(row,'div','Различаются роли · '+g.roles.join(', '));
-      if(g.differences.length)add(row,'div','Разные поля · '+g.differences.join(', '));
-      if(g.reasons.length){add(row,'p',g.reasons.map(function(k){return reasons[k];}).join(', '));return;}
+
+      if(blocked.length){add(row,'p','Объединение недоступно · '+blocked.join(' · ')).className='blocked';return;}
       if(g.preserve.length)add(row,'p','Сохранить у размещений · '+g.preserve.join(', '));
       var choose=add(row,'label','Выбрать для группового объединения'), tick=add(choose,'input','');
       tick.type='checkbox';

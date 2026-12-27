@@ -3,6 +3,7 @@ from collections import defaultdict
 import hashlib
 import json
 import re
+import yaml
 
 from .editor_documents import DocumentError
 from .editor_model import resolve
@@ -10,7 +11,8 @@ from .references import containers, inputs
 from .water import water
 
 VIEW = ("title", "icon", "template", "w", "h")
-SIMPLE = {"switch", "light", "dimmer", "roller", "curtain", "thermostat", "value", "ac", "fancoil"}
+SIMPLE = {"switch", "light", "dimmer", "roller", "curtain", "thermostat", "value", "ac", "fancoil",
+          "tv", "chart", "sensor", "scene", "scenes", "camera", "forecast"}
 ID = re.compile(r"[\w.-]{1,96}")
 
 
@@ -41,9 +43,45 @@ def dependencies(data):
     return usage
 
 
-def build(doc, placements, clusters, invalid, policy):
+def protection(doc, keys, fields, safe):
+    """Compare original scalar references, never their expanded text alone."""
     from .editor_bindings import locked
 
+    problems, hidden = [], set()
+    for key in keys:
+        root = ("elements", key)
+        node = doc.nodes.get(root)
+        if root in doc.includes or not isinstance(node, yaml.MappingNode):
+            problems.append(key + " — определение из отдельного файла или ссылки")
+        elif any(k.tag.startswith("!") or "${" in k.value for k, _ in node.value):
+            problems.append(key + " — подстановка в названии поля")
+    for field in fields:
+        paths = [("elements", k, field) for k in keys]
+        if not any(locked(doc, path) for path in paths):
+            continue
+        hidden.add(field)
+        name = field if isinstance(field, str) and safe(field) else "поле"
+        refs = set()
+        for path in paths:
+            node = doc.nodes.get(path)
+            if path in doc.includes:
+                problems.append(path[1] + "." + name + " — отдельный файл !include")
+                break
+            if not isinstance(node, yaml.ScalarNode) or not (
+                    node.tag == "!secret" or node.tag == "tag:yaml.org,2002:str" and "${" in node.value):
+                problems.append(name + " — разные способы задания или вложенная ссылка")
+                break
+            folder = doc.origins[path].file.parent if node.tag == "!secret" else None
+            refs.add((node.tag, node.value, folder))
+        else:
+            if len(refs) != 1:
+                problems.append(name + " — различаются ссылки или каталоги секретов")
+            elif field in (*VIEW, "room", "type", "ref") or field.endswith("_ref"):
+                problems.append(name + " — при объединении потребуется изменить ссылку")
+    return sorted(set(problems)), hidden
+
+
+def build(doc, placements, clusters, invalid, policy):
     def safe(key):
         return isinstance(key, str) and ID.fullmatch(key) and not policy.contains(key)
 
@@ -102,18 +140,30 @@ def build(doc, placements, clusters, invalid, policy):
             reasons.append("roles")
         if changed - set(VIEW) - {"room"}:
             reasons.append("definition")
-        if any(locked(doc, ("elements", k)) for k in keys):
+        problems, hidden = protection(doc, keys, fields, safe)
+        if problems:
             reasons.append("protected")
         bound = [doc.room_bindings.get(("elements", k)) for k in keys]
         assigned = {b.room for b in bound if b and b.room}
         if len(assigned) > 1 or any(b and b.issue == "room_conflict" for b in bound):
             reasons.append("room")
         if any(not safe(r) for r in assigned):
+            problems.append("ID комнаты скрыт или имеет неподходящий формат")
             reasons.append("protected")
         # Values and arbitrary extension names must never enter a downloadable report.
         visible = set(VIEW) | {"room", "aliases", "source", "step", "unit", "type", "inverted",
                                "invert", "digits", "sensors", "items", "series", "screen", "interactive",
                                "scale_min", "scale_max", "temp_min", "temp_max", "command_on", "command_off"}
+        def compare(spec, field):
+            if field not in spec:
+                return "Не задано"
+            if field in hidden:
+                return "Ссылка скрыта"
+            if field not in set(VIEW) | {"room", "step", "unit", "digits", "type", "invert", "inverted",
+                                        "scale_min", "scale_max", "temp_min", "temp_max"}:
+                return "Задано"
+            return label(str(spec[field])) if isinstance(spec[field], (str, int, float)) else "Задано"
+
         details = {}
         for key in keys:
             spec = defs[key]
@@ -133,12 +183,14 @@ def build(doc, placements, clusters, invalid, policy):
                                    imported=[label(x) for x in item["imported_by"]],
                                    title=label(tile.get("title")), w=label(str(tile.get("w","авто"))),
                                    h=label(str(tile.get("h","авто")))))
-                if not reasons:
+                if not reasons and not hidden:
                     for role, binding in item["rolemap"].items():
                         for direction, topic in binding.items():
                             if safe(role) and label(topic) and "://" not in topic:
                                 channels.add((role, direction, topic))
-            details[key] = dict(title=label(spec.get("title")), description=label(spec.get("description")),
+            details[key] = dict(issues=problems, shared=sorted(f for f in hidden if f in visible and safe(f)) if not problems else [],
+                                comparison={f: compare(spec, f) for f in sorted(changed & visible) if safe(f)},
+                                title=label(spec.get("title")), description=label(spec.get("description")),
                                 places=places, channels=sorted(channels))
         result["groups"].append(dict(ids=keys, details=details, kind=label(base["type"]), reasons=reasons, roles=[r for r in roles if safe(r)],
             differences=sorted({k if k in visible else "other" for k in changed}),

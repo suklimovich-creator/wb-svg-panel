@@ -206,3 +206,47 @@ wall: {{tiles: [{{id: custom, element: lamp}}]}}
     service.rollback(model["base_revision"],revision["id"])
     assert panels.read_bytes()==original and not sent
 print("Placement cleanup, collision protection and rollback OK")
+
+# Compare source syntax, even if different keys currently resolve to one topic.
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / "config.yaml"
+    secrets = path.with_name("secrets.yaml")
+    secrets.write_text("hidden_topic: hiddenDevice/K1\nother_topic: hiddenDevice/K1\n")
+    for first, second, allowed in [
+        ("!secret hidden_topic", "!secret hidden_topic", True),
+        ("${hidden_topic}", "${hidden_topic}", True),
+        ("!secret hidden_topic", "!secret other_topic", False),
+        ("${hidden_topic}", "hiddenDevice/K1", False),
+    ]:
+        path.write_text(f"""schema: 4
+rooms: {{a: Room}}
+elements:
+  x: {{type: switch, title: First, channel: {first if first.startswith('!') else repr(first)}}}
+  y: {{type: switch, title: Second, channel: {second if second.startswith('!') else repr(second)}}}
+panels:
+  home: {{tiles: [{{element: x}}]}}
+  wall: {{tiles: [{{element: y}}]}}
+""")
+        original = path.read_bytes(), secrets.read_bytes()
+        with patch.object(web, "config", Config(str(path))):
+            response = client.post(url, headers={**headers, "X-Merge-Details":"1"})
+            assert response.status_code == 200 and b"hiddenDevice" not in response.data
+            assert b"hidden_topic" not in response.data and b"other_topic" not in response.data
+            plan = response.json["plan"]
+            group = plan["groups"][0]
+            assert group["details"]["x"]["comparison"]["title"] == "First"
+            body = dict(revision=plan["revision"], apply=True, replace_ids=True,
+                        groups=[dict(index=0, primary="y", room="a")])
+            if allowed:
+                assert not group["reasons"], group["reasons"]
+                rev = post(body)["revision"]
+                assert "hidden_topic" in path.read_text() and "hiddenDevice" not in path.read_text()
+                assert ("!secret" if first.startswith("!") else "${hidden_topic}") in path.read_text()
+                post(dict(revision=rev["parent"],base_revision=rev["id"],confirm=True),
+                     target="/api/editor/rollback")
+            else:
+                assert "protected" in group["reasons"]
+                assert "channel" in str(group["details"]["x"]["issues"])
+                post(body,422)
+            assert original == (path.read_bytes(), secrets.read_bytes()) and not sent
+print("Matched references, redaction, refusal and rollback OK")

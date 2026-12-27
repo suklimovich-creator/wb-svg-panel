@@ -80,6 +80,30 @@ def reports():
 
 _scan = threading.Lock()
 _plan_key = secrets.token_bytes(32)
+# One bounded private entry, accessed only under _scan. Never cache a redacted
+# or mutated plan: each requester gets its own decoded copy.
+_scan_cache = None
+
+
+def _cached_scan(path):
+    from .merge_plan import file_snapshot
+    from .yamlx import SECRETS_NAME
+    doc = web.config.documents
+    if not _scan_cache or path != _scan_cache[0] or not doc or doc.root != path:
+        return None
+    _, digest, raw = _scan_cache
+    try:
+        # A newly created local secrets file may override a root fallback.
+        for folder in {p.parent for p in doc.files}:
+            local = folder / SECRETS_NAME
+            if local not in doc.files and local.exists():
+                return None
+        actual = file_snapshot((p, p.read_bytes()) for p in doc.files)
+    except OSError:
+        return None
+    if hmac.compare_digest(actual, digest):
+        return raw
+    return None
 
 
 @web.app.route("/api/diagnostics/duplicates", methods=["POST"])
@@ -94,13 +118,31 @@ def duplicates():
         return web._json({"error": "Слишком большой план"}, 413)
     if not _scan.acquire(blocking=False):
         return web._json({"error": "Проверка уже выполняется"}, 409)
+    global _scan_cache
+    timings = {}
+    start = last = time.monotonic()
+
+    def mark(stage):
+        nonlocal last
+        now = time.monotonic()
+        timings[stage] = round((now - last) * 1000)
+        last = now
+
     try:
-        cmd = [sys.executable, "-B", str(Path(BASE_DIR) / "tools/device_duplicates.py"),
-               str(Path(web.config.path).resolve()), "--format", "web"]
-        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                timeout=45, check=True, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
-        report = json.loads(result.stdout)
+        path = Path(web.config.path).resolve()
+        raw = _cached_scan(path)
+        cached = raw is not None
+        if not cached:
+            cmd = [sys.executable, "-B", str(Path(BASE_DIR) / "tools/device_duplicates.py"),
+                   str(path), "--format", "web"]
+            raw = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                 timeout=45, check=True, env=dict(os.environ, PYTHONIOENCODING="utf-8")).stdout
+        report = json.loads(raw)
         plan = report["plan"]
+        if not cached:
+            _scan_cache = ((path, plan["snapshot"], raw) if len(raw) <= 4194304
+                           and not plan.get("blocked") else None)
+        mark("scan")
         plan["revision"] = hmac.new(_plan_key, plan.pop("snapshot").encode(), hashlib.sha256).hexdigest()
         if request.headers.get("X-Merge-Details") != "1":
             for group in plan["groups"]:
@@ -126,13 +168,16 @@ def duplicates():
                 request_context = _editor_request.set(True)
                 try:
                     with web.config._lock:
-                        revision = apply_plan(_service(), report, _plan_key)
+                        revision = apply_plan(_service(), report, _plan_key, mark)
+                        _scan_cache = None
+                        mark("save")
                     try:
                         web.config.reload(force=True)
                     except Exception:
                         _service().rollback(revision["parent"], revision["id"])
                         web.config.reload(force=True)
                         return web._json({"error": "Загрузка не удалась. Восстановлена резервная копия."}, 500)
+                    mark("reload")
                     report = {"revision": revision, "applied": True}
                 except Conflict:
                     return web._json({"error": "Файлы изменились. Сформируйте отчёт заново."}, 409)
@@ -144,6 +189,8 @@ def duplicates():
                     return web._json({"error": "Ошибка записи. Проверьте историю перед повтором."}, 500)
                 finally:
                     _editor_request.reset(request_context)
+        timings["total"] = round((time.monotonic() - start) * 1000)
+        report.update(timings_ms=timings, cached=cached)
         return Response(json.dumps(report, ensure_ascii=False), mimetype="application/json",
                         headers={"Cache-Control": "private, no-store"})
     except subprocess.TimeoutExpired:

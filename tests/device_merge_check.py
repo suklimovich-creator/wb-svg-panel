@@ -61,7 +61,19 @@ d: {type: switch, channel: sw/K2, title: D}
             with patch.object(runtime, "reload", side_effect=[ValueError(), None]):
                 post(body, 500)
             assert [path.read_bytes(), lib.read_bytes()] == original
-        revision = post(body)["revision"]
+        # Warm the report after simulated I/O failures. Apply must reuse it.
+        post()
+        calls = []
+        verify = editor_revisions.RevisionStore._verify
+        def count(store, candidate, **kwargs):
+            calls.append(candidate)
+            return verify(store, candidate, **kwargs)
+        with patch("subprocess.run", side_effect=AssertionError("unnecessary scan")), \
+                patch.object(editor_revisions.RevisionStore, "_verify", count):
+            applied = post(body)
+        assert len(calls) == 1 and applied["cached"]
+        assert {"scan","load","transform","validate","compare","save","reload","total"} <= applied["timings_ms"].keys()
+        revision = applied["revision"]
         assert revision["action"] == "device_merge"
         post(body,409)
         doc = runtime.documents
@@ -233,6 +245,8 @@ panels:
             assert response.status_code == 200 and b"hiddenDevice" not in response.data
             assert b"hidden_topic" not in response.data and b"other_topic" not in response.data
             plan = response.json["plan"]
+            public = post()
+            assert public["cached"] and "details" not in public["plan"]["groups"][0]
             group = plan["groups"][0]
             assert group["details"]["x"]["comparison"]["title"] == "First"
             body = dict(revision=plan["revision"], apply=True, replace_ids=True,
@@ -250,3 +264,26 @@ panels:
                 post(body,422)
             assert original == (path.read_bytes(), secrets.read_bytes()) and not sent
 print("Matched references, redaction, refusal and rollback OK")
+
+# Same length and identical mtime must not cause reuse after an external edit.
+with TemporaryDirectory() as tmp:
+    import os
+    path = Path(tmp) / "config.yaml"
+    lib = path.with_name("elements.yaml")
+    secret_path = path.with_name("secrets.yaml")
+    path.write_text("schema: 4\nelements: !include elements.yaml\npanels: {home: {tiles: [{element: a}]}, wall: {tiles: [{element: b}]}}\n")
+    lib.write_text("a: {type: switch, channel: !secret topic, title: A}\nb: {type: switch, channel: !secret topic}\n")
+    secret_path.write_text("topic: sw/K1\n")
+    with patch.object(web, "config", Config(str(path))):
+        for file, before, after in [(lib, "title: A", "title: B"), (secret_path, "sw/K1", "sw/K2")]:
+            previous = post()
+            assert post()["cached"]
+            stamp = file.stat()
+            file.write_text(file.read_text().replace(before,after))
+            os.utime(file, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+            current = post()
+            assert not current["cached"] and current["plan"]["revision"] != previous["plan"]["revision"]
+            post(dict(revision=previous["plan"]["revision"], apply=True, replace_ids=True,
+                      rooms={"r":"Room"}, groups=[dict(index=0, primary="a", room="r")]), 409)
+            assert after in file.read_text()
+print("Cache invalidation for included YAML and secrets OK")

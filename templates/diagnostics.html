@@ -16,6 +16,8 @@ label{display:flex;align-items:center;font-weight:600;gap:8px}input{width:22px;h
 .dup strong{padding-top:10px;border-top:1px solid #ddd}
 .dup table{table-layout:fixed;margin:8px 0}.dup th,.dup td{text-align:left;vertical-align:top}
 .dup .blocked{color:#923e1b}
+#merge-status:not(:empty){position:fixed;bottom:12px;left:4%;right:4%;margin:auto;max-width:680px;background:#163e40;color:white;padding:12px;border-radius:12px;z-index:10;pointer-events:none}
+#merge-times{display:block;margin:10px 0;overflow-wrap:anywhere}
 </style>
 {% if merge %}
 <header>
@@ -34,7 +36,8 @@ label{display:flex;align-items:center;font-weight:600;gap:8px}input{width:22px;h
 {% endif %}
 <button id="scan" type="button">Сформировать отчёт</button>
 <a id="download" hidden download="device-duplicates.json">Скачать JSON</a>
-{% if merge %}<details id="mergeHistory"><summary>История объединений</summary><div id="historyRows"></div></details>{% endif %}
+{% if merge %}<div role="status" id="merge-status"></div><small id="merge-times"></small>
+<details id="mergeHistory"><summary>История объединений</summary><div id="historyRows"></div></details>{% endif %}
 <p id="progress" role="status"></p><div id="groups"></div>
 </details>
 {% if not merge %}<h2>Замеры панели</h2>
@@ -96,6 +99,19 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
   var progress=document.getElementById('progress'),groups=document.getElementById('groups');
   var titles={duplicate:'Возможный дубль',conflict:'Конфликт',repeated:'Повторное размещение',partial:'Совпадение датчиков'};
   {% if merge %}
+  var notice=document.getElementById('merge-status'), timer, applying=false;
+  function showStatus(text,delay){
+    clearTimeout(timer);
+    notice.textContent=text;
+    if(delay)timer=setTimeout(function(){notice.textContent='';},delay);
+  }
+  function showTimes(data){
+    var t=data.timings_ms;
+    if(!t)return;
+    document.getElementById('merge-times').textContent='Применено за '+(t.total/1000).toFixed(2)+' с · этапы в мс · '+
+      (data.cached?'проверка кэша ':'поиск дублей ')+t.scan+' · загрузка '+t.load+' · подготовка '+t.transform+
+      ' · проверка '+t.validate+' · сравнение '+t.compare+' · запись '+t.save+' · перезагрузка '+t.reload;
+  }
   var historyBox=document.getElementById('mergeHistory'), historyRows=document.getElementById('historyRows');
   function historyList(){
     historyRows.textContent='Загрузка…';
@@ -180,6 +196,7 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       };
     });
     function apply(button,picks){
+      if(applying||scan.disabled)return;
       if(picks.some(function(p){return !p.room;}))return alert('Выберите комнату.');
       var description=picks.map(function(p){
         var g=plan.groups[p.index];
@@ -196,20 +213,28 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       if(changes.length)description+='\n'+changes.join('\n');
       if(only){if(!confirm('Сохранить комнаты без объединения устройств?'+description+'\nБудет создана резервная копия. Форматирование и комментарии могут быть потеряны.'))return;}
       else if(!confirm(warning+description+'\nБудут сохранены размещения и создана резервная копия. Старые ID дублей удалятся. Проверьте внешние ссылки. Форматирование и комментарии изменённых файлов могут быть потеряны. Применить?'))return;
-      button.disabled=true;scan.disabled=true;
+      applying=true;scan.disabled=true;
+      var controls=Array.prototype.slice.call(groups.querySelectorAll('button:enabled,input:enabled,select:enabled'));
+      controls.forEach(function(el){el.disabled=true;});
+      showStatus('Проверяем конфигурацию и сохраняем изменения…');
       fetch('api/diagnostics/duplicates',{method:'POST',headers:{'X-WB-Editor':'1','Content-Type':'application/json'},
         body:JSON.stringify({revision:plan.revision,groups:picks,rooms:extra,apply:true,replace_ids:!only,rooms_only:only,confirm_rooms:only})})
       .then(function(r){return r.json();}).then(function(data){
-        if(!data.applied){alert(data.error||'Проверьте историю.');return;}
+        if(!data.applied){showStatus('',0);alert(data.error||'Проверьте историю.');return;}
+        showTimes(data);
         pending=Object.create(null);remember.forEach(function(fn){fn();});
         try {
           var draft=JSON.parse(sessionStorage.getItem('wb-editor:shared'));
           if(draft&&!draft.version)sessionStorage.removeItem('wb-editor:shared');
         }catch(ignore){}
-        alert('Применено. Резервная копия в истории редактора.');
-        if(historyBox.open)historyList();scan.disabled=false;scan.click();
-      }).catch(function(){alert('Ответ не получен. Проверьте историю перед повтором.');})
-      .then(function(){button.disabled=false;scan.disabled=false;});
+        showStatus('Сохранено. Обновляем список устройств…');
+        if(historyBox.open)historyList();
+        return refreshReport(true);
+      }).catch(function(){showStatus('');alert('Ответ не получен. Проверьте историю перед повтором.');})
+      .then(function(){
+        controls.forEach(function(el){el.disabled=false;});
+        applying=false;scan.disabled=false;
+      });
     }
     plan.groups.forEach(function(g,index){
       var row=add(box,'details','');
@@ -316,16 +341,20 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
     };
   }
   {% endif %}
-  scan.onclick=function(){
+  function refreshReport(background){
     scan.disabled=true;
     if(link.hasAttribute('href')) URL.revokeObjectURL(link.href);
     link.hidden=true;
     link.removeAttribute('href');
     progress.textContent='Проверяем конфигурацию…';
-    groups.textContent='';
-    fetch('api/diagnostics/duplicates',{method:'POST',headers:{'X-WB-Editor':'1'{% if merge %},'X-Merge-Details':'1'{% endif %}},cache:'no-store'})
+    if(!background)groups.textContent='';
+    return fetch('api/diagnostics/duplicates',{method:'POST',headers:{'X-WB-Editor':'1'{% if merge %},'X-Merge-Details':'1'{% endif %}},cache:'no-store'})
     .then(function(r){return r.json();}).then(function(report){
+      groups.textContent='';
       if(report.error){progress.textContent=report.error;return;}
+      {% if merge %}
+      if(background)showStatus('Сохранено. Список обновлён.',3000);
+      {% endif %}
       var s=report.summary;
       progress.textContent='Панелей '+s.panels+' · размещений '+s.placements+' · групп дублей '+s.duplicates+
         ' · конфликтов '+s.conflicts+' · повторов '+s.repeated+' · частичных совпадений '+s.partial+
@@ -352,9 +381,15 @@ fetch('api/diagnostics',{cache:'no-store'}).then(check).then(function(rows){
       {% endif %}
       link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
       link.hidden=false;
-    }).catch(function(){progress.textContent='Не удалось получить отчёт. Повторите проверку.';})
-    .then(function(){scan.disabled=false;});
-  };
+    }).catch(function(){groups.textContent='';progress.textContent='Не удалось получить отчёт. Повторите проверку.';})
+    .then(function(){
+      scan.disabled=false;
+      {% if merge %}
+      if(background && link.hidden)showStatus('Изменения сохранены. Обновите список кнопкой «Сформировать отчёт».',7000);
+      {% endif %}
+    });
+  }
+  scan.onclick=function(){return refreshReport(false);};
   {% if merge %}scan.click();{% endif %}
 })();
 </script></html>

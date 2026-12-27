@@ -303,9 +303,10 @@ class RevisionStore:
         except Exception:
             raise DocumentError("Не удалось проверить разрешённую конфигурацию") from None
 
-    def publish(self, draft, *, migrate=False, device_merge=False):
+    def publish(self, draft, *, migrate=False, device_merge=False, check_candidate=None):
         with self._locked():
-            return self._publish(draft, migrate=migrate, device_merge=device_merge)
+            return self._publish(draft, migrate=migrate, device_merge=device_merge,
+                                 check_candidate=check_candidate)
 
     def inspect(self, draft, *, migrate=False):
         with self._locked():
@@ -337,7 +338,8 @@ class RevisionStore:
             return self._publish(draft, candidate_only=True, verify=verify)
 
     def _publish(self, draft, *, migrate=False, source=None, preview=False,
-                 candidate_only=False, verify=True, managed=False, device_merge=False):
+                 candidate_only=False, verify=True, managed=False, device_merge=False,
+                 check_candidate=None):
         from .editor_migration import id_changes, verify_migration
 
         def check_base():
@@ -383,6 +385,8 @@ class RevisionStore:
                 raise DocumentError("Публикация требует управляемую schema")
             if verify:
                 self._verify(candidate, restoring=draft._restore)
+            if check_candidate is not None:
+                check_candidate(candidate)
             if candidate_only:
                 summary = Changeset(changed).summary(old, candidate)
                 return candidate, summary

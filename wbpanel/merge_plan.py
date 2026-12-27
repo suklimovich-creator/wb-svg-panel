@@ -18,7 +18,11 @@ ID = re.compile(r"[\w.-]{1,96}")
 
 def snapshot(doc):
     # The HTTP layer signs this private digest before returning it.
-    rows = [(str(p), hashlib.sha256(body).hexdigest()) for p, body in sorted(doc.files.items())]
+    return file_snapshot(doc.files.items())
+
+
+def file_snapshot(files):
+    rows = sorted((str(p), hashlib.sha256(body).hexdigest()) for p, body in files)
     return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
 
 

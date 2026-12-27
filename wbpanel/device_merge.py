@@ -155,12 +155,13 @@ def changeset(doc, updated):
     return Changeset({p.relative_to(doc.root.parent): _serialize(root) for p,root in roots.items()})
 
 
-def apply_plan(service, plan, key):
+def apply_plan(service, plan, key, mark=lambda stage: None):
     store = service.store(create=True)
     old, draft = store.draft_with_config(managed=True)
     doc = old.documents
     if hmac.new(key, snapshot(doc).encode(), hashlib.sha256).hexdigest() != plan["revision"]:
         raise Conflict("Конфигурация изменилась")
+    mark("load")
     policy = SecretPolicy(old)
     for value in list(plan["rooms"]) + list(plan["rooms"].values()) + list(filter(None, plan.get("room_edits", {}).values())) + [v for c in plan["changes"] for v in (c["title"],c["room"])]:
         if policy.contains(value):
@@ -169,12 +170,9 @@ def apply_plan(service, plan, key):
     if updated == doc.data:
         raise DocumentError("Нет изменений")
     draft.changeset = changeset(doc, updated)
-    candidate, _ = store.candidate(draft)
-    if json.dumps(candidate.documents.data, ensure_ascii=False, default=str) != json.dumps(
-            updated, ensure_ascii=False, default=str):
-        raise DocumentError("Неоднозначное изменение YAML")
+    mark("transform")
     # Compare resolved tile order, geometry, controls and state bindings.
-    def signature(cfg):
+    def signature(cfg, candidate):
         rows = []
         for path, _, tiles in tile_lists(cfg.panels, legacy=True):
             for i, tile in enumerate(tiles):
@@ -190,11 +188,19 @@ def apply_plan(service, plan, key):
                             item["title"] = c["title"]
                 rows.append((path, i, item))
         return rows
-    if signature(candidate) != signature(old):
-        raise DocumentError("Изменились плитки")
+
+    def check(candidate):
+        mark("validate")
+        if json.dumps(candidate.documents.data, ensure_ascii=False, default=str) != json.dumps(
+                updated, ensure_ascii=False, default=str):
+            raise DocumentError("Неоднозначное изменение YAML")
+        if signature(candidate, candidate) != signature(old, candidate):
+            raise DocumentError("Изменились плитки")
+        mark("compare")
+
     summary = " / ".join(", ".join(pair["old"] for pair in change["mapping"]) +
                          " → " + change["primary"] + " · " + change["room"]
                          for change in plan["changes"])
     if plan["rooms"] or plan.get("room_edits"):
         summary += " · Комнаты " + ", ".join(list(plan["rooms"]) + list(plan.get("room_edits", {})))
-    return asdict(store.publish(draft, device_merge=summary))
+    return asdict(store.publish(draft, device_merge=summary, check_candidate=check))

@@ -525,7 +525,7 @@ class EditorService:
             affected = set()
             for event in operations:
                 for data in (session.baseline.documents.data, candidate.documents.data):
-                    if event["op"] in ("yaml", "simplify_instances"):
+                    if event["op"] in ("yaml", "simplify_instances", "upgrade_schema"):
                         names = data.get("panels", {}).keys()
                     elif event["op"] in ("create_element", "update_element", "remove_element", "update_binding") and "element" in event:
                         names = element_panels(data, event["element"])

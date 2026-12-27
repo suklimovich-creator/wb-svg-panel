@@ -6,6 +6,7 @@
     var affectedPanels = [], previewToken = 0;
     var resumeKey = 'wb-editor:shared';
     var operationNames = {
+        upgrade_schema:'Переход на схему 4 для всех панелей',
         room_edit:'Изменение комнаты', room_panel:'Назначение комнаты', profile:'Изменение экрана',
         yaml:'Изменён YAML', simplify_instances:'Убраны старые ID размещений', move_instances:'Перенос плиток', remove_instances:'Удаление плиток',
         update_instances:'Размеры плиток', place_instance:'Порядок плиток',

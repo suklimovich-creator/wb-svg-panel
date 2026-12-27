@@ -119,3 +119,25 @@ from references_check import run as check_refs
 with tempfile.TemporaryDirectory() as test_root:
     check_refs(Path(test_root))
 print('placements: schema 2/3/4, sizes, includes, secrets, duplicates, stale versions, copies and rollback OK')
+
+# A home without duplicates must be able to opt in and undo the migration.
+for schema in (2, 3):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / 'config.yaml'
+        raw = (f"# Комната\r\nschema: {schema} # keep\r\n" +
+               "elements: {lamp: {type: switch, channel: demo/K1}}\r\n" +
+               "panels: {home: {tiles: [{element: lamp}]}}\r\n").encode()
+        path.write_bytes(raw)
+        service = EditorService(path)
+        model = service.create()
+        key = model["draft_id"]
+        change = dict(op="upgrade_schema", panel="home", section=None)
+        result = service.operation(key, 0, change)
+        assert result["rooms"] == [] and path.read_bytes() == raw
+        reject(EditorError, lambda: service.operation(key, result["draft_version"], change))
+        service.diff(key)
+        revision = service.publish(key, result["draft_version"])
+        assert path.read_bytes() == raw.replace(f"schema: {schema}".encode(), b"schema: 4")
+        service.rollback(model["base_revision"], revision["id"])
+        assert path.read_bytes() == raw
+print("Direct upgrade and rollback OK")

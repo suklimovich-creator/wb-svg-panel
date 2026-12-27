@@ -38,13 +38,14 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
       <h2>Панель</h2>
       <label for="panels">Выбор панели</label><select id="panels"></select>
       <label for="sections">Раздел</label><select id="sections"></select>
+      <button type="button" id="upgrade-schema" hidden>Перейти на схему 4</button>
       <button type="button" id="simplify-ids" hidden>Убрать старые ID размещений</button>
       <details id="panel-room" hidden><summary>Комната панели</summary>
         <label>Комната выбранной панели<select id="room-panel"></select></label>
         <button type="button" id="room-assign">Назначить панели</button>
         <a href="{{ root }}editor?view=rooms">Управление комнатами</a>
       </details>
-      <p id="directory-help" hidden>Для справочника нужна схема 4 и хотя бы одна панель. <a href="{{ root }}editor?view=merge">Проверить объединение</a></p>
+      <p id="directory-help" hidden>Для справочника нужна схема 4 и хотя бы одна панель. <a href="{{ root }}editor?view=merge">Открыть объединение</a> или перейдите в <a href="{{ root }}editor">Панели</a> для смены схемы без объединения.</p>
       <div id="profiles" hidden>
         <section id="rooms-view">
           <h2>Список комнат</h2>

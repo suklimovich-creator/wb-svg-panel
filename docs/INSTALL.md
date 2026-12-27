@@ -45,10 +45,10 @@ cd wb-svg-panel
 `config.yaml` в `.gitignore`, поэтому после клона его нет — и `install.sh`
 остановится на проверке файлов. Это первое, что нужно сделать.
 
-Три пути, от быстрого к осмысленному:
+Для новой установки выберите один вариант. Сначала убедитесь, что в каталоге нет рабочего config.yaml.
 
 ```sh
-cp config.example.yaml config.yaml          # пример: каждый тип плитки по разу
+test -e config.yaml || cp docs/examples/home-v4.yaml config.yaml  # схема 4, пример без управления
 python3 tools/mqtt-to-config.py > config.yaml        # по каналам MQTT
 python3 tools/wb-rooms-to-config.py > config.yaml    # по комнатам вебморды
 ```
@@ -282,7 +282,7 @@ python3 tools/probe-roles.py bedroom    # одна панель
 cd /mnt/data/wb-svg-panel
 sh update.sh --check      # посмотреть, что нового
 sh update.sh              # последний релиз
-sh update.sh v1.120.3     # конкретная версия
+sh update.sh v2.0.0     # конкретная версия
 ```
 
 `config.yaml` не трогается никогда.

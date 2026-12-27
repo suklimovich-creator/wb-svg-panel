@@ -10,7 +10,7 @@ from .assemble import _from_names
 from .editor_drafts import Changeset
 from .editor_operations import NODE_LOADER, OperationError, _node_at, _placement, _serialize, set_fields
 
-FIELDS = {"simplify_instances": set(), "room_edit": {"room", "fields"}, "room_panel": {"room"}, "profile": {"screen", "mode", "source", "fields"}, "add_panel": {"title"}, "remove_panel": set(), "add_section": {"title"},
+FIELDS = {"upgrade_schema": set(), "simplify_instances": set(), "room_edit": {"room", "fields"}, "room_panel": {"room"}, "profile": {"screen", "mode", "source", "fields"}, "add_panel": {"title"}, "remove_panel": set(), "add_section": {"title"},
           "remove_section": set(), "assign_screen": {"screen"},
           "copy_panel": {"new_panel", "title"}, "copy_section": {"title"}}
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,63}")
@@ -59,6 +59,25 @@ def apply_structure(config, changeset, op, originals):
     path = ("panels",)
     fields = {}
     move_tiles = False
+    if kind == "upgrade_schema":
+        version = expected.get("schema")
+        if version not in (2, 3) or name not in panels:
+            raise OperationError("Нужна панель схемы 2 или 3")
+        # Work on the current draft. Only replace a direct numeric root scalar.
+        original = doc.files[doc.root]
+        source = original.decode("utf-8-sig")
+        root = yaml.compose(source, Loader=yaml.SafeLoader)
+        nodes = [v for k, v in root.value if k.value == "schema"] if isinstance(root, MappingNode) else []
+        if len(nodes) != 1 or source[nodes[0].start_mark.index:nodes[0].end_mark.index] != str(version):
+            raise OperationError("Для перехода укажите номер схемы прямо в основном YAML")
+        pos = nodes[0].start_mark.index
+        encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
+        relative = doc.root.relative_to(doc.root.parent)
+        files = dict(changeset._files)
+        files[relative] = (source[:pos] + "4" + source[pos + 1:]).encode(encoding)
+        expected["schema"] = 4
+        return (Changeset(files), expected, dict(op=kind, panel=name, file=doc.root.name),
+                relative, originals.get(relative, original))
     if kind == "simplify_instances":
         from .device_merge import changeset as patch_documents
         from .editor_model import legacy_placements

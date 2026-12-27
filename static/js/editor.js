@@ -17,6 +17,7 @@
         catch (err) { initialPanel = ''; }
     }
     var operationNames = {
+        upgrade_schema:'Переход на схему 4 для всех панелей',
         room_edit:'Изменение комнаты', room_panel:'Назначение комнаты', profile:'Изменение экрана',
         yaml: 'Изменён YAML', simplify_instances: 'Убраны старые ID размещений',
         place_instance: 'Перемещена плитка', move_instances: 'Перенесены плитки',
@@ -209,6 +210,7 @@
         themes.value = theme;
         byId('workspace').hidden = false;
         var hasPanel = model.panels.length > 0;
+        byId('upgrade-schema').hidden=directory || !hasPanel || !!model.rooms;
         byId('simplify-ids').hidden=directory || !model.legacy_placements;
         byId('profiles').hidden=!directory || !hasPanel || !model.rooms;
         byId('panel-room').hidden=directory || !model.rooms || !hasPanel;
@@ -1297,6 +1299,13 @@
         });
     }
 
+    byId('upgrade-schema').onclick=function(){
+        if(window.confirm('Перевести весь черновик на схему 4 без объединения устройств? '+
+                'Для ESP32 проверьте interactive у панели и источника, для MCP и Voice — комнаты. '+
+                'Изменения вступят в силу после проверки и публикации.')){
+            changeStructure({op:'upgrade_schema',panel:panel,section:null});
+        }
+    };
     byId('simplify-ids').onclick=function(){
         if(window.confirm('Убрать старые ID во всех панелях? Найдено: '+model.legacy_placements+
                 '. Проверьте черновик перед публикацией. Оформление и комментарии в изменённых YAML могут потеряться.')){

@@ -163,6 +163,8 @@ class Documents:
             path = origin.file.parent / reference
             if not self.confined and yamlx.extra_dir and not path.exists():
                 path = Path(yamlx.extra_dir) / reference
+            if yamlx.extension_private(path):
+                raise DocumentError("Ключи расширений нельзя подключать как YAML")
             self.includes.setdefault(logical, []).append((origin, node))
             return self._read(path, logical)
 

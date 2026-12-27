@@ -93,11 +93,18 @@ def _secret(loader, node):
     return data[key]
 
 
+def extension_private(path):
+    return os.path.basename(os.path.realpath(path)) in {
+        "voice-access.key", "extensions-admin.key", "mcp-access.json", "wb-panel-mcp-admin.env"}
+
+
 def _include(loader, node):
     rel = loader.construct_scalar(node)
     path = rel if os.path.isabs(rel) else os.path.join(_dir_of(loader), rel)
     if not os.path.exists(path) and extra_dir and not os.path.isabs(rel):
         path = os.path.join(extra_dir, rel)
+    if extension_private(path):
+        raise yaml.YAMLError("Ключи расширений нельзя подключать как YAML")
     try:
         with open(path, "r", encoding="utf-8") as fh:
             touched.add(os.path.abspath(path))

@@ -80,6 +80,8 @@ CASES = [
     ("POST", "/api/theme/draft", "не json", (400,), ""),
     ("GET", "/channels", None, (200,), ""),
     ("GET", "/check", None, (200,), ""),
+    ("GET", "/extensions", None, (200,), "Расширения"),
+    ("POST", "/extensions", {}, (403,), ""),
     ("GET", "/integrations/mcp", None, (200,), "MCP"),
     ("GET", "/stats", None, (200,), ""),
     ("GET", "/api/list/shopping", None, (200,), "open"),
@@ -130,7 +132,7 @@ CASES = [
 ]
 
 #: Адреса, которые проверяются выше (правила Flask).
-COVERED = {"/api/voice/panels/<name>/plan", "/api/voice/panels/<name>/execute", "/voice/<name>", "/api/voice/panels/<name>/catalog", "/integrations/mcp", "/", "/healthz", "/manifest.webmanifest", "/icon.svg", "/docs",
+COVERED = {"/extensions", "/api/voice/panels/<name>/plan", "/api/voice/panels/<name>/execute", "/voice/<name>", "/api/voice/panels/<name>/catalog", "/integrations/mcp", "/", "/healthz", "/manifest.webmanifest", "/icon.svg", "/docs",
            "/<name>.html", "/<name>.svg", "/tile/<name>/<int:index>.svg", "/chart.svg",
            "/themes", "/api/theme/draft", "/channels", "/check", "/stats",
            "/api/list/<name>", "/api/publish", "/cam/<name>.jpg", "/cam/<name>.mjpeg",

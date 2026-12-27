@@ -1,0 +1,192 @@
+(function(){
+  'use strict';
+  function el(id){return document.getElementById(id);}
+  function node(parent, tag, text, cls){
+    var n=document.createElement(tag);
+    if(cls)n.className=cls;
+    if(text)n.textContent=text;
+    parent.appendChild(n);
+    return n;
+  }
+  function note(id, text, error){
+    el(id).textContent=text;
+    el(id).className=error?'error':'';
+  }
+  function badge(id,text,ok){el(id).textContent=text;el(id).className='badge'+(ok?' on':'');}
+  var admin='', model, panels=[], devices=[], epoch=0;
+  function request(path,data,callback,feedback,button){
+    var x=new XMLHttpRequest(), ticket=epoch;
+    if(button)button.disabled=true;
+    if(feedback)note(feedback,'Проверяю…');
+    x.open('POST',path);
+    x.timeout=60000;
+    x.setRequestHeader('Content-Type','application/json');
+    x.setRequestHeader('X-WB-Editor','1');
+    x.setRequestHeader('X-MCP-Admin',admin);
+    x.onloadend=function(){
+      if(ticket!==epoch)return;
+      if(button)button.disabled=false;
+      var r;
+      try{r=JSON.parse(x.responseText);}catch(ignore){}
+      if(!r||x.status!==200||r.error){
+        var reason=r&&r.error;
+        note(feedback||'status',reason?(reason.message||reason):'Нет ответа. Обновите страницу для проверки результата.',true);
+        return;
+      }
+      if(feedback)note(feedback,'');
+      callback(r);
+    };
+    x.send(JSON.stringify(data));
+  }
+  function ext(op,value,done,id,button){request('extensions',{op:op,settings:value},done,id,button);}
+  function mcp(data,done,id,button){request('integrations/mcp',data,done,id,button);}
+  function services(){
+    ext('services',null,function(r){
+      el('services').textContent='';
+      r.services.forEach(function(s){
+        var row=node(el('services'),'div','','row spread');
+        var label=node(row,'strong',s.name);
+        node(label,'small',s.unit);
+        node(row,'span',s.state,'badge'+(s.state==='Работает'?' on':''));
+      });
+      note('service-note','Состояние по данным systemd. Проверка не меняет службы.');
+    },'service-note',el('refresh'));
+  }
+  function runtime(r){
+    var s=r.runtime, state=s.running?(s.write?'write':'read'):'off';
+    el('access').value=state;
+    el('mcp').hidden=false;
+    el('test').disabled=!s.running;
+    badge('mcp-state',s.error?'Ошибка':s.running?(s.write?'Управление':'Чтение'):'Отключён',s.running);
+    if(r.issued){
+      el('bearer').hidden=false;
+      el('client-key').value=r.issued;
+    }
+  }
+  el('mcp').onsubmit=function(e){
+    e.preventDefault();
+    var mode=el('access').value;
+    if(!confirm('Применить «'+el('access').selectedOptions[0].text+'»? При смене режима замените токен в клиентах.'))return;
+    el('hide-client').click();
+    mcp({op:'save',mode:mode,rotate:false},runtime,'mcp-result',el('mcp').querySelector('button'));
+  };
+  el('test').onclick=function(){
+    mcp({name:'find_elements',args:{}},function(r){
+      note('mcp-result','Каталог доступен · устройств '+r.result.elements.length);
+    },'mcp-result',this);
+  };
+  el('hide-client').onclick=function(){el('client-key').value='';el('bearer').hidden=true;};
+  function choice(parent,title,sub,checked){
+    var l=node(parent,'label','','choice'), box=node(l,'input');
+    box.type='checkbox';box.checked=checked;
+    var span=node(l,'span',title);
+    if(sub)node(span,'small',sub);
+    return box;
+  }
+  function filter(){
+    var query=el('filter').value.toLowerCase().trim(), total=0, allowed=0;
+    devices.forEach(function(d){
+      d.visible=panels.some(function(p){return p.box.checked&&d.item.panels.indexOf(p.id)!==-1;});
+      d.row.hidden=!d.visible||d.row.textContent.toLowerCase().indexOf(query)===-1;
+      if(d.visible){total++;if(d.box.checked)allowed++;}
+    });
+    note('count',total?'Выбрано '+allowed+' из '+total:'Нет доступных устройств. Проверьте панели, комнаты и права источников.');
+  }
+  el('filter').oninput=filter;
+  function render(m){
+    model=m;
+    el('voice-toggle').disabled=false;
+    el('voice-mode').value=m.mode;
+    el('language').value=m.language;
+    el('recognition').value=m.recognition;
+    el('speak').checked=m.speak;
+    el('filter').value='';
+    el('voice-links').textContent=el('panels').textContent=el('devices').textContent='';
+    badge('voice-state',m.mode==='off'?'Отключён':m.mode==='preview'?'Проверка':m.key?'Управление':'Нужен ключ',m.mode!=='off');
+    panels=m.panels.map(function(p){
+      var row=node(el('panels'),'div','','row');
+      var box=choice(row,p.title,p.id+(p.interactive?'':' · только просмотр'),p.interactive&&p.selected);
+      box.disabled=!p.interactive;
+      var button=choice(row,'Микрофон справа внизу','',p.button);
+      button.parentNode.hidden=!box.checked;
+      box.onchange=function(){button.parentNode.hidden=!box.checked;if(box.checked)button.checked=true;filter();};
+      if(m.mode!=='off'&&box.checked&&(m.mode==='preview'||m.key)){
+        var a=node(el('voice-links'),'a','Открыть · '+p.title+' ›');
+        a.href=encodeURIComponent(p.id)+'.html';
+      }
+      return {id:p.id,box:box,button:button};
+    });
+    devices=m.devices.map(function(d){
+      var row=node(el('devices'),'div','','row');
+      var box=choice(row,d.title,[d.room,d.type,d.id].filter(Boolean).join(' · '),d.selected);
+      box.onchange=filter;
+      return {item:d,box:box,row:row};
+    });
+    filter();
+    el('issue').hidden=m.external||m.schema!==4;
+    el('issue').textContent=m.key?'Сменить ключ Voice':'Создать ключ Voice';
+    note('key-state',m.schema!==4?'Для управления нужна схема 4.':m.external?'Ключ задан в службе WB_VOICE_TOKEN.':
+      m.key?'Ключ создан. При смене прежний ключ перестанет работать.':'Для проверки ключ не нужен. Для отправки создайте его отдельно.');
+  }
+  el('voice-toggle').onclick=function(){
+    el('voice').hidden=!el('voice').hidden;
+    this.setAttribute('aria-expanded',String(!el('voice').hidden));
+    this.textContent=el('voice').hidden?'Настроить Voice':'Свернуть настройки';
+  };
+  el('issue').onclick=function(){
+    if(!confirm('Создать новый ключ Voice сейчас? Это отдельная операция, старый ключ перестанет работать.'))return;
+    ext('key','rotate',function(r){
+      el('receipt').hidden=false;el('issued').value=r.issued;
+      el('issue').textContent='Сменить ключ Voice';
+      note('key-state','Ключ создан. Храните его отдельно от ключа администратора.');
+      model.key=true;
+    },'voice-result',this);
+  };
+  el('hide').onclick=function(){el('issued').value='';el('receipt').hidden=true;};
+  el('voice').onsubmit=function(e){
+    e.preventDefault();
+    var settings={revision:model.revision,mode:el('voice-mode').value,recognition:el('recognition').value,
+      language:el('language').value,speak:el('speak').checked,panels:[],devices:[],buttons:[]};
+    panels.forEach(function(p){
+      if(p.box.checked){settings.panels.push(p.id);if(p.button.checked)settings.buttons.push(p.id);}
+    });
+    devices.forEach(function(d){if(d.visible&&d.box.checked)settings.devices.push(d.item.id);});
+    if(settings.mode==='control'&&!model.key){note('voice-result','Сначала создайте ключ Voice.',true);return;}
+    if(!confirm('Опубликовать Voice? '+el('voice-mode').selectedOptions[0].text+
+      '\nПанели · '+settings.panels.join(', ')+'\nУстройств · '+settings.devices.length+
+      '\nБудут сохранены только выбранные панели и устройства.'))return;
+    ext('save',settings,function(r){
+      ext('voice',null,function(m){
+        render(m);
+        note('voice-result',r.changed?'Опубликовано. Обновите открытые панели.':'Изменений нет.');
+      },'voice-result',el('save'));
+    },'voice-result',el('save'));
+  };
+  el('refresh').onclick=services;
+  el('signin').onsubmit=function(e){
+    e.preventDefault();
+    if(!window.isSecureContext){note('status','Для входа откройте страницу через HTTPS или SSH-туннель на localhost.',true);return;}
+    admin=el('admin').value.trim();
+    ext('session',null,function(r){
+      el('admin').value='';
+      el('login').hidden=true;
+      el('session').hidden=false;
+      runtime(r);
+      ext('voice',null,render,'status');
+      services();
+    },'status',el('signin').querySelector('button'));
+  };
+  if(!window.isSecureContext){
+    note('login-note','Для ввода ключа откройте панель по HTTPS через Wiren Board Cloud или используйте SSH-туннель на localhost.',true);
+    el('admin').disabled=true;
+    el('signin').querySelector('button').disabled=true;
+  }
+  function logout(){
+    epoch++;admin='';el('admin').value='';
+    el('hide').click();el('hide-client').click();
+    el('session').hidden=el('voice').hidden=el('mcp').hidden=true;
+  }
+  el('exit').onclick=function(){logout();location.reload();};
+  window.addEventListener('pagehide',logout);
+  window.addEventListener('pageshow',function(e){if(e.persisted)location.reload();});
+}());

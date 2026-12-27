@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Расширения · WB</title>
+<link rel="stylesheet" href="static/extensions.css?v={{version}}">
+</head><body>
+<header><a href="./">‹ Все панели</a><a href="docs#extensions">Инструкция</a></header>
+<main>
+<h1>Расширения</h1>
+<p>WB SVG Panel · {{version}}</p>
+<section id="login">
+<h2>Вход в управление</h2>
+<p id="login-note">Используйте ключ администратора MCP. Ключи Voice и клиентский токен сюда не подходят.</p>
+<form id="signin">
+<label for="admin">Ключ администратора</label>
+<div class="line"><input id="admin" required type="password" autocomplete="off" placeholder="Вставьте ключ"><button>Войти</button></div>
+</form>
+<details><summary>Где взять ключ?</summary>
+<p>Выполните в терминале контроллера от root{% if local_admin %} из каталога основного YAML{% endif %}.</p>
+<pre>{% if local_admin %}cat data/extensions-admin.key{% else %}sed -n 's/^WB_MCP_ADMIN=//p' /etc/wb-panel-mcp-admin.env{% endif %}</pre>
+<p>Скопируйте только значение. При ручной настройке используйте WB_MCP_ADMIN из окружения службы. Не отправляйте ключ в переписку.</p></details>
+</section>
+<div class="spread" id="session" hidden><span>Вход выполнен</span><button class="minor" id="exit">Выйти</button></div>
+<p role="status" id="status"></p>
+<h2 class="group">Встроенные модули</h2>
+<section>
+<div class="spread"><h2>Голос и текст</h2><span class="badge" id="voice-state">Voice</span></div>
+<p>Команды на панели без внешнего помощника. Для микрофона нужны HTTPS и поддержка речи в браузере.</p>
+<div id="voice-links"></div>
+<button class="minor" id="voice-toggle" aria-expanded="false" disabled>Настроить Voice</button>
+<form id="voice" hidden>
+<label>Режим<select id="voice-mode"><option value="off">Выключено</option><option value="preview">Проверка без отправки</option><option value="control">Управление с подтверждением</option></select></label>
+<div class="pair">
+<label>Ввод<select id="recognition"><option value="text">Текст</option><option value="browser">Микрофон и текст</option></select></label>
+<label>Язык команд<select id="language"><option value="auto">Как на панели</option><option value="ru">Русский</option><option value="en">English</option></select></label>
+</div>
+<label class="choice"><input type="checkbox" id="speak">Озвучивать ответы</label>
+<p id="privacy">Браузер может отправлять звук в облако для распознавания.</p>
+<h3>Панели</h3>
+<p>Выберите, где будут доступны команды. Кнопка микрофона открывает окно ввода справа внизу.</p>
+<div id="panels"></div>
+<h3>Разрешённые устройства</h3>
+<p>Устройство из нескольких панелей встречается в списке один раз. Выключатели нужно разрешить явно.</p>
+<input type="search" id="filter" placeholder="Комната, название или ID" aria-label="Поиск устройства">
+<div id="devices"></div>
+<p id="count"></p>
+<div class="keys">
+<h3>Ключ управления Voice</h3>
+<p id="key-state"></p>
+<button type="button" class="minor" id="issue"></button>
+<div id="receipt" hidden><p>Скопируйте ключ сейчас. Он показан один раз.</p><input aria-label="Новый ключ Voice" readonly id="issued"><button type="button" class="minor" id="hide">Скрыть ключ</button></div>
+</div>
+<p>Публикация изменит рабочую конфигурацию. Откат доступен в истории редактора. Ключ хранится отдельно.</p>
+<button id="save">Проверить и опубликовать</button>
+<p id="voice-result" role="status"></p>
+</form>
+</section>
+<section>
+<div class="spread"><h2>MCP</h2><span id="mcp-state" class="badge">{{'Запущен' if runtime.running else 'Ошибка' if runtime.error else 'Отключён'}}</span></div>
+<p>Подключение Hermes и других клиентов. Сервер работает на контроллере.</p>
+<form id="mcp" hidden>
+<label>Доступ<select id="access"><option value="off">Выключено</option><option value="read">Только чтение</option><option value="write">Чтение и управление</option></select></label>
+<p>При смене режима старый клиентский токен перестанет работать.</p>
+<button>Применить режим</button>
+<button type="button" id="test" class="minor">Проверить каталог</button>
+<p id="mcp-result" role="status"></p>
+<div id="bearer" hidden><p>Новый токен клиента. Скопируйте его сейчас.</p><input readonly id="client-key" aria-label="Токен MCP"><button type="button" class="minor" id="hide-client">Скрыть токен</button></div>
+</form>
+<a class="more" href="integrations/mcp">Диагностика, смена токена и подключение ›</a>
+</section>
+<section><h2>Камеры</h2><p>Источник камеры и параметры снимков задаются в библиотеке. Состояние службы go2rtc приведено ниже.</p><a href="editor/library">Библиотека устройств ›</a></section>
+<h2 class="group">Службы контроллера</h2>
+<section><div class="spread"><h2>Обнаружение</h2><button class="minor" disabled id="refresh">Обновить</button></div>
+<p id="service-note">Войдите для проверки systemd. Ничего не устанавливается и не перезапускается.</p>
+<div id="services"></div></section>
+<h2 class="group">Внешние устройства</h2>
+<section><h2>Экраны</h2><p>Профили браузеров, планшетов и ESP32.</p><a href="editor?view=screens">Открыть экраны ›</a></section>
+</main>
+<script src="static/extensions.js?v={{version}}"></script></body></html>

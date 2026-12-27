@@ -61,8 +61,8 @@
   }
   function configure(){
     if(!initialized){
-      locale.value=/[?&]lang=en(&|$)/.test(location.search)?'en':
-        /[?&]lang=ru(&|$)/.test(location.search)?'ru':data.language||'ru';
+      locale.value=data.voice_language || (/[?&]lang=en(&|$)/.test(location.search)?'en':
+        /[?&]lang=ru(&|$)/.test(location.search)?'ru':data.language||'ru');
       sound.checked=data.speak && !!synth;
       initialized=true;
     }

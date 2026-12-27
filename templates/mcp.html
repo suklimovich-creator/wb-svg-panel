@@ -6,7 +6,7 @@ body{font:16px/1.5 system-ui,sans-serif;background:#101b28;color:#edf4fd;max-wid
 a,strong{color:#74dece}section,article{background:#1b2b3d;padding:16px;margin:12px 0;border-radius:12px;overflow-wrap:anywhere}
 h2,h3{margin:0}small{color:#bad0e6}input{font:inherit;padding:9px;width:100%;box-sizing:border-box;border-radius:8px}
 </style>
-<a href="../">← Панели</a> · <a href="">Обновить</a>
+<a href="../">← Панели</a> · <a href="../extensions">Расширения</a> · <a href="">Обновить</a>
 <h1>Менеджер MCP</h1>
 <style>
 button,select{font:inherit;background:#28425b;color:white;border:0;border-radius:8px;margin:6px 0;padding:10px;max-width:100%}
@@ -28,7 +28,9 @@ sh update.sh --enable-mcp</pre>
 <p>Откройте менеджер по HTTPS, в том числе через Wiren Board Cloud. Для входа нужен ключ администратора WB_MCP_ADMIN.</p>
 <details{% if admin_ready %} open{% endif %}><summary>Где взять ключ администратора?</summary>
 <p>После стандартной установки выполните в терминале контроллера от root</p>
-<pre>sed -n 's/^WB_MCP_ADMIN=//p' /etc/wb-panel-mcp-admin.env</pre>
+{% if local_admin %}<pre>cat data/extensions-admin.key</pre>
+<p>Выполните из каталога основного YAML.</p>
+{% else %}<pre>sed -n 's/^WB_MCP_ADMIN=//p' /etc/wb-panel-mcp-admin.env</pre>{% endif %}
 <p>Вставьте полученную строку в поле ниже и нажмите «Войти». Не присылайте ключ в чат. При ручной настройке используйте значение WB_MCP_ADMIN из настроек службы.</p></details>
 <details><summary>Как подключить внешний клиент или Hermes?</summary>
 <p>127.0.0.1 означает само устройство. На телефоне этот адрес ведёт на телефон. Для проверки через менеджер туннель не нужен.</p>

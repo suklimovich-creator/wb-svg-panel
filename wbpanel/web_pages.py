@@ -163,6 +163,7 @@ def index():
  <a href="editor?view=rooms">Комнаты</a>
  <a href="editor?view=screens">Экраны</a>
  <a href="screen-start">Этот экран</a>
+ <a href="extensions">Расширения</a>
  <a href="diagnostics">Отчёты</a>
 </nav>
 <details class="tools"><summary>Настройка и обслуживание</summary>
@@ -647,6 +648,12 @@ def healthz():
                     mimetype="application/json")
 
 
+@app.route("/extensions", methods=["GET", "POST"])
+def extensions_page():
+    from .extensions import page
+    return page()
+
+
 @app.route("/integrations/mcp", methods=["GET", "POST"])
 def mcp_diagnostics():
     from .mcp_admin import status, manage, enabled as is_enabled
@@ -664,8 +671,9 @@ def mcp_diagnostics():
             catalog = mcp_catalog()
         except Exception:
             failed = True
+    from .extension_keys import admin
     body = web._template("mcp.html").render(enabled=enabled, runtime=status(),
-        admin_ready=len(os.getenv("WB_MCP_ADMIN", "")) >= 32,
+        admin_ready=len(admin(web.config)) >= 32, local_admin="WB_MCP_ADMIN" not in os.environ,
         connected=state.connected, catalog=catalog, failed=failed, version=__version__)
     return Response(body, headers={"Cache-Control": "no-store"})
 

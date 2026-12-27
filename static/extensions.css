@@ -1,0 +1,39 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;max-width:760px;padding:0 16px 48px;background:#f0f4f6;color:#172d39;font:16px/1.45 system-ui,sans-serif;overflow-wrap:anywhere}
+header,.spread,.line,.choice{display:flex;align-items:center;justify-content:space-between}
+header{padding:21px 0}
+a,summary{color:#006a65;font-weight:600;text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;letter-spacing:-.7px}h2{font-size:20px}h3{font-size:17px;margin-top:18px}
+p,small{color:#506372;font-size:14px;margin:6px 0 12px}
+p:empty{display:none}
+.group{margin:26px 0 8px;font-size:14px;letter-spacing:.07em;color:#526777;text-transform:uppercase}
+section,#session{border-radius:18px;padding:18px;background:white;border:1px solid #d8e2e6;margin:12px 0}
+#login{border-top:4px solid #007b73}
+button,select,input{font:inherit;border:1px solid #c6d5dc;background:#fff;color:inherit;padding:10px;border-radius:10px;min-height:44px;width:100%;min-width:0}
+button,summary,select{cursor:pointer}button{font-weight:600;width:auto;border:0;background:#006961;color:white;padding:10px 15px}
+button:disabled{opacity:.55;cursor:default}
+button.minor{background:#e2f2ef;color:#006058}
+.line button,.spread>*+*{margin-left:9px}
+label,summary,.more{display:block;font-weight:600;margin-top:12px}
+select,.line,input[readonly],.keys button,#mcp button{margin-top:5px}
+input[type=checkbox]{width:21px;height:21px;min-height:0;flex:none;margin:0 10px 0 0;accent-color:#007268}
+.choice{justify-content:flex-start;font-weight:500;min-height:44px;margin:0;padding:5px 0}
+.choice span,.spread>*{min-width:0}small{display:block;margin:0;font-weight:400}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+.row{border-bottom:1px solid #e1e9ed;padding:7px 0}
+.row:last-child{border:0}
+.row .choice+.choice{margin-left:31px;font-size:14px;color:#516575}
+.badge{font-size:13px;font-weight:600;color:#405769;background:#eff3f6;padding:5px 10px;border-radius:9px;text-align:center}
+.badge.on,#session span{background:#dbf5e9;color:#086346}
+#session span{padding:4px 8px;border-radius:9px}
+#devices{max-height:320px;overflow:auto;overscroll-behavior:contain}
+.keys,pre{background:#f0f5f7;padding:12px;border-radius:12px;margin:14px 0;white-space:pre-wrap}
+.keys h3{margin:0}
+[role=status]{font-weight:600;color:#006961;margin:10px 0}
+[role=status].error{color:#ad3521}
+#voice-links a{display:block;margin-bottom:12px}
+#save{width:100%}
+@media(max-width:440px){.pair{display:block}section{padding:14px}body{padding-left:12px;padding-right:12px}}

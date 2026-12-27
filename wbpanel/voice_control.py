@@ -19,7 +19,9 @@ _LIMIT = 128
 
 
 def token():
-    value = os.environ.get("WB_VOICE_TOKEN", "")
+    from .extension_keys import read
+    value = (os.environ["WB_VOICE_TOKEN"] if "WB_VOICE_TOKEN" in os.environ
+             else read(web.config, "voice-access.key"))
     if value == os.environ.get("WB_MCP_TOKEN"):
         return ""
     return value if 32 <= len(value) <= 256 and value.isascii() and value.isprintable() and not any(

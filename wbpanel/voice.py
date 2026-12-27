@@ -16,9 +16,12 @@ def enabled(cfg, name):
     if isinstance(opt, dict) and opt.get("mode") == "control":
         from .voice_control import token
         switches = opt.get("switches", [])
-        if (cfg.get("schema") != 4 or not token() or not isinstance(switches, list)
+        devices = opt.get("devices", [])
+        if (not isinstance(devices, list) or not all(isinstance(uid, str) for uid in devices)
+                or opt.get("language", "auto") not in ("auto", "ru", "en")
+                or cfg.get("schema") != 4 or not token() or not isinstance(switches, list)
                 or not all(isinstance(uid, str) for uid in switches)
-                or set(opt) - {"mode", "panels", "switches", "recognition", "speak"}
+                or set(opt) - {"mode", "panels", "switches", "recognition", "speak", "devices", "language"}
                 or opt.get("recognition", "text") not in ("text", "browser") or type(opt.get("speak", False)) is not bool):
             return False
     return (isinstance(opt, dict) and opt.get("mode") in ("preview", "control")
@@ -34,29 +37,7 @@ def preview(cfg, name, state, allowed, *, catalog=None, screen=None):
     opt = cfg.get("voice")
     mode = opt["mode"]
     rooms = catalog.export()["rooms"]
-    elements, bindings = {}, []
-    for _, tiles, _, _ in resolve_sections(cfg.panels[name], cfg.panels):
-        for tile in tiles:
-            if catalog.writable is not None and id(tile) not in catalog.writable:
-                continue
-            if id(tile) not in catalog.source:
-                continue
-            uid, title, shown, room, aliases, _, _ = catalog.source[id(tile)]
-            cap = catalog.targets.get(uid)
-            if not cap or not (shown or title or aliases):
-                continue
-            kind = cap.meta.KIND
-            if mode == "control" and kind == "switch" and uid not in opt.get("switches", []):
-                continue
-            actions = {k: v for k, v in catalog.items[uid]["actions"].items() if k in ACTIONS.get(kind, ())}
-            if not actions:
-                continue
-            entry = elements.setdefault(uid, dict(id=uid, type=kind, title=shown or title or aliases[0],
-                                                 room=room, aliases=[], actions=actions))
-            for alias in [shown, title] + aliases:
-                if alias and alias != entry["title"] and alias not in entry["aliases"]:
-                    entry["aliases"].append(alias)
-            bindings.append(tile)
+    elements, bindings = available(cfg, name, catalog, opt)
     used = {e["room"] for e in elements.values()}
     body = dict(schema=1, mode=mode, panel=name, elements=list(elements.values()),
                 rooms={k: v for k, v in rooms.items() if k in used}, dictionary=RU)
@@ -82,6 +63,8 @@ def preview(cfg, name, state, allowed, *, catalog=None, screen=None):
                     body["context"] = [r for r in profile.get("rooms", []) if r in body["rooms"]]
                     body["language"] = "en" if profile.get("lang") == "en" else "ru"
             body["lights"] = list(dict.fromkeys(uid for r in body["context"] for uid in groups.get(r, [])))
+    if opt.get("language") in ("ru", "en"):
+        body["voice_language"] = opt["language"]
     # Привязки участвуют только в подписи. Телеметрия в ответ и подпись не входит.
     if mode == "control":
         from .merge_plan import snapshot
@@ -89,3 +72,34 @@ def preview(cfg, name, state, allowed, *, catalog=None, screen=None):
     raw = json.dumps([body, bindings], default=str, ensure_ascii=False).encode()
     body["revision"] = hmac.new(_KEY, raw, hashlib.sha256).hexdigest()
     return body
+
+
+def available(cfg, name, catalog, opt):
+    """Same capability and placement checks for the manager and Voice."""
+    mode = opt.get("mode", "preview")
+    elements, bindings = {}, []
+    for _, tiles, _, _ in resolve_sections(cfg.panels[name], cfg.panels):
+        for tile in tiles:
+            if catalog.writable is not None and id(tile) not in catalog.writable:
+                continue
+            if id(tile) not in catalog.source:
+                continue
+            uid, title, shown, room, aliases, _, _ = catalog.source[id(tile)]
+            cap = catalog.targets.get(uid)
+            if not cap or not (shown or title or aliases):
+                continue
+            kind = cap.meta.KIND
+            if "devices" in opt and (not isinstance(opt["devices"], list) or uid not in opt["devices"]):
+                continue
+            if mode == "control" and kind == "switch" and uid not in opt.get("switches", []):
+                continue
+            actions = {k: v for k, v in catalog.items[uid]["actions"].items() if k in ACTIONS.get(kind, ())}
+            if not actions:
+                continue
+            entry = elements.setdefault(uid, dict(id=uid, type=kind, title=shown or title or aliases[0],
+                                                 room=room, aliases=[], actions=actions))
+            for alias in [shown, title] + aliases:
+                if alias and alias != entry["title"] and alias not in entry["aliases"]:
+                    entry["aliases"].append(alias)
+            bindings.append(tile)
+    return elements, bindings

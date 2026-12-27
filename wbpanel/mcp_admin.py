@@ -142,7 +142,9 @@ def listener(cfg):
 def manage():
     from flask import request
     from .web_editor import _origin_allowed
-    admin = os.getenv("WB_MCP_ADMIN", "")
+    from .extension_keys import admin as admin_key
+    from . import web
+    admin = admin_key(web.config)
     if (len(admin) < 32 or not _origin_allowed() or not request.is_json
             or not hmac.compare_digest(admin.encode(), request.headers.get("X-MCP-Admin", "").encode())):
         return {"error": "Проверьте WB_MCP_ADMIN и источник запроса"}, 403

@@ -1,0 +1,236 @@
+"""Fixed extension registry. No install hooks or client-supplied shell commands."""
+from copy import deepcopy
+import hmac
+import json
+import os
+import secrets
+import subprocess
+import threading
+
+from flask import Response, request
+import yaml
+
+from . import __version__, extension_keys, mcp_admin, voice, voice_control, web
+from .catalog import field, public
+from .editor_bindings import locked
+from .editor_drafts import Changeset
+from .editor_operations import _node_at
+from .editor_revisions import Conflict
+from .editor_service import EditorError, SecretPolicy
+from .merge_plan import snapshot
+from .web_editor import _payload, _route, _service
+
+UNITS = {"wb-haier.service": "Haier", "wb-tuya.service": "Tuya",
+         "wb-tv.service": "Телевизоры", "go2rtc.service": "go2rtc"}
+STATES = {"active": "Работает", "inactive": "Остановлена", "failed": "Ошибка",
+          "activating": "Запускается", "deactivating": "Останавливается"}
+_KEY = secrets.token_bytes(32)
+_key_lock = threading.Lock()
+
+
+def services():
+    result = dict.fromkeys(UNITS, "Нет данных")
+    try:
+        proc = subprocess.run(["systemctl", "show", "--no-pager", "-p", "Id,LoadState,ActiveState",
+                               *UNITS], timeout=3, capture_output=True, text=True)
+        for block in proc.stdout.split("\n\n"):
+            fields = dict(line.split("=", 1) for line in block.splitlines() if "=" in line)
+            unit = fields.get("Id")
+            if unit in UNITS:
+                load = fields.get("LoadState")
+                result[unit] = ("Не найдена" if load == "not-found" else "Заблокирована" if load == "masked"
+                                else STATES.get(fields.get("ActiveState"), "Нет данных"))
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        pass
+    return [dict(name=label, unit=unit, state=result[unit]) for unit, label in UNITS.items()]
+
+
+def reject(message):
+    raise EditorError("extensions", message, 422)
+
+
+def revision(doc):
+    return hmac.new(_KEY, snapshot(doc).encode(), "sha256").hexdigest()
+
+
+def inventory(cfg):
+    from .web_api import _catalog
+    doc = cfg.documents
+    if not doc or cfg.get("schema") not in (2, 3, 4):
+        reject("Для Voice подготовьте конфигурацию в редакторе панелей.")
+    policy = SecretPolicy(cfg)
+    opt = cfg.get("voice", {})
+    if not isinstance(opt, dict) or locked(doc, ("voice",)) or set(opt) - {
+            "mode", "panels", "recognition", "speak", "devices", "switches", "language"}:
+        reject("Настройте нестандартный блок voice через редактор YAML.")
+    if any(not isinstance(opt.get(k, []), list) or not all(isinstance(v, str) for v in opt[k])
+           for k in ("panels", "devices", "switches") if k in opt):
+        reject("Проверьте списки в настройках Voice.")
+    catalog = _catalog()
+    panels, devices = [], {}
+    rooms = catalog.export()["rooms"]
+    for name, panel in cfg.panels.items():
+        if not public(name) or policy.contains(name):
+            continue
+        enabled = panel.get("interactive", cfg.get("interactive", False)) is True
+        title = field(doc, ("panels", name, "title"), panel.get("title"))
+        panels.append(dict(id=name, title=policy.label(title or name, name), interactive=enabled,
+                           selected=name in opt.get("panels", []), button=panel.get("voice_button") is True))
+        if not enabled:
+            continue
+        for uid, item in voice.available(cfg, name, catalog, {})[0].items():
+            if policy.contains(uid):
+                continue
+            switch = item["type"] == "switch"
+            selected = uid in opt.get("devices", []) if "devices" in opt else not switch
+            if switch:
+                selected = uid in opt.get("switches", []) and ("devices" not in opt or selected)
+            entry = devices.setdefault(uid, dict(id=uid, title=policy.label(item["title"]), type=item["type"],
+                room=policy.label(rooms.get(item["room"], ""), ""), selected=selected, panels=[]))
+            entry["panels"].append(name)
+    mode = opt.get("mode", "off")
+    return dict(revision=revision(doc), schema=cfg.get("schema"), panels=panels, devices=list(devices.values()),
+                mode=mode if mode in ("preview", "control") else "off",
+                recognition="browser" if opt.get("recognition", "browser") == "browser" else "text",
+                language=opt.get("language") if opt.get("language") in ("ru", "en") else "auto",
+                speak=opt.get("speak") is True, key=bool(voice_control.token()),
+                external="WB_VOICE_TOKEN" in os.environ)
+
+
+def patch(doc, opt, buttons):
+    """Replace only the managed block and selected flags, preserving unrelated source."""
+    edits, sources = {}, {}
+    expected = deepcopy(doc.data)
+    expected["voice"] = opt
+    def put(path, key, value):
+        origin = doc.origins[path]
+        file = origin.file
+        if file in doc.secret_files or locked(doc, path + (key,)):
+            reject("Защищённое поле. Проверьте конфигурацию через YAML.")
+        if file not in sources:
+            raw = doc.files[file].decode("utf-8-sig")
+            sources[file] = raw, yaml.compose(raw, Loader=yaml.SafeLoader)
+        raw, root = sources[file]
+        obj = _node_at(root, origin.physical_path)
+        if not isinstance(obj, yaml.MappingNode):
+            reject("Для изменения настроек нужен словарь YAML.")
+        text = json.dumps(value, ensure_ascii=False)
+        found = [v for k, v in obj.value if k.value == key]
+        if found:
+            current = found[0]
+            start, end = current.start_mark.index, current.end_mark.index
+            if isinstance(current, yaml.SequenceNode) and not current.flow_style and current.value:
+                end = current.value[-1].end_mark.index
+            end = start + len(raw[start:end].rstrip())
+        elif obj.flow_style:
+            start = end = raw.index("{", obj.start_mark.index, obj.end_mark.index) + 1
+            text = key + ": " + text + (", " if obj.value else "")
+        else:
+            first = obj.value[0][0].start_mark
+            start = end = first.index
+            nl = "\r\n" if "\r\n" in raw else "\n"
+            if key == "voice":
+                text = nl.join("  " + k + ": " + json.dumps(v, ensure_ascii=False)
+                               for k, v in value.items())
+                text = key + ":" + nl + text + nl + " " * first.column
+            else:
+                text = key + ": " + text + nl + " " * first.column
+        edits.setdefault(file, []).append((start, end, text))
+    if doc.data.get("voice") != opt:
+        if "voice" in doc.data:
+            for field_name, value in opt.items():
+                if doc.data["voice"].get(field_name) != value:
+                    put(("voice",), field_name, value)
+        else:
+            put((), "voice", opt)
+    for name, button in buttons.items():
+        if (doc.data["panels"][name].get("voice_button") is True) != button:
+            expected["panels"][name] = dict(expected["panels"][name], voice_button=button)
+            put(("panels", name), "voice_button", button)
+    files = {}
+    for file, parts in edits.items():
+        raw = sources[file][0]
+        # Multiple new fields can share the insertion point before the first key.
+        for start, end, value in sorted(parts, key=lambda x: (x[0], x[1]), reverse=True):
+            raw = raw[:start] + value + raw[end:]
+        encoding = "utf-8-sig" if doc.files[file].startswith(b"\xef\xbb\xbf") else "utf-8"
+        files[file.relative_to(doc.root.parent)] = raw.encode(encoding)
+    return Changeset(files), expected
+
+
+def save(body, model):
+    if model["revision"] != body["revision"]:
+        raise Conflict("stale")
+    mode = body["mode"]
+    if (mode not in ("off", "preview", "control") or body["language"] not in ("auto", "ru", "en")
+            or body["recognition"] not in ("text", "browser") or type(body["speak"]) is not bool):
+        reject("Проверьте параметры Voice.")
+    if mode == "control" and (model["schema"] != 4 or not model["key"]):
+        reject("Для управления нужна схема 4 и отдельный ключ Voice.")
+    panels = {p["id"] for p in model["panels"] if p["interactive"]}
+    devices = {d["id"]: d for d in model["devices"]}
+    for key, allowed in (("panels", panels), ("buttons", panels), ("devices", devices)):
+        values = body[key]
+        if (not isinstance(values, list) or not all(isinstance(k, str) and k in allowed for k in values)
+                or len(set(values)) != len(values)):
+            reject("Проверьте выбранные панели и устройства.")
+    selected = set(body["panels"])
+    if not set(body["buttons"]) <= selected or (mode != "off" and not selected):
+        reject("Выберите интерактивную панель.")
+    if any(not selected.intersection(devices[d]["panels"]) for d in body["devices"]):
+        reject("Устройство отсутствует на выбранных панелях.")
+    if mode == "control" and not body["devices"]:
+        reject("Разрешите хотя бы одно устройство.")
+    opt = {k: body[k] for k in ("mode","panels","recognition","language","speak","devices")}
+    opt["switches"] = [uid for uid in opt["devices"] if devices[uid]["type"] == "switch"]
+    store = _service().store(create=True)
+    old, draft = store.draft_with_config(managed=True)
+    if revision(old.documents) != body["revision"]:
+        raise Conflict("stale")
+    draft.changeset, expected = patch(old.documents, opt, {p: p in body["buttons"] for p in panels})
+    if not draft.changeset._files:
+        return {"changed": False}
+    def check(candidate):
+        if json.dumps(candidate.documents.data, sort_keys=True, default=str) != json.dumps(expected, sort_keys=True, default=str):
+            reject("Неоднозначное изменение YAML. Проверьте якоря и ссылки.")
+    store.publish(draft, check_candidate=check)
+    web.config.reload(force=True)
+    return {"changed": True}
+
+
+@_route
+def page():
+    cfg = web.config
+    if request.method == "GET":
+        return Response(web._template("extensions.html").render(version=__version__,
+            local_admin="WB_MCP_ADMIN" not in os.environ, runtime=mcp_admin.status()),
+            headers={"X-Frame-Options": "SAMEORIGIN"})
+    key = extension_keys.admin(cfg)
+    if len(key) < 32 or not hmac.compare_digest(key.encode(), request.headers.get("X-MCP-Admin", "").encode()):
+        raise EditorError("denied", "Проверьте ключ администратора.", 403)
+    body = _payload({"op", "settings"}, limit=65536)
+    op = body["op"]
+    if op == "session":
+        return {"runtime": mcp_admin.status()}
+    if op == "services":
+        return {"services": services()}
+    if op == "key":
+        if body["settings"] != "rotate":
+            reject("Подтвердите смену ключа.")
+        if "WB_VOICE_TOKEN" in os.environ:
+            reject("Ключ задан в службе панели.")
+        with _key_lock, cfg._lock:
+            value = extension_keys.issue(cfg, "voice-access.key", replace=True)
+            voice_control._plans.clear()
+        return {"issued": value}
+    cfg.reload()
+    with cfg._lock:
+        model = inventory(cfg)
+    if op == "voice":
+        return model
+    settings = body["settings"]
+    if op != "save" or not isinstance(settings, dict) or set(settings) != {
+            "revision","mode","panels","buttons","devices","recognition","language","speak"}:
+        reject("Проверьте запрос.")
+    with _key_lock:
+        return save(settings, model)

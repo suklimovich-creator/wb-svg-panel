@@ -490,6 +490,11 @@ def main():
     port = int(http.get("port", 8088))
     log.info("HTTP слушает http://%s:%s/  (панели: %s)",
              host, port, ", ".join(sorted(config.panels)) or "нет")
+    from .extension_keys import bootstrap
+    try:
+        bootstrap(config)
+    except OSError:
+        log.warning("Не удалось создать локальный ключ менеджера расширений")
     from .mcp_transport import listener
     with listener(config):
         try:

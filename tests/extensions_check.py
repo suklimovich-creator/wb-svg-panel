@@ -1,0 +1,112 @@
+"""Manager against isolated YAML, synthetic devices and mocked systemd."""
+from pathlib import Path
+from unittest.mock import patch
+import os
+import subprocess
+import sys
+from fixtures import env
+
+web, _, cfg, sent = env.setup(freeze_time=False)
+from wbpanel import extension_keys, extensions, mcp_admin
+from wbpanel.web_editor import _service
+
+for var in ("WB_MCP_ADMIN", "WB_VOICE_TOKEN", "WB_MCP_TOKEN"):
+    os.environ.pop(var, None)
+root = Path(cfg.path)
+panels = root.with_name("panels.yaml")
+source = """# user comment
+schema: 4
+rooms: {kitchen: {title: Кухня, lights: [a]}}
+elements:
+  a: {type: switch, title: Свет, channel: sw/K1}
+  b: {type: switch, title: Розетка, channel: sw/K2}
+panels: !include panels.yaml
+"""
+layout = """home:
+  title: Дом
+  room: kitchen
+  interactive: true
+  tiles: [{element: a}, {element: b}]
+all: {interactive: true, sections: [{from: home}]}
+readonly: {interactive: false, sections: [{from: home}]}
+"""
+root.write_text(source)
+panels.write_text(layout)
+cfg.reload(force=True)
+extension_keys.bootstrap(cfg)
+key = extension_keys.admin(cfg)
+assert key and (root.parent/"data/extensions-admin.key").stat().st_mode & 0o777 == 0o600
+extension_keys.bootstrap(cfg)
+assert extension_keys.admin(cfg)==key
+with patch.dict(os.environ, {"WB_MCP_ADMIN": "other" * 8}):
+    assert extension_keys.admin(cfg) == "other" * 8
+from wbpanel.editor_documents import Documents, DocumentError
+bad=root.with_name("bad.yaml")
+bad.write_text("title: !include data/extensions-admin.key")
+try:
+    Documents(bad, strict=True)
+except DocumentError:
+    pass
+else:
+    raise AssertionError("private keys must never be included")
+client = web.app.test_client()
+headers={"X-WB-Editor":"1", "X-MCP-Admin":key}
+
+def post(op, settings=None, status=200, h=headers):
+    r = client.post("/extensions", json={"op":op,"settings":settings}, headers=h)
+    assert r.status_code == status, (status, r.status_code, r.data[:500])
+    assert r.cache_control.no_store and key.encode() not in r.data and b"sw/K" not in r.data
+    return r.json
+
+if "--serve" in sys.argv:
+    with mcp_admin.listener(cfg):
+        web.app.add_url_rule("/_fixture", "fixture", lambda:key)
+        web.app.run(host="127.0.0.1", port=8878, use_reloader=False)
+    sys.exit()
+
+post("voice",status=403,h={})
+post("key",status=403,h=dict(headers,Origin="https://invalid.example"))
+with patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,
+    "Id=wb-haier.service\nLoadState=loaded\nActiveState=active\n\nId=wb-tv.service\nLoadState=not-found\nActiveState=inactive\n")) as run:
+    states = post("services")["services"]
+    assert states[0]["state"]=="Работает" and states[2]["state"]=="Не найдена"
+    assert run.call_count==1 and run.call_args.args[0][:2]==["systemctl","show"]
+with patch.object(subprocess,"run",side_effect=FileNotFoundError):
+    assert all(r["state"]=="Нет данных" for r in extensions.services())
+post("key",status=422)
+model=post("voice")
+assert len(model["devices"])==2 and not model["key"]
+settings=dict(revision=model["revision"],mode="preview",panels=["all","home"],
+              buttons=["home","all"],recognition="browser",language="en",speak=True,devices=["library:a"])
+post("save",dict(settings,panels=["readonly"]),422)
+post("save",dict(settings,devices=["unknown"]),422)
+post("save",dict(settings,mode="control"),422)
+assert post("save",settings)["changed"]
+post("save",settings,409)
+assert "# user comment" in root.read_text() and "panels: !include" in root.read_text()
+assert cfg.panels["home"]["voice_button"] and cfg.panels["all"]["voice_button"]
+settings.update(revision=post("voice")["revision"],mode="control",buttons=["home"])
+token=post("key","rotate")["issued"]
+assert token!=key and token not in root.read_text()
+assert post("save",settings)["changed"]
+catalog=client.get("/api/voice/panels/all/catalog").json
+assert catalog["voice_language"]=="en" and catalog["mode"]=="control"
+assert [r["id"] for r in catalog["elements"]]==["library:a"]
+assert not cfg.panels["all"]["voice_button"]
+assert post("key","rotate")["issued"] != token
+with patch.dict(os.environ, {"WB_VOICE_TOKEN":token}):
+    post("key","rotate",status=422)
+settings.update(revision=post("voice")["revision"],mode="off")
+post("save",settings)
+assert client.get("/api/voice/panels/home/catalog").status_code==404
+store = _service().store()
+history = store.history()
+store.rollback(history[-1].id,base_revision=history[0].id)
+assert root.read_text()==source and panels.read_text()==layout and not sent
+# Previously configured block with a YAML 1.1 mode, block sequence and trailing comments.
+root.write_text("voice:\n  mode: preview\n  panels:\n    - home\n# keep this line\n"+source)
+cfg.reload(force=True)
+settings.update(revision=post("voice")["revision"],mode="preview")
+assert post("save",settings)["changed"]
+assert "# keep this line" in root.read_text() and cfg.get("voice")["panels"]==settings["panels"]
+print("Extensions: permissions, services, Voice, key rotation and rollback OK")

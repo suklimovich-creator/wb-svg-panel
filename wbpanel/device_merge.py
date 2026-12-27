@@ -103,11 +103,12 @@ def transform(doc, plan):
                 room["sensors"][prop] = remap.get(key, key)
             if "lights" in room:
                 room["lights"] = list(dict.fromkeys(remap.get(k,k) for k in room["lights"]))
-    switches = (data.get("voice") or {}).get("switches", [])
-    for i, value in enumerate(switches):
-        key = value[len("library:"):]
-        if value.startswith("library:") and key in remap:
-            switches[i] = "library:" + remap[key]
+    for field in ("switches", "devices"):
+        values = (data.get("voice") or {}).get(field, [])
+        for i, value in enumerate(values):
+            key = value[len("library:"):]
+            if value.startswith("library:") and key in remap:
+                values[i] = "library:" + remap[key]
     return data
 
 

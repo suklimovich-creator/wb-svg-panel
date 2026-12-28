@@ -292,7 +292,11 @@ def voice_catalog(name):
     with web.config._lock:
         if not enabled(web.config, name):
             abort(404)
-        response = _json(preview(web.config, name, state, allowed_topics(), screen=request.args.get("screen")))
+        from .display_access import restrict
+        screen = request.args.get("screen")
+        projection = preview(web.config, name, state, allowed_topics(), screen=screen)
+        restrict(web.config, screen, name, projection)
+        response = _json(projection)
         response.cache_control.private = True
         return response
 

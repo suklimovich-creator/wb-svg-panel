@@ -139,9 +139,15 @@
     }
     var key=document.createElement('input'), note=document.createElement('p');
     key.type='password';key.autocomplete='off';key.placeholder='Ключ управления Voice';
-    out.appendChild(key);out.appendChild(note);
+    if(!data.trusted){
+      var details=document.createElement('details'), summary=document.createElement('summary');
+      summary.textContent='Разовый доступ по ключу';
+      details.appendChild(summary);details.appendChild(key);out.appendChild(details);
+      note.textContent='Для постоянного доступа откройте «Расширения → Доступ этого браузера».';
+    }
+    out.appendChild(note);
     var ticket=serial, button=document.createElement('button');
-    button.textContent='Подготовить команду';out.appendChild(button);
+    button.textContent=data.trusted&&data.quick&&items.length===1&&items[0].action==='set_power'?'Отправить команду':'Подготовить команду';out.appendChild(button);
     if(!client)client=nonce();
     var body={revision:data.revision,actions:items.map(function(item){
       return {uid:item.id,name:item.action,args:item.args};
@@ -150,7 +156,7 @@
     function post(path,payload){
       return fetch('../api/voice/panels/'+name+'/'+path,{
         method:'POST',redirect:'error',cache:'no-store',
-        headers:{'X-WB-Editor':'1','X-Voice-Key':key.value,'X-Voice-Client':client,'Content-Type':'application/json'},
+        headers:{'X-WB-Editor':'1','X-Voice-Browser':data.trusted?'1':'0','X-Voice-Key':key.value,'X-Voice-Client':client,'Content-Type':'application/json'},
         body:JSON.stringify(payload)
       }).then(function(r){
         if(!r.ok)throw Error(String(r.status));
@@ -167,7 +173,8 @@
         'Результат неизвестен. Проверьте состояние устройств. Автоповтора нет.';
     }
     button.onclick=function(){
-      if(ticket!==serial||!key.value)return;
+      if(ticket!==serial)return;
+      if(!data.trusted&&!key.value){details.open=true;key.focus();return;}
       button.disabled=true;key.disabled=true;
       post('plan',body).then(function(plan){
         if(ticket!==serial)return;
@@ -191,6 +198,8 @@
             }).join(' / ');
           }).catch(function(err){clearTimeout(timeout);failed(err);});
         };
+        if(data.trusted&&data.quick&&items.length===1&&items[0].action==='set_power'&&
+           data.elements.some(function(d){return d.id===items[0].id&&d.type==='switch';}))button.click();
       }).catch(failed);
     };
   }
@@ -241,6 +250,7 @@
       var preview=data.mode==='preview';
       if(embedded || english())el('explain').textContent=english()?
         (preview?'Preview only':'Key and confirmation required'):(preview?'Проверка без отправки':'Нужны ключ и подтверждение');
+      if(data.trusted)el('explain').textContent=english()?'Authorized screen':'Экран авторизован';
       if(data.context)el('explain').textContent+=' · '+(scope||(english()?'Specify a room':'Укажите комнату'));
       out.textContent = data.elements.length ? '' : 'Нет доступных устройств. Проверьте ID, названия и каналы управления.';
       if (test && data.elements.length) check();

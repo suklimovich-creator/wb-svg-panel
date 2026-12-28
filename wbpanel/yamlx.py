@@ -95,7 +95,7 @@ def _secret(loader, node):
 
 def extension_private(path):
     return os.path.basename(os.path.realpath(path)) in {
-        "voice-access.key", "extensions-admin.key", "mcp-access.json", "wb-panel-mcp-admin.env"}
+        "voice-browsers.json", "voice-access.key", "extensions-admin.key", "mcp-access.json", "wb-panel-mcp-admin.env"}
 
 
 def _include(loader, node):

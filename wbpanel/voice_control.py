@@ -28,12 +28,16 @@ def token():
         c.isspace() for c in value) else ""
 
 
-def commands(name, data):
+def commands(name, data, browser=False):
     from .web_api import _catalog
     catalog = _catalog()
     projection = preview(web.config, name, state, catalog.allowed, catalog=catalog, screen=data.get("screen"))
     if projection["mode"] != "control" or data["revision"] != projection["revision"]:
         raise LookupError
+    if browser:
+        from .display_access import restrict
+        if not restrict(web.config, data.get("screen"), name, projection):
+            raise PermissionError
     permitted = {e["id"]: e["actions"] for e in projection["elements"]}
     return prepare(catalog, data["actions"], permitted)
 
@@ -44,8 +48,11 @@ def action(name, execute):
     now = time.monotonic()
     key = token()
     client = request.headers.get("X-Voice-Client", "")
+    from .display_access import VOICE
+    browser = request.headers.get("X-Voice-Browser") == "1"
     if (not key or not _origin_allowed() or not REQUEST.fullmatch(client) or len(client) < 16
-            or not hmac.compare_digest(request.headers.get("X-Voice-Key", "").encode(), key.encode())
+            or (browser and not request.cookies.get(VOICE))
+            or (not browser and not hmac.compare_digest(request.headers.get("X-Voice-Key", "").encode(), key.encode()))
             or not enabled(web.config, name) or web.config.get("voice")["mode"] != "control"):
         raise PermissionError
     if request.args or not request.is_json or not 0 < (request.content_length or 0) <= 16384:
@@ -68,16 +75,16 @@ def action(name, execute):
             raise ValueError
         if len(_plans) >= _LIMIT:
             return _json({"error": "limit"}, 429)
-        pending = commands(name, data)
+        pending = commands(name, data, browser)
         online()
         plan = secrets.token_urlsafe(24)
-        _plans[plan] = dict(panel=name, client=client, data=data, commands=pending, expires=now+30)
+        _plans[plan] = dict(panel=name, browser=browser, client=client, data=data, commands=pending, expires=now+30)
         return _json(dict(plan_id=plan, seconds=30, devices=[uid for uid, _, _ in pending]))
     if set(data) != {"request_id", "plan_id"} or not all(
             isinstance(v, str) and REQUEST.fullmatch(v) for v in data.values()):
         raise ValueError
     plan = _plans.get(data["plan_id"])
-    if not plan or plan["panel"] != name or plan["client"] != client:
+    if not plan or plan["browser"] != browser or plan["panel"] != name or plan["client"] != client:
         raise LookupError
     rid = data["request_id"]
     if "request" in plan:
@@ -86,7 +93,7 @@ def action(name, execute):
         return _json(plan["result"])
     if any(p.get("request") == rid and p["client"] == client for p in _plans.values()):
         raise LookupError
-    pending = commands(name, plan["data"])
+    pending = commands(name, plan["data"], browser)
     if pending != plan["commands"] or time.monotonic() >= plan["expires"]:
         raise LookupError
     online()

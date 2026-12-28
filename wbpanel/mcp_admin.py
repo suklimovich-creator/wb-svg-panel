@@ -1,5 +1,4 @@
 """Локальное администрирование. Только явная настройка владельцем."""
-import hmac
 import http.client
 import json
 import os
@@ -144,13 +143,17 @@ def manage():
     from .web_editor import _origin_allowed
     from .extension_keys import admin as admin_key
     from . import web
+    from .display_access import administrator
     admin = admin_key(web.config)
     if (len(admin) < 32 or not _origin_allowed() or not request.is_json
-            or not hmac.compare_digest(admin.encode(), request.headers.get("X-MCP-Admin", "").encode())):
+            or not administrator(admin)):
         return {"error": "Проверьте WB_MCP_ADMIN и источник запроса"}, 403
     if not 0 < (request.content_length or 0) <= 16384:
         return {"error": "Размер запроса"}, 413
     body = request.get_json(silent=True)
+    if isinstance(body, dict) and body.get("op") == "logout":
+        administrator(admin, logout=True)
+        return {"ok": True}
     with _lock:
         if not _active or not isinstance(body, dict):
             return {"error": "Служба недоступна или неверный запрос"}, 400
@@ -158,7 +161,7 @@ def manage():
             if body.get("op") == "save":
                 return _active.change(body["mode"], body.get("rotate") is True)
             if body.get("op") == "status":
-                return {"runtime": status()}
+                return {"runtime": status(), "seconds": administrator(admin, login=True)}
             return _active.test(body)
         except Exception as exc:
             log.warning("MCP admin: %s", type(exc).__name__)

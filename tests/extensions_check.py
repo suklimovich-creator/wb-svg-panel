@@ -16,6 +16,8 @@ root = Path(cfg.path)
 panels = root.with_name("panels.yaml")
 source = """# user comment
 schema: 4
+screens:
+  tablet: {type: browser, panel: home, rooms: [kitchen], title: Tablet, voice: true}
 rooms: {kitchen: {title: Кухня, lights: [a]}}
 elements:
   a: {type: switch, title: Свет, channel: sw/K1}
@@ -93,7 +95,43 @@ catalog=client.get("/api/voice/panels/all/catalog").json
 assert catalog["voice_language"]=="en" and catalog["mode"]=="control"
 assert [r["id"] for r in catalog["elements"]]==["library:a"]
 assert not cfg.panels["all"]["voice_button"]
+from wbpanel import display_access as access
+session = {"X-WB-Editor":"1","X-WB-Session":"1"}
+assert post("session")["seconds"] == 900
+post("session", h=session)
+with patch.object(access.time, "monotonic", return_value=access.time.monotonic()+901):
+    post("session", h=session, status=403)
+post("session")
+m=post("voice", h=session)
+pair=dict(screen="tablet", revision=m["revision"], devices=["library:a"], quick=True)
+post("pair",dict(pair,devices=["library:b"]),422)
+post("pair",pair,h=session)
+post("logout",h=session)
+post("session",h=session,status=403)
+url="/api/voice/panels/home/"
+cat=url+"catalog?screen=tablet"
+data=client.get(cat).json
+assert data["trusted"] and data["quick"] and data["recognition"]=="text"
+assert not web.app.test_client().get(cat).json.get("trusted")
+assert not client.get(cat.replace("/home/","/all/")).json.get("trusted")
+h={"X-WB-Editor":"1","X-Voice-Browser":"1","X-Voice-Client":"abc123"*5}
+payload=dict(screen="tablet",revision=data["revision"],actions=[dict(uid="library:a",name="set_power",args=dict(on=True))])
+with patch("wbpanel.voice_control.online"), patch("wbpanel.voice_control.dispatch",return_value=[{"status":"sent"}]):
+    def plan():
+        return client.post(url+"plan",json=payload,headers=h)
+    result=plan()
+    assert result.status_code==200, result.data
+    def execute(result):
+        return client.post(url+"execute",json=dict(plan_id=result.json["plan_id"],request_id="test123"),headers=h)
+    assert execute(result).status_code==200
+    pending=plan()
+    post("revoke",pair)
+    assert execute(pending).status_code!=200 and plan().status_code==403
+    post("pair",pair)
+    assert client.get(cat).json["trusted"]
+
 assert post("key","rotate")["issued"] != token
+assert not client.get(cat).json.get("trusted")
 with patch.dict(os.environ, {"WB_VOICE_TOKEN":token}):
     post("key","rotate",status=422)
 settings.update(revision=post("voice")["revision"],mode="off")

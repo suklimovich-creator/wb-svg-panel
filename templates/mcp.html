@@ -39,7 +39,8 @@ sh update.sh --enable-mcp</pre>
 <p>Оставьте терминал открытым. На этом ПК укажите <code>http://127.0.0.1:18099/mcp</code>. Для Hermes в Docker туннель нужен в сети контейнера.</p>
 <p>Для клиента нужен отдельный Bearer-токен. При стандартной установке он хранится в поле key файла data/mcp-access.json рядом с конфигурацией. «Сменить токен» покажет новый ключ один раз и отключит прежний у всех клиентов.</p></details>
 <input type="password" id="admin" autocomplete="off" placeholder="Ключ администратора" aria-label="Ключ администратора">
-<button id="connect">Войти</button>
+<button id="connect">Войти на 15 минут</button>
+<button id="logout" hidden>Выйти</button>
 <div id="controls" hidden>
 <select id="mode" aria-label="Доступ"><option value="off">Отключён</option><option value="read">Чтение</option><option value="write">Чтение и управление</option></select>
 <button id="start-read" hidden>Запустить для чтения</button> <button id="save">Применить</button> <button id="rotate">Сменить токен</button>

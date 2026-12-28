@@ -22,10 +22,17 @@
     x.timeout=60000;
     x.setRequestHeader('Content-Type','application/json');
     x.setRequestHeader('X-WB-Editor','1');
-    x.setRequestHeader('X-MCP-Admin',admin);
+    var manual=!!admin;
+    if(admin)x.setRequestHeader('X-MCP-Admin',admin);
+    else x.setRequestHeader('X-WB-Session','1');
     x.onloadend=function(){
       if(ticket!==epoch)return;
       if(button)button.disabled=false;
+      if(x.status===403&&!manual){
+        if(el('login').hidden)location.reload();
+        else note('status','');
+        return;
+      }
       var r;
       try{r=JSON.parse(x.responseText);}catch(ignore){}
       if(!r||x.status!==200||r.error){
@@ -93,8 +100,48 @@
     note('count',total?'Выбрано '+allowed+' из '+total:'Нет доступных устройств. Проверьте панели, комнаты и права источников.');
   }
   el('filter').oninput=filter;
+  var choices=[];
+  function scope(){
+    var s=model.screens[el('profile').selectedIndex];
+    choices=[];el('scope').textContent='';
+    if(s)model.devices.forEach(function(d){
+      if(d.selected&&d.panels.indexOf(s.panel)>=0&&s.rooms.indexOf(d.room_id)>=0){
+        choices.push({id:d.id,box:choice(el('scope'),d.title,d.room+' · '+d.id,false)});
+      }
+    });
+    el('pair').disabled=!choices.length||model.mode!=='control';
+    el('revoke').disabled=!s||!s.paired;
+    note('pair-result',!s?'Добавьте профиль браузера с комнатами в редакторе экранов.':
+      !choices.length?'Проверьте выбранные устройства, комнаты и панель.':'Отметьте устройства, доступные с экрана.');
+  }
+  el('profile').onchange=scope;
+  function grant(remove){
+    var s=model.screens[el('profile').selectedIndex],id=s.id;
+    var list=choices.filter(function(c){return c.box.checked;}).map(function(c){return c.id;});
+    if(!remove&&!list.length){note('pair-result','Выберите устройства.',true);return;}
+    if(!confirm((remove?'Отозвать доступ':'Разрешить управление в этом браузере')+' · '+s.title+'?'))return;
+    ext(remove?'revoke':'pair',{screen:id,revision:model.revision,devices:list,
+      mic:el('mic').checked,quick:el('quick').checked},function(){
+      s.paired=!remove;
+      el('revoke').disabled=remove;
+      if(!remove){
+        try{localStorage.setItem('wb-display-id',id);}catch(ignore){note('pair-result','Разрешите хранение данных браузера.',true);return;}
+      }
+      note('pair-result',remove?'Доступ отозван.':'Готово. Откройте панель заново в этом браузере.');
+    },'pair-result',el(remove?'revoke':'pair'));
+  }
+  el('pair').onclick=function(){grant(false);};
+  el('revoke').onclick=function(){grant(true);};
   function render(m){
-    model=m;
+    el('access-screen').hidden=false;
+    el('profile').options.length=0;
+    var current='';
+    try{current=localStorage.getItem('wb-display-id');}catch(ignore){}
+    m.screens.forEach(function(s){
+      var opt=node(el('profile'),'option',s.title+' · '+s.panel+' · '+s.id);
+      if(s.id===current)opt.selected=true;
+    });
+    model=m;scope();
     el('voice-toggle').disabled=false;
     el('voice-mode').value=m.mode;
     el('language').value=m.language;
@@ -126,7 +173,7 @@
     el('issue').hidden=m.external||m.schema!==4;
     el('issue').textContent=m.key?'Сменить ключ Voice':'Создать ключ Voice';
     note('key-state',m.schema!==4?'Для управления нужна схема 4.':m.external?'Ключ задан в службе WB_VOICE_TOKEN.':
-      m.key?'Ключ создан. При смене прежний ключ перестанет работать.':'Для проверки ключ не нужен. Для отправки создайте его отдельно.');
+      m.key?'При смене ключа доступ браузеров потребуется разрешить заново.':'Для проверки ключ не нужен. Для отправки создайте его отдельно.');
   }
   el('voice-toggle').onclick=function(){
     el('voice').hidden=!el('voice').hidden;
@@ -166,27 +213,33 @@
   el('signin').onsubmit=function(e){
     e.preventDefault();
     if(!window.isSecureContext){note('status','Для входа откройте страницу через HTTPS или SSH-туннель на localhost.',true);return;}
-    admin=el('admin').value.trim();
+    epoch++;start(el('admin').value.trim());
+  };
+  function start(value){
+    admin=value;
     ext('session',null,function(r){
-      el('admin').value='';
+      admin='';el('admin').value='';
+      setTimeout(function(){location.reload();},r.seconds*1000+1000);
       el('login').hidden=true;
       el('session').hidden=false;
       runtime(r);
       ext('voice',null,render,'status');
       services();
     },'status',el('signin').querySelector('button'));
+    admin='';el('admin').value='';
   };
   if(!window.isSecureContext){
     note('login-note','Для ввода ключа откройте панель по HTTPS через Wiren Board Cloud или используйте SSH-туннель на localhost.',true);
     el('admin').disabled=true;
     el('signin').querySelector('button').disabled=true;
   }
+  else start('');
   function logout(){
     epoch++;admin='';el('admin').value='';
     el('hide').click();el('hide-client').click();
     el('session').hidden=el('voice').hidden=el('mcp').hidden=true;
   }
-  el('exit').onclick=function(){logout();location.reload();};
+  el('exit').onclick=function(){ext('logout',null,function(){logout();location.reload();},'status');};
   window.addEventListener('pagehide',logout);
   window.addEventListener('pageshow',function(e){if(e.persisted)location.reload();});
 }());

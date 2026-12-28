@@ -20,13 +20,15 @@
    xhr.timeout=15000;
    xhr.setRequestHeader('Content-Type','application/json');
    xhr.setRequestHeader('X-WB-Editor','1');
-   xhr.setRequestHeader('X-MCP-Admin',el('admin').value.trim());
+   if(el('admin').value.trim())xhr.setRequestHeader('X-MCP-Admin',el('admin').value.trim());
+   else xhr.setRequestHeader('X-WB-Session','1');
    xhr.onloadend=function(){
      busy=false;
      var r;
      try{r=JSON.parse(xhr.responseText);}catch(e){r={error:'Нет ответа. Проверьте состояние перед повтором.'};}
      el('result').textContent=r.error||JSON.stringify(r.result||r.runtime,null,2);
      if(xhr.status===200&&!r.error){
+       if(r.seconds){el('logout').hidden=false;el('admin').value='';setTimeout(function(){location.reload();},r.seconds*1000+1000);}
        if(r.jpeg){el('shot').src='data:image/jpeg;base64,'+r.jpeg;el('shot').hidden=false;}
        done(r);
      }
@@ -45,6 +47,7 @@
    if(s.running)load();
  }
  el('admin').oninput=function(){el('controls').hidden=true;el('issued').textContent=el('result').textContent='';};
+ el('logout').onclick=function(){request({op:'logout'},function(){location.reload();});};
  el('connect').onclick=function(){request({op:'status'},runtime);};
  function save(rotate){
    var mode=el('mode').value;

@@ -10,7 +10,7 @@ import threading
 from flask import Response, request
 import yaml
 
-from . import __version__, extension_keys, mcp_admin, voice, voice_control, web
+from . import display_access, __version__, extension_keys, mcp_admin, voice, voice_control, web
 from .catalog import field, public
 from .editor_bindings import locked
 from .editor_drafts import Changeset
@@ -86,10 +86,17 @@ def inventory(cfg):
             if switch:
                 selected = uid in opt.get("switches", []) and ("devices" not in opt or selected)
             entry = devices.setdefault(uid, dict(id=uid, title=policy.label(item["title"]), type=item["type"],
-                room=policy.label(rooms.get(item["room"], ""), ""), selected=selected, panels=[]))
+                room_id=policy.label(item["room"], ""), room=policy.label(rooms.get(item["room"], ""), ""), selected=selected, panels=[]))
             entry["panels"].append(name)
     mode = opt.get("mode", "off")
-    return dict(revision=revision(doc), schema=cfg.get("schema"), panels=panels, devices=list(devices.values()),
+    screens = []
+    saved = display_access.grants(cfg)
+    for sid in cfg.get("screens", {}) or {}:
+        spec = display_access.profile(cfg, sid)
+        if spec and not policy.contains(sid):
+            screens.append(dict(id=sid, title=policy.label(spec["title"]), panel=policy.label(spec["panel"]),
+                                rooms=[policy.label(r) for r in spec["rooms"]], paired=sid in saved))
+    return dict(screens=screens, revision=revision(doc), schema=cfg.get("schema"), panels=panels, devices=list(devices.values()),
                 mode=mode if mode in ("preview", "control") else "off",
                 recognition="browser" if opt.get("recognition", "browser") == "browser" else "text",
                 language=opt.get("language") if opt.get("language") in ("ru", "en") else "auto",
@@ -206,12 +213,15 @@ def page():
             local_admin="WB_MCP_ADMIN" not in os.environ, runtime=mcp_admin.status()),
             headers={"X-Frame-Options": "SAMEORIGIN"})
     key = extension_keys.admin(cfg)
-    if len(key) < 32 or not hmac.compare_digest(key.encode(), request.headers.get("X-MCP-Admin", "").encode()):
-        raise EditorError("denied", "Проверьте ключ администратора.", 403)
     body = _payload({"op", "settings"}, limit=65536)
     op = body["op"]
+    seconds = display_access.administrator(key, op == "session", op == "logout")
+    if not seconds:
+        raise EditorError("denied", "Войдите с ключом администратора.", 403)
+    if op == "logout":
+        return {"ok": True}
     if op == "session":
-        return {"runtime": mcp_admin.status()}
+        return {"runtime": mcp_admin.status(), "seconds": seconds}
     if op == "services":
         return {"services": services()}
     if op == "key":
@@ -226,6 +236,15 @@ def page():
     cfg.reload()
     with cfg._lock:
         model = inventory(cfg)
+        if op in ("pair", "revoke"):
+            try:
+                if body["settings"]["revision"] != model["revision"]:
+                    raise Conflict("stale")
+                display_access.manage(cfg, model, body["settings"], op == "revoke")
+            except (TypeError, KeyError, ValueError, OSError):
+                reject("Проверьте профиль, комнаты, устройства и режим управления Voice.")
+            voice_control._plans.clear()
+            return {"ok": True}
     if op == "voice":
         return model
     settings = body["settings"]

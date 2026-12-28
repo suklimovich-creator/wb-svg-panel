@@ -15,7 +15,13 @@ ACTIONS = ("start", "stop", "restart")
 SOCKET = "/run/wb-panel-ops.sock"
 COMMANDS = {(action + " " + unit).encode("ascii"): (action, unit)
             for unit in UNITS for action in ACTIONS}
+TLS_ERRORS = {41: "tls_busy", 42: "tls_other", 43: "tls_ip", 44: "tls_nginx", 45: "tls_probe"}
 ERRORS = {
+    "tls_busy": "На выбранном IP порт недоступен. Обновите список и выберите свободный порт.",
+    "tls_other": "На выбранном IP порт свободен, но nginx не может занять его на WB. Выберите другой порт.",
+    "tls_ip": "Не удалось привязать адрес. Проверьте подключение WB и обновите список интерфейсов.",
+    "tls_nginx": "Ошибка проверки или перезагрузки nginx. Проверьте nginx -t на WB.",
+    "tls_probe": "nginx не отдал ожидаемый сертификат по выбранному адресу. Проверьте журнал wb-panel-https.",
     "busy": "Уже выполняется операция. Проверьте состояние службы.",
     "timeout": "Нет подтверждения от systemd. Обновите состояние перед повтором.",
     "failed": "systemd вернул ошибку. Проверьте журнал службы на WB.",
@@ -95,12 +101,16 @@ def _systemctl(action, unit):
             result = subprocess.run(["/bin/systemctl", "--no-ask-password", action, unit],
                                     timeout=120 if unit.startswith("wb-panel-https@") else 18, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"})
+            if result.returncode and unit.startswith("wb-panel-https@"):
+                status = subprocess.check_output(["/bin/systemctl", "show", "-p", "ExecMainStatus",
+                                                  "--value", unit], timeout=3, stderr=subprocess.DEVNULL)
+                return TLS_ERRORS.get(int(status.strip()), "failed")
             return "ok" if result.returncode == 0 else "failed"
     except BlockingIOError:
         return "busy"
     except subprocess.TimeoutExpired:
         return "timeout"
-    except OSError:
+    except (OSError, ValueError, subprocess.CalledProcessError):
         return "failed"
 
 

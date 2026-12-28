@@ -42,6 +42,8 @@ with patch.object(subprocess, "run") as call:
         assert send(cmd) == b"ok"
         assert call.call_args.args[0] == ["/bin/systemctl", "--no-ask-password", action, unit]
     call.return_value.returncode = 1
+    with patch.object(subprocess, "check_output", return_value=b"42\n"):
+        assert send(b"tls setup-172.24.99.10-24-9443") == b"tls_other"
     assert send(command) == b"failed"
     call.side_effect = subprocess.TimeoutExpired("private", 18)
     assert send(command) == b"timeout"

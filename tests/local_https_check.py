@@ -13,6 +13,18 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools import local_https as tls
 
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1",0))
+    listener.listen()
+    port = listener.getsockname()[1]
+    for host, code in (("127.0.0.1",41),("127.0.0.2",42)):
+        try:
+            tls.check_port(host,port)
+            raise AssertionError("listener missed")
+        except tls.SetupError as exc:
+            assert exc.code == code
+tls.check_port("127.0.0.1",port)
+
 for invalid in ("172.24.99.10", "172.24.99.10/0", "127.0.0.1/8", "8.8.8.8/24", "10.1.1.1/24;"):
     try:
         tls.address(invalid)

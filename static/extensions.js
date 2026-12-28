@@ -56,13 +56,13 @@
       var b=node(box,'button',title,'minor');
       b.type='button';
       b.onclick=function(){
-        var data={action:action,confirm:true};
+        var data={action:action,confirm:true},question=warning;
         if(action==='setup'){
           if(!ip.value||!port.checkValidity()){note('tls-result','Проверьте адрес и порт.',true);return;}
           data.address=ip.value;data.port=Number(port.value);
-          warning+=' '+ip.value+' · порт '+port.value;
+          question='Открыть HTTPS только по адресу '+ip.value.split('/')[0]+':'+port.value+'/panel/?';
         }
-        if(!window.confirm(warning))return;
+        if(!window.confirm(question))return;
         ext('tls',data,function(r){
           serviceRows(r);
           note('tls-result','Настройки применены.');
@@ -91,12 +91,25 @@
       if(!t.addresses.length){node(box,'p','Нет активных частных адресов IPv4. Проверьте сеть WB.');return;}
       ip=node(node(box,'label','Адрес WB и сеть доступа'),'select','');
       t.addresses.forEach(function(addr){
-        var opt=node(ip,'option',addr);opt.value=addr;
+        var name=(t.interfaces||{})[addr];
+        var opt=node(ip,'option',name?name+' · '+addr:addr);opt.value=addr;
         if(addr.split('/')[0]===location.hostname)opt.selected=true;
       });
       port=node(node(box,'label','Порт'),'input','');
       port.type='number';port.required=true;port.min='1024';port.max='65535';port.value='8443';
-      command('setup','Включить HTTPS','Разрешить доступ к панели из выбранной сети?');
+      var hint=node(box,'small','');
+      ip.onchange=function(){
+        var choices=(t.ports||{})[ip.value]||{},free=[],busy=[];
+        ['8443','9443','10443'].forEach(function(n){
+          if(choices[n]===0)free.push(n);
+          else if(choices[n])busy.push(n);
+        });
+        if(free.length)port.value=free[0];
+        hint.textContent=(busy.length?'Недоступны на WB: '+busy.join(', ')+'. ':'')+
+          'Доступ к панели получат устройства выбранной подсети.';
+      };
+      ip.onchange();
+      command('setup','Включить HTTPS','');
     }
     if(!t.ops)node(box,'p','Для управления выполните на WB в каталоге панели sh update.sh --enable-ops и обновите список служб.');
   }

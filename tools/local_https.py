@@ -1,5 +1,6 @@
 """Opt-in LAN nginx listener. Local issuer and scheduled renewal."""
 import argparse
+import errno
 import fcntl
 import ipaddress
 import json
@@ -80,17 +81,53 @@ def issue(folder, ip, old=None):
     csr.unlink()
 
 
-def addresses():
+def interfaces():
     data = json.loads(run("ip", "-j", "-4", "addr", "show", "up"))
-    result = []
+    result = {}
     for dev in data:
         for entry in dev.get("addr_info", []):
             try:
                 addr = address(f"{entry['local']}/{entry['prefixlen']}")
             except (KeyError, ValueError):
                 continue
-            result.append(str(addr))
-    return sorted(set(result))
+            result[str(addr)] = dev.get("ifname", "")
+    return result
+
+
+def addresses():
+    return sorted(interfaces())
+
+
+class SetupError(ValueError):
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def check_port(ip, port):
+    # Reuse closed connections like nginx, but reject live TCP listeners.
+    # Do not request an unrelated ephemeral port to test IP ownership.
+    for host in (ip, "0.0.0.0"):
+        try:
+            with socket.socket() as sock:
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind((host, port))
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE:
+                code = 41 if host == ip else 42
+                raise SetupError(code, f"Нельзя привязать {host}:{port}: {exc}") from exc
+            raise SetupError(43, f"Проверьте адрес {host}:{port}: {exc}") from exc
+
+
+def suggested_ports(ip):
+    result = {}
+    for port in (8443, 9443, 10443):
+        try:
+            check_port(ip, port)
+            result[str(port)] = 0
+        except SetupError as exc:
+            result[str(port)] = exc.code
+    return result
 
 
 def port_of(folder):
@@ -161,8 +198,11 @@ def switch(folder):
 
 
 def reload_site():
-    run("nginx", "-t")
-    run("systemctl", "reload", "nginx")
+    try:
+        run("nginx", "-t")
+        run("systemctl", "reload", "nginx")
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise SetupError(44, f"nginx: {exc}") from exc
 
 
 SYSTEM = Path("/etc/systemd/system")
@@ -269,11 +309,8 @@ def manage(action, addr, port=None):
     if action == "renew" or (action == "enable" and not old) or (action == "disable" and old):
         active = None
         if addr:
-            with socket.socket() as sock:
-                sock.bind((str(addr.ip), 0))
             if not old:
-                with socket.socket() as check:
-                    check.bind(("0.0.0.0", port))
+                check_port(str(addr.ip), port)
             active = Path(tempfile.mkdtemp(dir=ROOT))
             try:
                 configure(active, addr, old, port)
@@ -284,7 +321,10 @@ def manage(action, addr, port=None):
             switch(active)
             reload_site()
             if active:
-                probe(active)
+                try:
+                    probe(active)
+                except OSError as exc:
+                    raise SetupError(45, f"Проверка TLS {addr.ip}:{port}: {exc}") from exc
             if not automatic:
                 schedule(bool(active))
         except Exception:
@@ -338,4 +378,5 @@ if __name__ == "__main__":
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             manage(args.action, args.addr, port)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        raise SystemExit("Ошибка локального HTTPS: " + str(error))
+        print("Ошибка локального HTTPS:", error, file=sys.stderr)
+        raise SystemExit(getattr(error, "code", 1))

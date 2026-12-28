@@ -50,7 +50,10 @@ def tls_panel():
     info["ops"] = service_ops.available() and Path("/etc/systemd/system/wb-panel-https@.service").is_file()
     if info["mode"] == "off":
         try:
-            info["addresses"] = local_https.addresses()
+            info["interfaces"] = local_https.interfaces()
+            info["addresses"] = sorted(info["interfaces"])
+            info["ports"] = {addr: local_https.suggested_ports(addr.split("/")[0])
+                             for addr in info["addresses"]}
         except (OSError, ValueError, subprocess.SubprocessError):
             info["addresses"] = []
     return info
@@ -84,6 +87,8 @@ def tls_operation(options):
         reject("Выберите порт от 1024 до 65535.")
     result = service_ops.exchange(message)
     if result != "ok":
+        if result.startswith("tls_"):
+            reject(service_ops.ERRORS[result])
         reject(service_ops.ERRORS[result] + " Проверьте sh update.sh --check-ops и журнал wb-panel-https на WB.")
     return {"tls": tls_panel()}
 

@@ -69,7 +69,8 @@ if "--serve" in sys.argv:
     extensions.TLS_ROOT = Path(tls_tmp.name)
     extensions.TLS_SITE = extensions.TLS_ROOT / "enabled"
     tls = extensions.local_https
-    tls.addresses = lambda: ["172.24.99.10/24"]
+    tls.interfaces = lambda: {"172.24.99.10/24":"eth0","172.24.99.11/24":"wlan0"}
+    tls.suggested_ports = lambda ip: {"8443":41,"9443":0}
     state = extensions.tls_panel
     extensions.tls_panel = lambda: dict(state(), ops=True)
     def exchange(message):
@@ -126,7 +127,7 @@ with patch.object(extensions.service_ops, "request", return_value="ok") as dispa
     post("service", operation, 503)
 post("voice",status=403,h={})
 post("key",status=403,h=dict(headers,Origin="https://invalid.example"))
-with patch.object(extensions.local_https,"addresses",return_value=[]), patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,
+with patch.object(extensions.local_https,"interfaces",return_value={}), patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,
     "Id=wb-haier.service\nLoadState=loaded\nActiveState=active\n\nId=wb-tv.service\nLoadState=not-found\nActiveState=inactive\n")) as run:
     states = post("services")["services"]
     assert states[0]["state"]=="Работает" and states[2]["state"]=="Не найдена"

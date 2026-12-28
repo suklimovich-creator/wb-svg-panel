@@ -19,6 +19,8 @@ cd "$(dirname "$0")"
 CHECK_ONLY=0
 WANT=""
 case "$1" in
+    --enable-https|--disable-https|--check-https|--renew-https)
+        action=${1%-https}; shift; exec /usr/bin/python3 tools/local_https.py "${action#--}" "$@" ;;
     --enable-mcp) exec /usr/bin/python3 tools/manage_mcp.py enable ;;
     --disable-mcp) exec /usr/bin/python3 tools/manage_mcp.py disable ;;
     --check-mcp) exec /usr/bin/python3 tools/manage_mcp.py check ;;

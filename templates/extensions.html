@@ -42,6 +42,7 @@
 <section>
 <div class="spread"><h2>Голос и текст</h2><span class="badge" id="voice-state">Voice</span></div>
 <p>Команды на панели без внешнего помощника. Для микрофона нужны HTTPS и поддержка речи в браузере.</p>
+<details><summary>Как включить HTTPS дома</summary><p>На WB в каталоге панели выполните от root <code>sh update.sh --enable-https 172.24.99.10/24</code> со своим IP и префиксом. Перенесите panel-ca.crt по SSH, установите и включите доверие на телефоне. Откройте https://IP:8443/panel/. Распознавание речи может требовать интернета.</p></details>
 <div id="voice-links"></div>
 <button class="minor" id="voice-toggle" aria-expanded="false" disabled>Настроить Voice</button>
 <form id="voice" hidden>

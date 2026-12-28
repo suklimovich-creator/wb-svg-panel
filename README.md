@@ -1,4 +1,6 @@
-# wb-svg-panel 2.5
+# wb-svg-panel
+
+[Локальный HTTPS для микрофона и администрирования](docs/EXTENSIONS.md#локальный-https)
 
 Веб-панель умного дома для [Wiren Board](https://wirenboard.com). Откройте её на телефоне или настенном планшете, настройте комнаты и управляйте светом, шторами, климатом и сценами. Отдельная прошивка [esp32-panel](https://github.com/suklimovich-creator/esp32-panel) получает раскладку с того же контроллера.
 

@@ -62,6 +62,7 @@ def post(op, settings=None, status=200, h=headers):
 
 if "--serve" in sys.argv:
     with mcp_admin.listener(cfg):
+        web.app.add_url_rule("/_sent", "sent", lambda:{"count":len(sent)})
         web.app.add_url_rule("/_fixture", "fixture", lambda:key)
         web.app.run(host="127.0.0.1", port=8878, use_reloader=False)
     sys.exit()
@@ -88,6 +89,36 @@ post("save",settings,409)
 assert "# user comment" in root.read_text() and "panels: !include" in root.read_text()
 assert cfg.panels["home"]["voice_button"] and cfg.panels["all"]["voice_button"]
 settings.update(revision=post("voice")["revision"],mode="control",buttons=["home"])
+# Only an explicit panel mode opens keyless commands. No MCP or screen required.
+guest=web.app.test_client()
+url="/api/voice/panels/home/"
+post("save",dict(settings,mode="panel",devices=[]),422)
+post("save",dict(settings,mode="panel"))
+data=guest.get(url+"catalog").json
+assert data["panel_access"] and not data.get("trusted") and not extension_keys.read(cfg,"voice-access.key")
+h={"X-WB-Editor":"1","X-Voice-Client":"abc123"*5}
+def plan_for(uid,headers=h):
+    return guest.post(url+"plan",headers=headers,json=dict(revision=data["revision"],
+        actions=[dict(uid="library:"+uid,name="set_power",args=dict(on=True))]))
+assert plan_for("b").status_code==403
+assert plan_for("a",dict(h, Origin="https://invalid.example")).status_code==403
+assert guest.get("/api/voice/panels/readonly/catalog").status_code==404
+assert plan_for("a").status_code==200
+with patch("wbpanel.voice_control.dispatch",return_value=[{"status":"sent"}]) as send:
+    command=dict(plan_id=plan_for("a").json["plan_id"],request_id="test")
+    for _ in range(2):
+        assert guest.post(url+"execute",headers=h,json=command).json["status"]=="sent"
+    assert send.call_count==1
+pending=plan_for("a").json
+register=dict(revision=post("voice")["revision"],title="iPhone",rooms=["kitchen"],notifications=True,panel="home")
+post("register",register,403,h=h)
+post("register",dict(register,rooms=["unknown"]),422)
+sid=post("register",register)["id"]
+assert sid=="screen-001" and cfg.get("screens")["tablet"]["title"]=="Tablet"
+assert guest.get("/api/display/"+sid).json["primary"]=="kitchen"
+post("register",register,409)
+assert guest.post(url+"execute",headers=h,json=dict(plan_id=pending["plan_id"],request_id="old")).status_code==409
+settings.update(revision=post("voice")["revision"])
 token=post("key","rotate")["issued"]
 assert token!=key and token not in root.read_text()
 assert post("save",settings)["changed"]

@@ -665,7 +665,7 @@ function drawMenu(){
     return h + '</div>';
   }
   var cols = [['', v2Text('auto','авто')]].concat(['2','3','4','5','6','7','8','9'].map(function(v){ return [v, v]; }));
-  var voiceLink = CONTROLS.voice ? '<a class="mlink" href="voice/' + encodeURIComponent(NAME) + '">' + v2Text('voice_check','VOICE · Проверить команду') + '</a>' : '';
+  var voiceLink = CONTROLS.voice ? '<a class="mlink" href="voice/' + encodeURIComponent(NAME) + '">' + v2Text('voice_check','Голос и текст') + '</a>' : '';
   var html = voiceLink + '<div class="mh">' + v2Text('menu_cols','Плиток в ряд') + '</div>' + row('num', cols, COLS, 'data-v')
            + '<div class="mh">' + v2Text('theme','Тема') + '</div>' + row('', THEMES.map(function(t){ return [t[0], t[0] === '' ? v2Text('as_config','как в конфиге') : t[1]]; }), THEME, 'data-t');
   if (CONTROLS.v2) html += '<div class="mh">' + v2Text('renderer','Отображение панели') + '</div>' +

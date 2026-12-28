@@ -82,3 +82,11 @@ def edit(data, op):
     spec["panel"] = op["panel"]
     changes[key] = spec
     return (("screens",), changes) if "screens" in data else ((), {"screens": changes})
+
+
+def next_browser(data):
+    screens = data.get("screens", {})
+    number = 1
+    while "screen-%03d" % number in screens:
+        number += 1
+    return "screen-%03d" % number

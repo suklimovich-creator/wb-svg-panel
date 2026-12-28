@@ -145,17 +145,19 @@ def validate(candidate, current, file):
         issue(("mcp_port",), "Допустимый порт MCP от 1 до 65535.")
     voice = candidate.get("voice")
     if "voice" in docs.data:
-        if not isinstance(voice, dict) or voice.get("mode") not in ("preview", "control", "off"):
+        if not isinstance(voice, dict) or voice.get("mode") not in ("preview", "control", "panel", "off"):
             issue(("voice", "mode") if isinstance(voice, dict) and "mode" in voice else ("voice",),
-                  "Для voice.mode укажите preview, control или off.")
+                  "Для voice.mode укажите preview, panel, control или off.")
         extra = set(voice) - {"mode", "panels", "recognition", "speak", "switches", "devices", "language"}
-        if voice["mode"] == "control" and candidate.get("schema") != 4:
+        if voice["mode"] in ("control", "panel") and candidate.get("schema") != 4:
             issue(("voice", "mode"), "Для управления нужна схема 4.")
         if voice.get("language", "auto") not in ("auto", "ru", "en"):
             issue(("voice", "language"), "Выберите auto, ru или en.")
         devices = voice.get("devices", [])
         if not isinstance(devices, list) or not all(isinstance(v, str) for v in devices):
             issue(("voice", "devices"), "Укажите список ID устройств.")
+        if voice["mode"] == "panel" and not devices:
+            issue(("voice",), "Выберите устройства для управления с панели.")
         switches = voice.get("switches", [])
         if not isinstance(switches, list) or not all(isinstance(v, str) for v in switches):
             issue(("voice", "switches"), "Укажите список ID выключателей.")

@@ -321,15 +321,18 @@
         var mode=byId('screen-mode'), identity=byId('screen-id');
         mode.onchange=function(){
             identity.readOnly=!!screens.value && mode.value==='save';
-            identity.value=identity.readOnly?screens.value:'';
+            var browser=byId('screen-type').value==='browser';
+            identity.value=identity.readOnly?screens.value:browser?model.next_browser||'':'';
+            identity.parentNode.hidden=browser;
         };
+        byId('screen-type').onchange=mode.onchange;
         var prefs=['title','theme','lang','cols','lite','saver','notifications','voice'];
         screens.onchange=function(){
             var f=lookup(model.profiles,screens.value);
             mode.value='save';mode.disabled=!screens.value;mode.onchange();
             start.value=f.panel||current.id;
             byId('screen-caps').textContent=f.capabilities?'Возможности · '+JSON.stringify(f.capabilities):'Стандартное представление';
-            byId('screen-type').value=f.type||'browser';
+            byId('screen-type').value=f.type||'browser';mode.onchange();
             byId('screen-rooms').value=(f.rooms||[]).join(', ');
             prefs.forEach(function(k){byId('screen-'+k).value=f[k]==null?'':String(f[k]);});
         };
@@ -347,7 +350,7 @@
                 fields[k]=!val?null:k==='cols'||k==='saver'?Number(val):
                     ['voice','notifications','lite'].indexOf(k)>=0?val==='true':val;
             });
-            if(mode.value==='replace'&&!window.confirm('После публикации отключить старую привязку '+screens.value+'?'))return;
+            if(mode.value==='replace'&&!window.confirm('После публикации отключить старую привязку?'))return;
             save({op:'profile',panel:start.value,screen:identity.value.trim(),fields:fields,mode:mode.value,source:screens.value});
         };
     }

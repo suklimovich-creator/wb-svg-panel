@@ -76,7 +76,8 @@
     if(english() && data.recognition==='browser')notice.textContent=listen.hidden?
       'Use HTTPS and a supported browser, or type a command.':'Your browser may process audio in the cloud.';
     input.placeholder=english()?'Turn on the light':'Включи свет';
-    el('go').textContent=english()?'Check':'Проверить';
+    el('go').textContent=data.panel_access?(english()?'Send':'Отправить'):(english()?'Check':'Проверить');
+    el('go').setAttribute('aria-label',el('go').textContent);
     el('examples').textContent='';
     (english()?['Turn on the light','Close curtains in bedroom','Set light to 40 percent']:data.dictionary.examples)
       .forEach(function(s){card(el('examples'),s,function(){input.value=s;input.oninput();input.focus();});});
@@ -134,30 +135,36 @@
   });
   function controls(items){
     if(data.mode!=='control'||!items.length)return;
-    if(!window.isSecureContext || !window.fetch){
-      card(out,'Для отправки откройте панель через HTTPS.');return;
+    var panel=!!data.panel_access, manual=!panel&&!data.trusted;
+    if(!window.fetch||(!panel&&!window.isSecureContext)){
+      card(out,'Для отправки в этом режиме откройте панель через HTTPS.');return;
     }
     var key=document.createElement('input'), note=document.createElement('p');
-    key.type='password';key.autocomplete='off';key.placeholder='Ключ управления Voice';
-    if(!data.trusted){
-      var details=document.createElement('details'), summary=document.createElement('summary');
-      summary.textContent='Разовый доступ по ключу';
-      details.appendChild(summary);details.appendChild(key);out.appendChild(details);
-      note.textContent='Для постоянного доступа откройте «Расширения → Доступ этого браузера».';
+    var ticket=serial, button=document.createElement('button'), sending=false;
+    if(manual){
+      key.type='password';key.autocomplete='off';key.placeholder='Ключ управления Voice';
+      out.appendChild(key);
+      note.textContent='Выбран режим с ключом. Для обычного доступа выберите «Как на панели» в Расширениях.';
     }
     out.appendChild(note);
-    var ticket=serial, button=document.createElement('button');
-    button.textContent=data.trusted&&data.quick&&items.length===1&&items[0].action==='set_power'?'Отправить команду':'Подготовить команду';out.appendChild(button);
+    button.textContent=english()?'Send':'Отправить';
+    button.hidden=!manual;out.appendChild(button);
     if(!client)client=nonce();
     var body={revision:data.revision,actions:items.map(function(item){
       return {uid:item.id,name:item.action,args:item.args};
     })};
     if(screen)body.screen=screen;
+    var single=items.length===1&&data.elements.filter(function(d){return d.id===items[0].id;})[0];
+    var direct=single&&(
+      (panel&&(['light','dimmer'].indexOf(single.type)>=0||
+        (single.type==='switch'&&(data.room_lights[single.room]||[]).indexOf(single.id)>=0)))||
+      (data.trusted&&data.quick&&single.type==='switch'&&items[0].action==='set_power'));
     function post(path,payload){
+      var headers={'X-WB-Editor':'1','X-Voice-Client':client,'Content-Type':'application/json'};
+      if(data.trusted)headers['X-Voice-Browser']='1';
+      if(manual)headers['X-Voice-Key']=key.value.trim();
       return fetch('../api/voice/panels/'+name+'/'+path,{
-        method:'POST',redirect:'error',cache:'no-store',
-        headers:{'X-WB-Editor':'1','X-Voice-Browser':data.trusted?'1':'0','X-Voice-Key':key.value,'X-Voice-Client':client,'Content-Type':'application/json'},
-        body:JSON.stringify(payload)
+        method:'POST',redirect:'error',cache:'no-store',headers:headers,body:JSON.stringify(payload)
       }).then(function(r){
         if(!r.ok)throw Error(String(r.status));
         return r.json();
@@ -165,48 +172,56 @@
     }
     function failed(err){
       if(ticket!==serial)return;
-      key.value='';button.disabled=true;
-      say(english()?'Check the device':'Проверьте состояние устройства.');
-      note.textContent=err.message==='403'?'Проверьте ключ и разрешения.':
-        err.message==='409'?'План устарел. Проверьте фразу заново.':
-        err.message==='503'?'Нет связи с MQTT.':
-        'Результат неизвестен. Проверьте состояние устройств. Автоповтора нет.';
+      serial++;key.value='';button.hidden=true;el('go').disabled=false;
+      note.textContent=err.message==='403'?(manual?'Проверьте ключ Voice и права устройства.':'Нет разрешения. Проверьте режим и выбранные устройства.'):
+        err.message==='409'?'План устарел. Введите команду заново.':
+        err.message==='503'?'Нет связи с MQTT. Проверьте контроллер.':
+        err.message==='429'?'Слишком много запросов. Повторите позже.':
+        err.message==='400'?'Проверьте действие, диапазон и шаг значения.':
+        sending?'Результат неизвестен. Проверьте устройство. Автоповтора нет.':'Проверка не удалась. Команда не отправлена.';
+      say(note.textContent);
     }
-    button.onclick=function(){
-      if(ticket!==serial)return;
-      if(!data.trusted&&!key.value){details.open=true;key.focus();return;}
-      button.disabled=true;key.disabled=true;
+    function prepare(){
+      if(ticket!==serial||button.disabled)return;
+      if(manual&&!/^[!-~]{32,256}$/.test(key.value.trim())){
+        note.textContent='Вставьте ключ Voice без кавычек и пробелов.';key.focus();return;
+      }
+      button.disabled=true;key.disabled=true;el('go').disabled=true;
+      note.textContent='Проверяю команду…';
+      var timer=setTimeout(function(){failed(Error('timeout'));},15000);
       post('plan',body).then(function(plan){
+        clearTimeout(timer);
         if(ticket!==serial)return;
-        note.textContent='Команда проверена. Подтвердите в течение '+plan.seconds+' с.';
-        button.textContent='Выполнить · '+plan.devices.length;button.disabled=false;
-        button.onclick=function(){
-          if(ticket!==serial||button.disabled)return;
-          if((items.length>1 || items[0].action!=='set_power') &&
-              !window.confirm(items.map(display).join('\n')+'\nВыполнить?'))return;
-          button.disabled=true;
+        function send(){
+          if(ticket!==serial||sending||document.hidden)return;
+          sending=true;clearTimeout(timer);button.hidden=true;
           note.textContent='Отправка…';
-          var timeout=setTimeout(function(){failed(Error('timeout'));},10000);
+          timer=setTimeout(function(){failed(Error('timeout'));},15000);
           post('execute',{plan_id:plan.plan_id,request_id:nonce()}).then(function(result){
-            clearTimeout(timeout);key.value='';
+            clearTimeout(timer);key.value='';
             if(ticket!==serial)return;
-            say(result.status==='sent'?(english()?'Sent. State unconfirmed':'Отправлено. Состояние не подтверждено'):
-                (english()?'Check the devices':'Проверьте устройства. Результат неизвестен'));
-            note.textContent=result.results.map(function(row){
-              return row.uid+' · '+(row.status==='sent'?'отправлено, состояние не подтверждено':
-                row.status==='skipped'?'пропущено':'результат неизвестен');
-            }).join(' / ');
-          }).catch(function(err){clearTimeout(timeout);failed(err);});
-        };
-        if(data.trusted&&data.quick&&items.length===1&&items[0].action==='set_power'&&
-           data.elements.some(function(d){return d.id===items[0].id&&d.type==='switch';}))button.click();
-      }).catch(failed);
-    };
+            el('go').disabled=false;
+            note.textContent=result.status==='sent'?
+              (english()?'Sent. State unconfirmed':'Команда отправлена. Состояние ещё не подтверждено.'):
+              (english()?'Check devices. No automatic retry.':'Не все команды отправлены. Проверьте устройства. Автоповтора нет.');
+            say(note.textContent);
+          }).catch(function(err){clearTimeout(timer);failed(err);});
+        }
+        if(direct){send();return;}
+        note.textContent=english()?'Confirm the action':'Проверьте действие и подтвердите.';
+        button.textContent=english()?'Execute':'Выполнить';
+        button.onclick=send;button.disabled=false;button.hidden=false;
+        timer=setTimeout(function(){failed(Error('409'));},plan.seconds*1000);
+        button.scrollIntoView({block:'nearest'});
+      }).catch(function(err){clearTimeout(timer);failed(err);});
+    }
+    if(manual)button.onclick=prepare;
+    else prepare();
   }
   function check() {
     var r = parseVoice(input.value, data, locale.value), choose = r.status === 'ambiguous';
     out.textContent = english()?(choose?'Which device?':r.reason?'No match. Check the command and room.':'Check command'):
-      r.reason || (choose ? 'Уточните устройство' : 'Результат проверки · '+r.items.length);
+      r.reason || (choose ? 'Уточните устройство' : data.mode==='control'?'Выбрано · '+r.items.length:'Результат проверки · '+r.items.length);
     r.items.forEach(function(item) {
       card(out, display(item)+(choose?' · '+item.id:''), choose ? function(){
         out.textContent = 'Выбрано для проверки';
@@ -214,12 +229,12 @@
         controls([item]);
       } : null);
     });
-    if(r.status==='ready')controls(r.items);
+    if(r.status==='ready'){controls(r.items);if(data.mode==='control')return;}
     say(english()?(choose?'Which device?':r.items.length?'Check the command':'Please rephrase'):
       choose?'Уточните устройство':r.reason||'Проверьте команду. Устройств '+r.items.length);
   }
   function load(test) {
-    var request = new XMLHttpRequest(), ticket = ++serial;
+    var request = new XMLHttpRequest(), ticket = ++serial, previous=data&&data.panel_access;
     el('go').disabled=true;
     listen.hidden=true;
     out.textContent = 'Проверяю каталог…';
@@ -250,15 +265,17 @@
       var preview=data.mode==='preview';
       if(embedded || english())el('explain').textContent=english()?
         (preview?'Preview only':'Key and confirmation required'):(preview?'Проверка без отправки':'Нужны ключ и подтверждение');
+      if(data.panel_access)el('explain').textContent=english()?'Panel access · single lights execute immediately':'Как на панели · одиночный свет срабатывает сразу';
       if(data.trusted)el('explain').textContent=english()?'Authorized screen':'Экран авторизован';
       if(data.context)el('explain').textContent+=' · '+(scope||(english()?'Specify a room':'Укажите комнату'));
       out.textContent = data.elements.length ? '' : 'Нет доступных устройств. Проверьте ID, названия и каналы управления.';
-      if (test && data.elements.length) check();
+      if(test&&data.panel_access&&!previous){out.textContent='Режим изменился. Проверьте текст и нажмите «Отправить».';return;}
+      if(test&&data.elements.length)check();
     };
     request.send();
   }
   input.oninput = function(){resetSpeech();silence();serial++;if(data && listen.hidden && data.recognition==='browser' && Speech && window.isSecureContext)configure();out.textContent='';el('go').disabled=false;};
-  el('test').onsubmit = function(e){e.preventDefault();if(!active){silence();load(true);}};
+  el('test').onsubmit = function(e){e.preventDefault();if(!active&&!el('go').disabled){silence();input.blur();load(true);}};
   window.onpageshow = function(e){if(e.persisted) load(false);};
   load(false);
 }());

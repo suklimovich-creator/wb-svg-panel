@@ -320,7 +320,8 @@ class EditorService:
                 "element_types": sorted(REGISTRY), "panels": panels, "library": list(library.values()), "themes": palette.names() if panel_id is None else []}
         if panel_id is None:
             if candidate.get("schema") == 4:
-                from .profiles import public
+                from .profiles import public, next_browser
+                body["next_browser"] = next_browser(docs.data)
                 from .editor_model import legacy_placements
                 body["legacy_placements"] = sum(1 for _ in legacy_placements(docs.data))
                 body["rooms"] = [dict(id=k, fields=v if isinstance(v, dict) else {"title": v})

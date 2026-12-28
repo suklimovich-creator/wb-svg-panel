@@ -67,15 +67,16 @@ SVG-панели умного дома для контроллеров Wiren Boa
   адаптеры 23 типов. WB готовит геометрию, оболочку SVG и модели плиток.
   `panel_frames.py` передаёт снимок или изменения по позициям. Локальный
   кэш вкладок живёт в памяти страницы. Откат передачи через `frames=0`.
-- Голос: только проекция панели (`wbpanel/voice.py`, режим `preview`); транспорта
-  команд нет — голосовое управление не готово.
+- Голос и текст — разбор в браузере, план и отправка через wbpanel/voice_control.py.
+  В preview нет отправки, panel использует права панели и список устройств,
+  control требует отдельной авторизации. См. docs/EXTENSIONS.md.
 - docs/ELEMENTS_INVENTORY.md — инвентаризация 23 типов REGISTRY и карта
   YAML → resolved element → SVG/MQTT/ESP JSON (этап EL-1). Сверка полноты:
   tools/element_inventory.py --check-doc; поведенческие контракты:
   tests/element_contract_check.py (оба в CI).
 
 ## Версия и релиз
-Текущая: 2.5.0. Источник — `__version__` в wbpanel/__init__.py,
+Текущая: 2.6.0. Источник — `__version__` в wbpanel/__init__.py,
 сверяется с первой записью CHANGELOG.md. Релиз: поднять `__version__`, дописать
 CHANGELOG.md, commit+push в main; тег v<версия> ставит CI (.github/workflows/tag.yml)
 после пуша (если тега ещё нет), update.sh на контроллере обновляется по тегам.

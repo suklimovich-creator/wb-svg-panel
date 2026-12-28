@@ -695,11 +695,11 @@ def screen_start():
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Этот экран</title><style>body{font:17px/1.5 system-ui;margin:8vh auto;
 max-width:32em;padding:1em}button{font:inherit;padding:.6em}code{overflow-wrap:anywhere}</style>
-<h1>Этот экран</h1><p id="message">Создайте ID этого браузера для привязки в редакторе.
-Он сохранится только в этом браузере. Для запуска назначенной панели сохраните эту страницу в закладки.</p>
-<code id="identity"></code><p><button id="register">Создать ID</button></p>
-<a href="./">Все панели</a> · <a href="editor">Редактор</a>
-<script src="static/screen-start.js"></script></html>""", mimetype="text/html")
+<h1>Этот экран</h1><p id="message">Проверяю профиль…</p>
+<p>На телефоне можно сразу открыть панель. Регистрация нужна для стартовой панели и комнат по умолчанию.</p>
+<p><a href="./">Все панели</a></p>
+<a href="extensions?register=1">Зарегистрировать это устройство</a>
+<script src="static/screen-start.js?v=""" + __version__ + """"></script></html>""", mimetype="text/html")
 
 
 @app.route("/api/display/<name>")

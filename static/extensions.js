@@ -132,24 +132,85 @@
   }
   el('pair').onclick=function(){grant(false);};
   el('revoke').onclick=function(){grant(true);};
+  var selectedRooms=[];
+  function assignBrowser(id){
+    try{localStorage.setItem('wb-display-id',id);}
+    catch(e){note('browser-result','Разрешите хранение данных сайта и выберите профиль ещё раз.',true);return;}
+    el('new-browser').hidden=el('reuse').hidden=true;
+    note('browser-result','Профиль назначен. Выйдите из настроек на общем экране.');
+    el('browser-open').hidden=false;
+  }
+  el('reuse-browser').onchange=function(){
+    el('new-browser').hidden=!!this.value;
+    el('bind-browser').hidden=!this.value;
+  };
+  el('bind-browser').onclick=function(){
+    if(el('reuse-browser').value)assignBrowser(el('reuse-browser').value);
+  };
+  function registration(m){
+    if(!/[?&]register=1(?:&|$)/.test(location.search))return;
+    el('registration').hidden=false;
+    if(m.schema!==4){
+      el('new-browser').hidden=true;
+      note('browser-result','Для регистрации нужна схема 4.',true);
+      return;
+    }
+    if(!el('browser-open').hidden)return;
+    var menu=el('reuse-browser');
+    menu.options.length=0;
+    node(menu,'option','Новый профиль').value='';
+    m.browsers.forEach(function(s){node(menu,'option',s.title+' · '+s.panel).value=s.id;});
+    menu.onchange();
+    selectedRooms=[];
+    el('browser-panel').options.length=0;
+    el('browser-rooms').textContent='';
+    m.panels.forEach(function(p){
+      node(el('browser-panel'),'option',p.title+' · '+p.id).value=p.id;
+    });
+    m.room_options.forEach(function(r){
+      var box=choice(el('browser-rooms'),r.title,'',false);
+      box.onchange=function(){
+        selectedRooms=selectedRooms.filter(function(id){return id!==r.id;});
+        if(box.checked)selectedRooms.push(r.id);
+      };
+    });
+  }
+  el('new-browser').onsubmit=function(event){
+    event.preventDefault();
+    try{localStorage.setItem('wb-storage-test','1');localStorage.removeItem('wb-storage-test');}
+    catch(e){note('browser-result','Разрешите хранение данных сайта.',true);return;}
+    if(!confirm('Сохранить новый профиль в конфигурации и назначить этому браузеру?'))return;
+    ext('register',{revision:model.revision,title:el('browser-title').value.trim(),
+      panel:el('browser-panel').value,rooms:selectedRooms,notifications:el('browser-notify').checked},function(r){
+      assignBrowser(r.id);
+      ext('voice',null,render,'status');
+    },'browser-result',this.querySelector('button'));
+  };
+  function modeUI(){
+    var mode=el('voice-mode').value;
+    el('voice-keys').hidden=mode!=='control';
+    el('panel-warning').hidden=mode!=='panel';
+    el('access-screen').hidden=mode!=='control'||model.mode!=='control';
+  }
+  el('voice-mode').onchange=modeUI;
   function render(m){
-    el('access-screen').hidden=false;
+    registration(m);
     el('profile').options.length=0;
     var current='';
     try{current=localStorage.getItem('wb-display-id');}catch(ignore){}
     m.screens.forEach(function(s){
-      var opt=node(el('profile'),'option',s.title+' · '+s.panel+' · '+s.id);
+      var opt=node(el('profile'),'option',s.title+' · '+s.panel);
       if(s.id===current)opt.selected=true;
     });
     model=m;scope();
     el('voice-toggle').disabled=false;
-    el('voice-mode').value=m.mode;
+    el('voice-mode').value=m.mode;modeUI();
     el('language').value=m.language;
     el('recognition').value=m.recognition;
     el('speak').checked=m.speak;
     el('filter').value='';
     el('voice-links').textContent=el('panels').textContent=el('devices').textContent='';
-    badge('voice-state',m.mode==='off'?'Отключён':m.mode==='preview'?'Проверка':m.key?'Управление':'Нужен ключ',m.mode!=='off');
+    badge('voice-state',m.mode==='off'?'Отключён':m.mode==='preview'?'Проверка':(m.mode==='panel'||m.key)?'Управление':'Нужен ключ',m.mode!=='off');
     panels=m.panels.map(function(p){
       var row=node(el('panels'),'div','','row');
       var box=choice(row,p.title,p.id+(p.interactive?'':' · только просмотр'),p.interactive&&p.selected);
@@ -157,7 +218,7 @@
       var button=choice(row,'Микрофон справа внизу','',p.button);
       button.parentNode.hidden=!box.checked;
       box.onchange=function(){button.parentNode.hidden=!box.checked;if(box.checked)button.checked=true;filter();};
-      if(m.mode!=='off'&&box.checked&&(m.mode==='preview'||m.key)){
+      if(m.mode!=='off'&&box.checked&&(m.mode!=='control'||m.key)){
         var a=node(el('voice-links'),'a','Открыть · '+p.title+' ›');
         a.href=encodeURIComponent(p.id)+'.html';
       }
@@ -199,6 +260,7 @@
     });
     devices.forEach(function(d){if(d.visible&&d.box.checked)settings.devices.push(d.item.id);});
     if(settings.mode==='control'&&!model.key){note('voice-result','Сначала создайте ключ Voice.',true);return;}
+    if(settings.mode==='panel'&&model.mode!=='panel'&&!confirm(el('panel-warning').textContent))return;
     if(!confirm('Опубликовать Voice? '+el('voice-mode').selectedOptions[0].text+
       '\nПанели · '+settings.panels.join(', ')+'\nУстройств · '+settings.devices.length+
       '\nБудут сохранены только выбранные панели и устройства.'))return;
@@ -226,7 +288,7 @@
       ext('voice',null,render,'status');
       services();
     },'status',el('signin').querySelector('button'));
-    admin='';el('admin').value='';
+    admin='';if(value)el('admin').value='';
   };
   if(!window.isSecureContext){
     note('login-note','Для ввода ключа откройте панель по HTTPS через Wiren Board Cloud или используйте SSH-туннель на localhost.',true);

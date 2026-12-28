@@ -295,7 +295,8 @@ def voice_catalog(name):
         from .display_access import restrict
         screen = request.args.get("screen")
         projection = preview(web.config, name, state, allowed_topics(), screen=screen)
-        restrict(web.config, screen, name, projection)
+        if not projection.get("panel_access"):
+            restrict(web.config, screen, name, projection)
         response = _json(projection)
         response.cache_control.private = True
         return response

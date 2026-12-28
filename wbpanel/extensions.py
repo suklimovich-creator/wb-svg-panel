@@ -89,15 +89,20 @@ def inventory(cfg):
                 room_id=policy.label(item["room"], ""), room=policy.label(rooms.get(item["room"], ""), ""), selected=selected, panels=[]))
             entry["panels"].append(name)
     mode = opt.get("mode", "off")
-    screens = []
+    screens, browsers = [], []
     saved = display_access.grants(cfg)
     for sid in cfg.get("screens", {}) or {}:
+        raw = cfg.get("screens")[sid]
+        if isinstance(raw, dict) and raw.get("type") == "browser" and public(sid) and not policy.contains(sid):
+            browsers.append(dict(id=sid,title=policy.label(raw["title"]),panel=policy.label(raw["panel"])))
         spec = display_access.profile(cfg, sid)
         if spec and not policy.contains(sid):
             screens.append(dict(id=sid, title=policy.label(spec["title"]), panel=policy.label(spec["panel"]),
                                 rooms=[policy.label(r) for r in spec["rooms"]], paired=sid in saved))
-    return dict(screens=screens, revision=revision(doc), schema=cfg.get("schema"), panels=panels, devices=list(devices.values()),
-                mode=mode if mode in ("preview", "control") else "off",
+    room_options = [dict(id=k, title=policy.label(v, k)) for k, v in rooms.items()
+                    if public(k) and not policy.contains(k)]
+    return dict(browsers=browsers,room_options=room_options, screens=screens, revision=revision(doc), schema=cfg.get("schema"), panels=panels, devices=list(devices.values()),
+                mode=mode if mode in ("preview", "control", "panel") else "off",
                 recognition="browser" if opt.get("recognition", "browser") == "browser" else "text",
                 language=opt.get("language") if opt.get("language") in ("ru", "en") else "auto",
                 speak=opt.get("speak") is True, key=bool(voice_control.token()),
@@ -169,7 +174,7 @@ def save(body, model):
     if model["revision"] != body["revision"]:
         raise Conflict("stale")
     mode = body["mode"]
-    if (mode not in ("off", "preview", "control") or body["language"] not in ("auto", "ru", "en")
+    if (mode not in ("off", "preview", "control", "panel") or body["language"] not in ("auto", "ru", "en")
             or body["recognition"] not in ("text", "browser") or type(body["speak"]) is not bool):
         reject("Проверьте параметры Voice.")
     if mode == "control" and (model["schema"] != 4 or not model["key"]):
@@ -186,7 +191,9 @@ def save(body, model):
         reject("Выберите интерактивную панель.")
     if any(not selected.intersection(devices[d]["panels"]) for d in body["devices"]):
         reject("Устройство отсутствует на выбранных панелях.")
-    if mode == "control" and not body["devices"]:
+    if mode == "panel" and model["schema"] != 4:
+        reject("Для управления нужна схема 4.")
+    if mode in ("control", "panel") and not body["devices"]:
         reject("Разрешите хотя бы одно устройство.")
     opt = {k: body[k] for k in ("mode","panels","recognition","language","speak","devices")}
     opt["switches"] = [uid for uid in opt["devices"] if devices[uid]["type"] == "switch"]
@@ -222,6 +229,8 @@ def page():
         return {"ok": True}
     if op == "session":
         return {"runtime": mcp_admin.status(), "seconds": seconds}
+    if op == "register":
+        return register_browser(cfg, body["settings"])
     if op == "services":
         return {"services": services()}
     if op == "key":
@@ -253,3 +262,38 @@ def page():
         reject("Проверьте запрос.")
     with _key_lock:
         return save(settings, model)
+
+
+def register_browser(cfg, settings):
+    """Add only a new preference profile, using the editor's atomic publication."""
+    from .profiles import next_browser
+    from .editor_operations import apply, OperationError
+    if not isinstance(settings, dict) or set(settings) != {
+            "revision", "title", "panel", "rooms", "notifications"}:
+        reject("Проверьте параметры экрана.")
+    store = _service().store(create=True)
+    old, draft = store.draft_with_config(managed=True)
+    if revision(old.documents) != settings["revision"]:
+        raise Conflict("stale")
+    title, panel, rooms = (settings[k] for k in ("title", "panel", "rooms"))
+    if (old.get("schema") != 4 or not isinstance(title, str) or not 1 <= len(title.strip()) <= 80
+            or not isinstance(panel, str) or panel not in old.panels
+            or type(settings["notifications"]) is not bool or not isinstance(rooms, list)
+            or not all(isinstance(r, str) and r in (old.get("rooms") or {}) for r in rooms)
+            or len(set(rooms)) != len(rooms)):
+        reject("Укажите название, стартовую панель и комнаты без повторов.")
+    sid = next_browser(old.documents.data)
+    fields = dict(type="browser", title=title.strip(), rooms=rooms, notifications=settings["notifications"])
+    SecretPolicy(old).check_values([sid, panel, fields])
+    operation = dict(op="profile", panel=panel, section=None, screen=sid, mode="save", source="", fields=fields)
+    try:
+        draft.changeset, expected, _, _, _ = apply(old, draft.changeset, operation, {})
+    except OperationError as exc:
+        reject(str(exc))
+
+    def verify(candidate):
+        if candidate.documents.data != expected:
+            reject("Профиль затрагивает другие объекты YAML. Проверьте ссылки.")
+    store.publish(draft, check_candidate=verify)
+    cfg.reload(force=True)
+    return {"id": sid}

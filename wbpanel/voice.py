@@ -13,18 +13,20 @@ _KEY = secrets.token_bytes(32)
 
 def enabled(cfg, name):
     opt = cfg.get("voice")
-    if isinstance(opt, dict) and opt.get("mode") == "control":
+    if isinstance(opt, dict) and opt.get("mode") in ("control", "panel"):
         from .voice_control import token
         switches = opt.get("switches", [])
         devices = opt.get("devices", [])
         if (not isinstance(devices, list) or not all(isinstance(uid, str) for uid in devices)
                 or opt.get("language", "auto") not in ("auto", "ru", "en")
-                or cfg.get("schema") != 4 or not token() or not isinstance(switches, list)
+                or cfg.get("schema") != 4 or not isinstance(switches, list)
+                or (opt["mode"] == "control" and not token())
+                or (opt["mode"] == "panel" and not devices)
                 or not all(isinstance(uid, str) for uid in switches)
                 or set(opt) - {"mode", "panels", "switches", "recognition", "speak", "devices", "language"}
                 or opt.get("recognition", "text") not in ("text", "browser") or type(opt.get("speak", False)) is not bool):
             return False
-    return (isinstance(opt, dict) and opt.get("mode") in ("preview", "control")
+    return (isinstance(opt, dict) and opt.get("mode") in ("preview", "control", "panel")
             and isinstance(opt.get("panels"), list) and name in opt["panels"]
             and name in cfg.panels and bool(public(name))
             and cfg.panels[name].get("interactive", cfg.get("interactive", False)) is True)
@@ -35,12 +37,14 @@ def preview(cfg, name, state, allowed, *, catalog=None, screen=None):
         raise PermissionError
     catalog = catalog or Catalog(cfg, state, allowed)
     opt = cfg.get("voice")
-    mode = opt["mode"]
+    mode = "control" if opt["mode"] == "panel" else opt["mode"]
     rooms = catalog.export()["rooms"]
     elements, bindings = available(cfg, name, catalog, opt)
     used = {e["room"] for e in elements.values()}
     body = dict(schema=1, mode=mode, panel=name, elements=list(elements.values()),
                 rooms={k: v for k, v in rooms.items() if k in used}, dictionary=RU)
+    if opt["mode"] == "panel":
+        body["panel_access"] = True
     body.update(recognition="browser" if opt.get("recognition") == "browser" else "text",
                 speak=opt.get("speak") is True)
     if cfg.get("schema") == 4:
@@ -55,14 +59,16 @@ def preview(cfg, name, state, allowed, *, catalog=None, screen=None):
         body["room_lights"] = groups
         if screen:
             profile = (cfg.get("screens") or {}).get(screen)
-            body["context"] = []
             if isinstance(profile, dict) and profile.get("type") == "browser":
                 if profile.get("voice") is False:
                     body.update(elements=[], mode="preview", recognition="text", speak=False)
                 else:
                     body["context"] = [r for r in profile.get("rooms", []) if r in body["rooms"]]
                     body["language"] = "en" if profile.get("lang") == "en" else "ru"
-            body["lights"] = list(dict.fromkeys(uid for r in body["context"] for uid in groups.get(r, [])))
+            if body.get("context"):
+                body["lights"] = list(dict.fromkeys(uid for r in body["context"] for uid in groups.get(r, [])))
+            elif isinstance(profile, dict) and not profile.get("rooms"):
+                body.pop("context", None)
     if opt.get("language") in ("ru", "en"):
         body["voice_language"] = opt["language"]
     # Привязки участвуют только в подписи. Телеметрия в ответ и подпись не входит.
@@ -91,7 +97,7 @@ def available(cfg, name, catalog, opt):
             kind = cap.meta.KIND
             if "devices" in opt and (not isinstance(opt["devices"], list) or uid not in opt["devices"]):
                 continue
-            if mode == "control" and kind == "switch" and uid not in opt.get("switches", []):
+            if mode in ("control", "panel") and kind == "switch" and uid not in opt.get("switches", []):
                 continue
             actions = {k: v for k, v in catalog.items[uid]["actions"].items() if k in ACTIONS.get(kind, ())}
             if not actions:

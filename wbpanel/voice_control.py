@@ -46,14 +46,20 @@ def action(name, execute):
     """Call under the same config lock as MCP."""
     from .web import _json
     now = time.monotonic()
-    key = token()
     client = request.headers.get("X-Voice-Client", "")
     from .display_access import VOICE
     browser = request.headers.get("X-Voice-Browser") == "1"
-    if (not key or not _origin_allowed() or not REQUEST.fullmatch(client) or len(client) < 16
-            or (browser and not request.cookies.get(VOICE))
-            or (not browser and not hmac.compare_digest(request.headers.get("X-Voice-Key", "").encode(), key.encode()))
-            or not enabled(web.config, name) or web.config.get("voice")["mode"] != "control"):
+    if (not _origin_allowed() or not REQUEST.fullmatch(client) or len(client) < 16
+            or not enabled(web.config, name)):
+        raise PermissionError
+    mode = web.config.get("voice")["mode"]
+    if mode == "control":
+        key = token()
+        if (not key or (browser and not request.cookies.get(VOICE))
+                or (not browser and not hmac.compare_digest(
+                    request.headers.get("X-Voice-Key", "").encode(), key.encode()))):
+            raise PermissionError
+    elif mode != "panel" or browser:
         raise PermissionError
     if request.args or not request.is_json or not 0 < (request.content_length or 0) <= 16384:
         raise ValueError
@@ -78,13 +84,13 @@ def action(name, execute):
         pending = commands(name, data, browser)
         online()
         plan = secrets.token_urlsafe(24)
-        _plans[plan] = dict(panel=name, browser=browser, client=client, data=data, commands=pending, expires=now+30)
+        _plans[plan] = dict(panel=name, mode=mode, browser=browser, client=client, data=data, commands=pending, expires=now+30)
         return _json(dict(plan_id=plan, seconds=30, devices=[uid for uid, _, _ in pending]))
     if set(data) != {"request_id", "plan_id"} or not all(
             isinstance(v, str) and REQUEST.fullmatch(v) for v in data.values()):
         raise ValueError
     plan = _plans.get(data["plan_id"])
-    if not plan or plan["browser"] != browser or plan["panel"] != name or plan["client"] != client:
+    if not plan or plan["mode"] != mode or plan["browser"] != browser or plan["panel"] != name or plan["client"] != client:
         raise LookupError
     rid = data["request_id"]
     if "request" in plan:

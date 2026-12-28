@@ -54,7 +54,7 @@ assert "/on" not in str(screen_layout("readonly"))
 catalog = client.get(url+'catalog?screen=browser').json
 assert catalog["recognition"] == "browser" and catalog["speak"]
 assert catalog["room_lights"] == {"kitchen": ["library:a"], "hall": ["library:b"]}
-assert client.get(url+"catalog?screen=unknown").json["context"] == []
+assert "context" not in client.get(url+"catalog?screen=unknown").json
 assert catalog["context"] == ["kitchen","hall"]
 assert catalog["lights"] == ["library:a","library:b"]
 assert len(catalog["elements"]) == 2 and 'sw/' not in str(catalog)

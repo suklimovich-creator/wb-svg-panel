@@ -10,10 +10,10 @@
 <p>WB SVG Panel · {{version}}</p>
 <section id="login">
 <h2>Вход в управление</h2>
-<p id="login-note">Используйте ключ администратора MCP. Ключи Voice и клиентский токен сюда не подходят.</p>
+<p id="login-note">Ключ администратора нужен для настройки. Для обычных команд на панели вход не требуется.</p>
 <form id="signin">
 <label for="admin">Ключ администратора</label>
-<div class="line"><input id="admin" required type="password" autocomplete="off" placeholder="Вставьте ключ"><button>Войти</button></div>
+<div class="line"><input id="admin" required type="password" autocomplete="off" placeholder="Вставьте ключ"><button disabled>Войти</button></div>
 </form>
 <details><summary>Где взять ключ?</summary>
 <p>Выполните в терминале контроллера от root{% if local_admin %} из каталога основного YAML{% endif %}.</p>
@@ -22,6 +22,22 @@
 </section>
 <div class="spread" id="session" hidden><span>Вход на 15 минут</span><button class="minor" id="exit">Выйти</button></div>
 <p role="status" id="status"></p>
+<section id="registration" hidden>
+<h2>Регистрация этого устройства</h2>
+<p>Только для стартовой панели и комнат по умолчанию. Управлять с телефона можно без регистрации.</p>
+<div id="reuse"><label>Профиль<select id="reuse-browser"></select></label>
+<button id="bind-browser" hidden>Выбрать для этого браузера</button></div>
+<form id="new-browser">
+<label>Название<input id="browser-title" required maxlength="80" placeholder="Планшет на кухне"></label>
+<label>Стартовая панель<select id="browser-panel" required></select></label>
+<h3>Комнаты</h3><p>Первая отмеченная комната будет основной.</p>
+<div id="browser-rooms"></div>
+<label class="choice"><input type="checkbox" id="browser-notify">Получать уведомления</label>
+<button>Сохранить и привязать</button>
+</form>
+<p id="browser-result" role="status"></p>
+<a id="browser-open" hidden href="screen-start">Открыть стартовую панель</a>
+</section>
 <h2 class="group">Встроенные модули</h2>
 <section>
 <div class="spread"><h2>Голос и текст</h2><span class="badge" id="voice-state">Voice</span></div>
@@ -29,7 +45,8 @@
 <div id="voice-links"></div>
 <button class="minor" id="voice-toggle" aria-expanded="false" disabled>Настроить Voice</button>
 <form id="voice" hidden>
-<label>Режим<select id="voice-mode"><option value="off">Выключено</option><option value="preview">Проверка без отправки</option><option value="control">Управление с подтверждением</option></select></label>
+<label>Режим<select id="voice-mode"><option value="off">Выключено</option><option value="preview">Проверка без отправки</option><option value="panel">Как на панели · без ключа</option><option value="control">Только с ключом или привязкой</option></select></label>
+<p id="panel-warning" hidden>Любой, кто имеет доступ к этим панелям, сможет отправлять команды выбранным устройствам. Персональные ограничения привязанных браузеров действуют только в режиме с ключом.</p>
 <div class="pair">
 <label>Ввод<select id="recognition"><option value="text">Текст</option><option value="browser">Микрофон и текст</option></select></label>
 <label>Язык команд<select id="language"><option value="auto">Как на панели</option><option value="ru">Русский</option><option value="en">English</option></select></label>
@@ -44,13 +61,13 @@
 <input type="search" id="filter" placeholder="Комната, название или ID" aria-label="Поиск устройства">
 <div id="devices"></div>
 <p id="count"></p>
-<div class="keys">
+<div class="keys" id="voice-keys">
 <h3>Ключ управления Voice</h3>
 <p id="key-state"></p>
 <button type="button" class="minor" id="issue"></button>
 <div id="receipt" hidden><p>Скопируйте ключ сейчас. Он показан один раз.</p><input aria-label="Новый ключ Voice" readonly id="issued"><button type="button" class="minor" id="hide">Скрыть ключ</button></div>
 </div>
-<p>Публикация изменит рабочую конфигурацию. Откат доступен в истории редактора. Ключ хранится отдельно.</p>
+<p>Публикация изменит рабочую конфигурацию. Откат доступен в истории редактора.</p>
 <button id="save">Проверить и опубликовать</button>
 <p id="voice-result" role="status"></p>
 </form>
@@ -85,6 +102,6 @@
 <p id="service-note">Войдите для проверки systemd. Ничего не устанавливается и не перезапускается.</p>
 <div id="services"></div></section>
 <h2 class="group">Внешние устройства</h2>
-<section><h2>Экраны</h2><p>Профили браузеров, планшетов и ESP32.</p><a href="editor?view=screens">Открыть экраны ›</a></section>
+<section><h2>Экраны</h2><p><a href="extensions?register=1">Зарегистрировать это устройство</a></p><p>Профили браузеров, планшетов и ESP32.</p><a href="editor?view=screens">Открыть экраны ›</a></section>
 </main>
 <script src="static/extensions.js?v={{version}}"></script></body></html>

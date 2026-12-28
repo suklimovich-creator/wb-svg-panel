@@ -4,7 +4,7 @@
 <title>Расширения · WB</title>
 <link rel="stylesheet" href="static/extensions.css?v={{version}}">
 </head><body>
-<header><a href="./">‹ Все панели</a><a href="docs#extensions">Инструкция</a></header>
+<header><a href="./">‹ Все панели</a><a href="docs#lan">Инструкция</a></header>
 <main>
 <h1>Расширения</h1>
 <p>WB SVG Panel · {{version}}</p>
@@ -13,7 +13,7 @@
 <p id="login-note">Ключ администратора нужен для настройки. Для обычных команд на панели вход не требуется.</p>
 <form id="signin">
 <label for="admin">Ключ администратора</label>
-<div class="line"><input id="admin" required type="password" autocomplete="off" placeholder="Вставьте ключ"><button disabled>Войти</button></div>
+<div class="line"><input data-lan="{{1 if lan else 0}}" id="admin" required type="password" autocomplete="off" placeholder="Вставьте ключ"><button disabled>Войти</button></div>
 </form>
 <details><summary>Где взять ключ?</summary>
 <p>Выполните в терминале контроллера от root{% if local_admin %} из каталога основного YAML{% endif %}.</p>

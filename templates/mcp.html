@@ -25,7 +25,7 @@ sh update.sh --enable-mcp</pre>
 <p>Для проверки с телефона оставайтесь на этой странице. Менеджер сам подключается к MCP на контроллере. Начните с режима чтения.</p>
 {% endif %}</section>
 <section><h2>Настройки и проверка</h2>
-<p>Откройте менеджер по HTTPS, в том числе через Wiren Board Cloud. Для входа нужен ключ администратора WB_MCP_ADMIN.</p>
+<p>Для входа нужен ключ администратора. Используйте HTTPS или разрешённую на контроллере локальную сеть. <a href="../docs#lan">Настройка HTTP</a>.</p>
 <details{% if admin_ready %} open{% endif %}><summary>Где взять ключ администратора?</summary>
 <p>После стандартной установки выполните в терминале контроллера от root</p>
 {% if local_admin %}<pre>cat data/extensions-admin.key</pre>
@@ -38,7 +38,8 @@ sh update.sh --enable-mcp</pre>
 <pre>ssh -N -L 127.0.0.1:18099:127.0.0.1:{{runtime.port or 8099}} user@wb-host</pre>
 <p>Оставьте терминал открытым. На этом ПК укажите <code>http://127.0.0.1:18099/mcp</code>. Для Hermes в Docker туннель нужен в сети контейнера.</p>
 <p>Для клиента нужен отдельный Bearer-токен. При стандартной установке он хранится в поле key файла data/mcp-access.json рядом с конфигурацией. «Сменить токен» покажет новый ключ один раз и отключит прежний у всех клиентов.</p></details>
-<input type="password" id="admin" autocomplete="off" placeholder="Ключ администратора" aria-label="Ключ администратора">
+<input data-lan="{{1 if lan else 0}}" type="password" id="admin" autocomplete="off" placeholder="Ключ администратора" aria-label="Ключ администратора">
+<p id="transport" role="status"></p>
 <button id="connect">Войти на 15 минут</button>
 <button id="logout" hidden>Выйти</button>
 <div id="controls" hidden>

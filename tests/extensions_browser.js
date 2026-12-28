@@ -4,7 +4,8 @@ const assert=require('assert');
 const base='http://127.0.0.1:8878/';
 (async()=>{
   const server=spawn('python3',['tests/extensions_check.py','--serve'],{stdio:'inherit'});
-  const browser=await chromium.launch({executablePath:process.env.CHROMIUM});
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM,
+    args:['--host-resolver-rules=MAP 172.24.99.10 127.0.0.1','--no-proxy-server']});
   try {
     let key;
     for(let i=0;i<60;i++){
@@ -33,14 +34,27 @@ const base='http://127.0.0.1:8878/';
     await p.getByText('Опубликовано.',{exact:false}).waitFor();
     await p.selectOption('#voice-mode','control');
     await p.selectOption('#voice-mode','panel');
+    await p.selectOption('#recognition','browser');
     await p.tap('#save');
     await p.waitForFunction(()=>document.querySelector('#voice-state').textContent==='Управление');
     const phone=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
     phone.setDefaultTimeout(7500);
     phone.on('pageerror',err=>errors.push(err.message));
-    await phone.goto(base+'home.html?lang=ru');
+    const lan='http://172.24.99.10:8878/panel/';
+    phone.on('dialog',d=>d.accept());
+    await phone.goto(lan+'extensions');
+    assert.strictEqual(await phone.evaluate(()=>window.isSecureContext),false);
+    await phone.fill('#admin',key);
+    await phone.tap('#signin button');
+    await phone.waitForSelector('#services .row');
+    await phone.reload();
+    await phone.waitForSelector('#services .row');
+    await phone.tap('#exit');
+    await phone.waitForSelector('#admin');
+    await phone.goto(lan+'home.html?lang=ru');
     await phone.tap('#voice-mic');
     const f=phone.frameLocator('#voice-sheet iframe');
+    await f.getByText('На HTTP микрофон',{exact:false}).waitFor();
     await f.locator('#phrase').fill('Включи свет на кухне');
     await f.locator('#go').tap();
     await f.getByText('Команда отправлена.',{exact:false}).waitFor();

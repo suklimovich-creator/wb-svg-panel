@@ -216,9 +216,9 @@ def save(body, model):
 def page():
     cfg = web.config
     if request.method == "GET":
-        return Response(web._template("extensions.html").render(version=__version__,
+        return Response(web._template("extensions.html").render(version=__version__, lan=bool(display_access.lan_scope()),
             local_admin="WB_MCP_ADMIN" not in os.environ, runtime=mcp_admin.status()),
-            headers={"X-Frame-Options": "SAMEORIGIN"})
+            headers={"X-Frame-Options": "SAMEORIGIN", "Cache-Control":"no-store"})
     key = extension_keys.admin(cfg)
     body = _payload({"op", "settings"}, limit=65536)
     op = body["op"]
@@ -229,6 +229,8 @@ def page():
         return {"ok": True}
     if op == "session":
         return {"runtime": mcp_admin.status(), "seconds": seconds}
+    if op == "pair" and display_access.admin_scope() != "secure":
+        reject("Привязка с ключом требует HTTPS. Для HTTP выберите «Как на панели».")
     if op == "register":
         return register_browser(cfg, body["settings"])
     if op == "services":

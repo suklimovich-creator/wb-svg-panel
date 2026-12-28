@@ -13,6 +13,7 @@
     el(id).className=error?'error':'';
   }
   function badge(id,text,ok){el(id).textContent=text;el(id).className='badge'+(ok?' on':'');}
+  var lan=!window.isSecureContext&&el('admin').getAttribute('data-lan')==='1';
   var admin='', model, panels=[], devices=[], epoch=0;
   function request(path,data,callback,feedback,button){
     var x=new XMLHttpRequest(), ticket=epoch;
@@ -22,6 +23,7 @@
     x.timeout=60000;
     x.setRequestHeader('Content-Type','application/json');
     x.setRequestHeader('X-WB-Editor','1');
+    if(lan)x.setRequestHeader('X-WB-LAN','1');
     var manual=!!admin;
     if(admin)x.setRequestHeader('X-MCP-Admin',admin);
     else x.setRequestHeader('X-WB-Session','1');
@@ -109,9 +111,9 @@
         choices.push({id:d.id,box:choice(el('scope'),d.title,d.room+' · '+d.id,false)});
       }
     });
-    el('pair').disabled=!choices.length||model.mode!=='control';
+    el('pair').disabled=lan||!choices.length||model.mode!=='control';
     el('revoke').disabled=!s||!s.paired;
-    note('pair-result',!s?'Добавьте профиль браузера с комнатами в редакторе экранов.':
+    note('pair-result',lan?'Привязка с ключом требует HTTPS. Для HTTP выберите «Как на панели».':!s?'Добавьте профиль браузера с комнатами в редакторе экранов.':
       !choices.length?'Проверьте выбранные устройства, комнаты и панель.':'Отметьте устройства, доступные с экрана.');
   }
   el('profile').onchange=scope;
@@ -274,7 +276,8 @@
   el('refresh').onclick=services;
   el('signin').onsubmit=function(e){
     e.preventDefault();
-    if(!window.isSecureContext){note('status','Для входа откройте страницу через HTTPS или SSH-туннель на localhost.',true);return;}
+    if(lan&&!confirm('HTTP не шифрует ключ и сеанс. Войти в доверенной сети?'))return;
+    if(!window.isSecureContext&&!lan){note('status','Для входа откройте страницу через HTTPS или SSH-туннель на localhost.',true);return;}
     epoch++;start(el('admin').value.trim());
   };
   function start(value){
@@ -290,8 +293,9 @@
     },'status',el('signin').querySelector('button'));
     admin='';if(value)el('admin').value='';
   };
-  if(!window.isSecureContext){
-    note('login-note','Для ввода ключа откройте панель по HTTPS через Wiren Board Cloud или используйте SSH-туннель на localhost.',true);
+  if(lan)note('login-note','Локальный HTTP. Ключ и сеанс передаются без шифрования.',true);
+  if(!window.isSecureContext&&!lan){
+    note('login-note','Вход по HTTP для этой сети выключен. См. инструкцию «Локальная сеть» или используйте HTTPS. Плитки и текстовые команды в режиме панели работают без входа.',true);
     el('admin').disabled=true;
     el('signin').querySelector('button').disabled=true;
   }

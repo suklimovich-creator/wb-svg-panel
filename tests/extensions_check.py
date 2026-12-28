@@ -64,6 +64,19 @@ if "--serve" in sys.argv:
     with mcp_admin.listener(cfg):
         web.app.add_url_rule("/_sent", "sent", lambda:{"count":len(sent)})
         web.app.add_url_rule("/_fixture", "fixture", lambda:key)
+        # Simulate the WB nginx prefix and peer header on a loopback-only fixture.
+        from wbpanel import display_access
+        from unittest.mock import Mock
+        display_access.LAN_FILE = Mock()
+        display_access.LAN_FILE.lstat.return_value = Mock(st_mode=0o100644, st_uid=0, st_size=16, st_ctime_ns=123)
+        display_access.LAN_FILE.read_text.return_value = "172.24.99.0/24"
+        upstream=web.app.wsgi_app
+        def proxy(environ, start_response):
+            if environ["PATH_INFO"].startswith("/panel/"):
+                environ.update(PATH_INFO=environ["PATH_INFO"][6:], HTTP_X_WB_PANEL_PROTO="http",
+                               HTTP_X_WB_PANEL_PEER="172.24.99.22")
+            return upstream(environ,start_response)
+        web.app.wsgi_app=proxy
         web.app.run(host="127.0.0.1", port=8878, use_reloader=False)
     sys.exit()
 

@@ -1,5 +1,7 @@
 """Admin sessions and revocable browser grants. Public screen IDs are not credentials."""
 import hashlib
+import ipaddress
+from pathlib import Path
 import hmac
 import json
 import os
@@ -20,29 +22,72 @@ VOICE = "__Host-wb-voice"
 FILE = "voice-browsers.json"
 
 
+LAN_FILE = Path("/etc/wb-panel-http-admin.conf")
+LAN_ADMIN = "wb-panel-lan-admin"
+PRIVATE = tuple(ipaddress.ip_network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+
+
+def lan_scope():
+    """Only the local /panel/ reverse proxy overwrites the peer header."""
+    if (request.remote_addr not in ("127.0.0.1", "::1") or request.is_secure
+            or request.headers.get("X-WB-Panel-Proto") != "http"):
+        return ""
+    try:
+        host = ipaddress.IPv4Address(request.host.split(":")[0])
+        peer = ipaddress.IPv4Address(request.headers.get("X-WB-Panel-Peer", ""))
+        if not any(host in block for block in PRIVATE):
+            return ""
+        info = LAN_FILE.lstat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0
+                or info.st_mode & 0o022 or info.st_size > 64):
+            return ""
+        net = ipaddress.IPv4Network(LAN_FILE.read_text(encoding="ascii").strip())
+        if peer in net and any(net.subnet_of(block) for block in PRIVATE):
+            return f"{request.host}|{peer}|{net}|{info.st_ctime_ns}"
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
+def admin_scope():
+    origin = request.headers.get("Origin", "")
+    if request.headers.get("X-WB-LAN"):
+        if (origin == "http://" + request.host and request.headers.get("X-WB-LAN") == "1"):
+            return lan_scope()
+        return ""
+    if request.is_secure or origin.startswith("https://"):
+        return "secure"
+    if request.host.split(":")[0] in ("localhost", "127.0.0.1") and request.remote_addr in ("127.0.0.1", "::1"):
+        return "secure"
+    return ""
+
+
 def cookie(name, value, age):
     @after_this_request
     def attach(response):
-        response.set_cookie(name, value, max_age=age, secure=True, httponly=True,
-                            samesite="Strict", path="/")
+        lan = name == LAN_ADMIN
+        response.set_cookie(name, value, max_age=age, secure=not lan, httponly=True,
+                            samesite="Strict", path="/panel/" if lan else "/")
         response.headers["Cache-Control"] = "no-store"
         return response
 
 
 def administrator(key, login=False, logout=False):
-    if len(key) < 32:
+    scope = admin_scope()
+    if not scope or len(key) < 32:
         return 0
     now = time.monotonic()
-    sid = request.cookies.get(ADMIN, "")
+    name = ADMIN if scope == "secure" else LAN_ADMIN
+    sid = request.cookies.get(name, "")
     supplied = request.headers.get("X-MCP-Admin", "")
-    fingerprint = hashlib.sha256(key.encode()).digest()
+    fingerprint = hmac.new(key.encode(), scope.encode(), hashlib.sha256).digest()
     with _lock:
         for old in list(_sessions):
             if _sessions[old][0] <= now:
                 del _sessions[old]
         if logout:
             _sessions.pop(sid, None)
-            cookie(ADMIN, "", 0)
+            cookie(name, "", 0)
             return 1
         if supplied:
             if not hmac.compare_digest(supplied.encode(), key.encode()):
@@ -53,7 +98,7 @@ def administrator(key, login=False, logout=False):
                     del _sessions[next(iter(_sessions))]
                 sid = secrets.token_urlsafe(32)
                 _sessions[sid] = (now + 900, fingerprint)
-                cookie(ADMIN, sid, 900)
+                cookie(name, sid, 900)
             return 900
         if request.headers.get("X-WB-Session") == "1" and sid in _sessions:
             until, owner = _sessions[sid]

@@ -8,10 +8,16 @@
    navigator.clipboard.writeText(el('setup').textContent).then(function(){b.textContent='Скопировано';},select);
  };
  el('start-read').onclick=function(){el('mode').value='read';save(false);};
+ var lan=!window.isSecureContext&&el('admin').getAttribute('data-lan')==='1';
+ if(!window.isSecureContext){
+   el('transport').textContent=lan?'HTTP не шифрует ключ и сеанс. Используйте только доверенную сеть.':'Вход по HTTP выключен. См. инструкцию по локальной сети или используйте HTTPS.';
+   el('connect').disabled=el('admin').disabled=!lan;
+ }
  var items=[],busy=false;
  function option(field,text,value){field.add(new Option(text,value));}
  function request(data,done){
-   if(busy)return;
+   if(busy||(!window.isSecureContext&&!lan))return;
+   if(lan&&el('admin').value&&!confirm('Передать ключ по HTTP без шифрования?'))return;
    busy=true;
    el('shot').removeAttribute('src');el('shot').hidden=true;
    el('result').textContent='Запрос…';
@@ -20,6 +26,7 @@
    xhr.timeout=15000;
    xhr.setRequestHeader('Content-Type','application/json');
    xhr.setRequestHeader('X-WB-Editor','1');
+   if(lan)xhr.setRequestHeader('X-WB-LAN','1');
    if(el('admin').value.trim())xhr.setRequestHeader('X-MCP-Admin',el('admin').value.trim());
    else xhr.setRequestHeader('X-WB-Session','1');
    xhr.onloadend=function(){

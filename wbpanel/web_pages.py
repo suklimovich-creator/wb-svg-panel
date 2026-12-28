@@ -672,7 +672,8 @@ def mcp_diagnostics():
         except Exception:
             failed = True
     from .extension_keys import admin
-    body = web._template("mcp.html").render(enabled=enabled, runtime=status(),
+    from .display_access import lan_scope
+    body = web._template("mcp.html").render(lan=bool(lan_scope()), enabled=enabled, runtime=status(),
         admin_ready=len(admin(web.config)) >= 32, local_admin="WB_MCP_ADMIN" not in os.environ,
         connected=state.connected, catalog=catalog, failed=failed, version=__version__)
     return Response(body, headers={"Cache-Control": "no-store"})

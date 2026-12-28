@@ -70,17 +70,30 @@
     document.querySelector('h1').textContent=english()?'Voice control':'Голосовое управление';
     listen.hidden=data.recognition!=='browser'||!Speech||!window.isSecureContext;
     resetSpeech();
-    notice.textContent=data.recognition!=='browser'?'':listen.hidden?
-      'Микрофон недоступен. Нужны HTTPS и поддержка речи браузером. Введите текст.':
-      'Браузер может отправить аудио в облако для распознавания.';
-    if(english() && data.recognition==='browser')notice.textContent=listen.hidden?
-      'Use HTTPS and a supported browser, or type a command.':'Your browser may process audio in the cloud.';
+    notice.textContent=data.recognition!=='browser'?
+      (english()?'Text only in Voice settings.':'В настройках Voice выбран только текст.'):
+      !window.isSecureContext?
+      (english()?'Microphone needs HTTPS. Type or use keyboard dictation.':'На HTTP микрофон панели отключён. Введите текст или используйте диктовку клавиатуры. Для микрофона панели нужен HTTPS.'):
+      !Speech?(english()?'Speech recognition is unavailable in this browser.':'Браузер не поддерживает распознавание речи. Введите текст.'):
+      (english()?'Speech recognition may need internet.':'Браузер может отправлять звук в облако. Для распознавания может потребоваться интернет.');
     input.placeholder=english()?'Turn on the light':'Включи свет';
     el('go').textContent=data.panel_access?(english()?'Send':'Отправить'):(english()?'Check':'Проверить');
     el('go').setAttribute('aria-label',el('go').textContent);
     el('examples').textContent='';
     (english()?['Turn on the light','Close curtains in bedroom','Set light to 40 percent']:data.dictionary.examples)
       .forEach(function(s){card(el('examples'),s,function(){input.value=s;input.oninput();input.focus();});});
+  }
+  function speechError(code){
+    var reasons={
+      'not-allowed':['Нет доступа к микрофону. Проверьте разрешения сайта и браузера.','Microphone denied. Check site and browser permissions.'],
+      'service-not-allowed':['Нет доступа к службе распознавания речи.','Speech recognition service is blocked.'],
+      'audio-capture':['Микрофон не найден или занят.','Microphone unavailable or in use.'],
+      'network':['Служба распознавания недоступна по сети.','Speech service network error.'],
+      'language-not-supported':['Язык не поддерживается. Выберите другой язык.','Choose a supported language.'],
+      'no-speech':['Речь не обнаружена.','No speech detected.']
+    };
+    var pair=Object.prototype.hasOwnProperty.call(reasons,code)?reasons[code]:['Не удалось распознать речь.','Speech recognition failed.'];
+    notice.textContent=english()?pair[1]+' Type a command.':pair[0]+' Введите текст.';
   }
   function stop(){
     if(!active)return;
@@ -112,8 +125,7 @@
       session.onerror=function(e){
         if(active!==session)return;
         resetSpeech();
-        notice.textContent=(e.error==='not-allowed'||e.error==='service-not-allowed')?
-          'Нет доступа к микрофону. Введите текст.':'Не удалось распознать речь. Повторите или введите текст.';
+        speechError(e.error);
       };
       session.onend=function(){
         if(active===session){resetSpeech();notice.textContent='Не расслышал. Повторите или введите текст.';}
@@ -123,7 +135,7 @@
       el('go').disabled=true;
       timer=setTimeout(stop,15000);
       session.start();
-    }catch(ignore){resetSpeech();notice.textContent='Микрофон недоступен. Введите текст.';}
+    }catch(e){resetSpeech();speechError(e.name==='NotAllowedError'?'not-allowed':'audio-capture');}
   };
   sound.onchange=silence;
   locale.onchange=function(){input.oninput();if(data)configure();};

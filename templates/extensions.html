@@ -116,6 +116,9 @@
 <section><div class="spread"><h2>Состояние и управление</h2><button class="minor" disabled id="refresh">Обновить</button></div>
 <p id="service-note">Войдите, чтобы проверить состояние установленных служб.</p>
 <div id="services"></div>
+<details id="more-logs" hidden><summary>Журналы панели, HTTPS и установки</summary>
+<p>До 300 последних записей. Скрытые строки не передаются в браузер.</p>
+<div id="extra-logs"></div></details>
 <details id="ops-help" hidden><summary>Как включить управление службами</summary>
 <p>На WB от root в каталоге панели выполните <code>sh update.sh --enable-ops</code> и нажмите «Обновить». Будут доступны запуск, остановка и перезапуск уже установленных служб. Для отключения выполните <code>sh update.sh --disable-ops</code>.</p></details></section>
 <h2 class="group">Внешние устройства</h2>

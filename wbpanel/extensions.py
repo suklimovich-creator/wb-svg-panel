@@ -27,6 +27,7 @@ from .merge_plan import snapshot
 from .web_editor import _payload, _route, _service
 
 from .service_ops import UNITS
+from . import service_journal
 from . import bridge_manager as bridges
 
 STATES = {"active": "Работает", "inactive": "Остановлена", "failed": "Ошибка",
@@ -398,6 +399,13 @@ def page():
         return register_browser(cfg, body["settings"])
     if op == "tls":
         return tls_operation(body["settings"])
+    if op == "journal":
+        try:
+            return service_journal.export(body["settings"], SecretPolicy(cfg))
+        except ValueError:
+            reject("Выберите службу и период.")
+        except (OSError, subprocess.SubprocessError):
+            reject("Не удалось прочитать журнал на WB. Проверьте доступ к journalctl.")
     if op == "ota":
         from . import web_firmware, screen_ota
         writable = display_access.admin_scope() == "secure"
@@ -412,7 +420,9 @@ def page():
     if op == "bridge":
         return bridge_operation(body["settings"])
     if op == "services":
-        return {"services": services(), "control": service_ops.available(), "tls": tls_panel(), **bridge_catalog()}
+        return {"services": services(), "control": service_ops.available(), "tls": tls_panel(),
+                "journals": {k: v[0] for k, v in service_journal.SOURCES.items() if k not in UNITS},
+                **bridge_catalog()}
     if op == "service":
         options = body["settings"]
         if (not isinstance(options, dict) or set(options) != {"unit", "action", "confirm"}

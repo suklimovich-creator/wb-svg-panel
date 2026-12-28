@@ -289,6 +289,41 @@
     });
     if(!r.bridge_ops)node(box,'p','Для управления пакетами обновите обработчик на WB · sh update.sh --enable-ops');
   }
+  function journal(parent,source){
+    var details=node(parent,'details','','journal');
+    node(details,'summary','Журнал');
+    var select=node(node(details,'label','Период'),'select');
+    [['15','15 минут'],['60','1 час'],['360','6 часов'],['1440','24 часа']].forEach(function(opt){
+      node(select,'option',opt[1]).value=opt[0];
+    });
+    select.value='60';
+    var button=node(details,'button','Показать журнал','minor');
+    button.type='button';
+    var status=node(details,'p'), out=node(details,'div');
+    status.id='journal-'+source;
+    status.setAttribute('role','status');
+    select.onchange=function(){out.textContent='';status.textContent='';};
+    button.onclick=function(){
+      out.textContent='';
+      var period=select.value;
+      ext('journal',{source:source,minutes:Number(period)},function(data){
+        if(period!==select.value||!document.body.contains(details))return;
+        if(!data.count){note(status.id,'За выбранный период записей нет.');return;}
+        node(out,'p','Записей '+data.count+', скрыто '+data.hidden+'. Перед отправкой проверьте текст. В нём могут остаться адреса и названия устройств.');
+        var download=node(out,'button','Скачать журнал');
+        download.type='button';
+        download.onclick=function(){
+          var url=URL.createObjectURL(new Blob(['\uFEFF',data.text],{type:'text/plain;charset=utf-8'}));
+          var a=node(out,'a');
+          a.href=url;a.download=data.filename;a.click();out.removeChild(a);
+          setTimeout(function(){URL.revokeObjectURL(url);},60000);
+        };
+        var log=node(out,'pre',data.text);
+        log.tabIndex=0;
+        log.scrollTop=log.scrollHeight;
+      },status.id,button);
+    };
+  }
   function serviceRows(r){
     if(r.bridges)bridgeRows(r);
     if(r.tls){
@@ -308,6 +343,15 @@
       el('tls-info').hidden=false;
       note('tls-status',msg,t.mode==='stopped'||t.mode==='unknown'||t.server*1000<Date.now());
     }
+    if(r.journals){
+      el('more-logs').hidden=false;
+      el('extra-logs').textContent='';
+      Object.keys(r.journals).forEach(function(id){
+        var block=node(el('extra-logs'),'div','','bridge-card');
+        node(block,'strong',r.journals[id]);
+        journal(block,id);
+      });
+    }
     if(!r.services)return;
     el('services').textContent='';
     el('ops-help').hidden=!!r.control;
@@ -316,6 +360,7 @@
       var label=node(row,'strong',s.name);
       node(label,'small',s.unit);
       node(row,'span',s.state,'badge'+(s.state==='Работает'?' on':''));
+      journal(el('services'),s.unit);
       if(!r.control)return;
       function command(action,title){
         var b=node(row,'button',title,'minor');
@@ -583,6 +628,7 @@
   }
   else start('');
   function logout(){
+    el('more-logs').hidden=true;el('extra-logs').textContent='';
     el('ota-box').hidden=true;el('ota-list').textContent='';
     epoch++;el('bridge-box').hidden=true;el('bridge-list').textContent='';el('tls-info').hidden=true;el('services').textContent='';el('ops-help').hidden=true;admin='';el('admin').value='';
     el('hide').click();el('hide-client').click();

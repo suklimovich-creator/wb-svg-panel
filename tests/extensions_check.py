@@ -2,6 +2,7 @@
 from pathlib import Path
 from unittest.mock import patch
 import os
+import json
 import subprocess
 import sys
 from fixtures import env
@@ -62,7 +63,18 @@ def post(op, settings=None, status=200, h=headers):
     assert r.cache_control.no_store and key.encode() not in r.data and b"sw/K" not in r.data
     return r.json
 
+def journal_sample():
+    rows = ["Started service", "password: " + "example-value", "Authorization: Bearer example-value",
+            "rtsp://test:example-value@camera", "local_key example-value", "TOKEN%3Dexample-value",
+            "line\nexample-value", [1,2], "cookie example-value", "MQTT passwd example-value"]
+    return b"".join(json.dumps(dict(__REALTIME_TIMESTAMP="1730000000000000", PRIORITY="4",
+        MESSAGE=m, _CMDLINE=key)).encode()+b"\n" for m in rows)
+
 if "--serve" in sys.argv:
+    journal = extensions.service_journal
+    import types
+    journal.subprocess = types.SimpleNamespace(run=lambda *a, **k: subprocess.CompletedProcess([],0,journal_sample(),b""),
+                                              DEVNULL=subprocess.DEVNULL)
     root.write_text(source.replace("type: switch, title: Розетка, channel: sw/K2",
         "type: light, title: Подсветка, channel_switch: sw/K2, channel_brightness: sw/B2"))
     cfg.reload(force=True)
@@ -83,7 +95,6 @@ if "--serve" in sys.argv:
         tls.configure(folder, tls.address("172.24.99.10/24"), port=9443)
         extensions.TLS_SITE.symlink_to(folder / "site")
         return "ok"
-    import types
     from wbpanel import web_firmware
     web_firmware.store = web_firmware.FirmwareStore(tls_tmp.name)
     bridge = extensions.bridges
@@ -187,7 +198,6 @@ with patch.object(bridge, "DATA", root.parent), patch.object(bridge, "SYSTEM", r
     live.mkdir()
     unit.touch()
     (live / bridge.SCRIPTS["tv"]).touch()
-    import json
     config = live / "config.json"
     config.write_text(json.dumps(dict(password=key, port=8001)))
     view = post("bridge_config", dict(id="tv", action="read"))
@@ -231,6 +241,37 @@ with patch.object(extensions.service_ops, "request", return_value="ok") as dispa
     dispatch.assert_called_once_with("restart", "wb-haier.service")
     dispatch.return_value = "timeout"
     post("service", operation, 503)
+journal = extensions.service_journal
+options = dict(source="wb-haier.service", minutes=60)
+with patch.object(subprocess,"run") as call:
+    post("journal", options, 403, {})
+    post("journal", options, 403, dict(headers, Origin="https://invalid.example"))
+    for bad in (dict(source="*"), dict(source="ssh.service"), dict(minutes=900), dict(minutes=True),
+                dict(minutes="60"), dict(args="--all")):
+        post("journal", dict(options, **bad), 422)
+    call.assert_not_called()
+    call.return_value = subprocess.CompletedProcess([], 0, journal_sample(), b"")
+    out = post("journal", options)
+    assert out["count"] == 10 and out["hidden"] == 9, out
+    assert "Started service" in out["text"] and "example-value" not in out["text"]
+    assert out["filename"].startswith("wb-haier-")
+    cmd = call.call_args.args[0]
+    assert cmd[cmd.index("-u")+1] == options["source"] and "300" in cmd
+    call.return_value.stdout = b""
+    assert post("journal",dict(source="https",minutes=15))["count"]==0
+    assert "wb-panel-https@*.service" in call.call_args.args[0]
+    call.return_value.stdout = (json.dumps(dict(__REALTIME_TIMESTAMP="1730000000000000",
+        MESSAGE="Test "*800)).encode()+b"\n") * 400
+    capped = post("journal",options)
+    assert 0 < capped["count"] <= 300 and len(capped["text"].encode())<=journal.MAX_BYTES
+    call.side_effect = subprocess.TimeoutExpired(cmd,6)
+    post("journal",options,422)
+policy = extensions.SecretPolicy(cfg)
+with patch.object(policy, "values", ["example-value"]):
+    assert journal.clean("login result example-value", policy)==journal.HIDDEN
+    assert journal.clean("value example-value", policy)==journal.HIDDEN
+    assert "EVP lib" in journal.clean("SSL_do_handshake() failed (EVP lib)", policy)
+
 post("voice",status=403,h={})
 post("key",status=403,h=dict(headers,Origin="https://invalid.example"))
 with patch.object(extensions.local_https,"interfaces",return_value={}), patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,

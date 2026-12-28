@@ -20,7 +20,7 @@
     if(button)button.disabled=true;
     if(feedback)note(feedback,'Проверяю…');
     x.open('POST',path);
-    x.timeout=data.op==='tls'?140000:60000;
+    x.timeout=data.op==='tls'?310000:60000;
     x.setRequestHeader('Content-Type','application/json');
     x.setRequestHeader('X-WB-Editor','1');
     if(lan)x.setRequestHeader('X-WB-LAN','1');
@@ -33,6 +33,10 @@
       if(x.status===403&&!manual){
         if(el('login').hidden)location.reload();
         else note('status','');
+        return;
+      }
+      if(data.op==='tls'&&data.settings.confirm&&(!x.status||x.status===502||x.status===504)){
+        note(feedback,'Соединение прервано. Операция может продолжаться на WB. Через несколько минут нажмите «Обновить» перед повтором.',true);
         return;
       }
       var r;

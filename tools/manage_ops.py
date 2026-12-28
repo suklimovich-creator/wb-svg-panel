@@ -21,7 +21,7 @@ Description=Local WB panel HTTPS operation
 Type=oneshot
 ExecStart=/usr/bin/python3 -I -S /usr/local/lib/wb-panel-https.py %i
 UMask=0077
-TimeoutStartSec=120
+TimeoutStartSec=270
 """,
     SYSTEM / SOCKET: b"""[Unit]
 Description=WB panel local service management
@@ -47,7 +47,7 @@ StandardInput=socket
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=wb-panel-ops
-RuntimeMaxSec=130
+RuntimeMaxSec=290
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict

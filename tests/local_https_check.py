@@ -67,6 +67,10 @@ with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO(
         assert (folder / "server.key").stat().st_mode & 0o777 == 0o600
         for name in ("panel-ca.crt", "server.crt"):
             decoded = tls.run("openssl", "x509", "-in", folder / name, "-noout", "-text")
+            if name == "server.crt":
+                assert b"Public Key Algorithm: rsaEncryption" in decoded and b"2048 bit" in decoded
+            else:
+                assert b"Public Key Algorithm: id-ecPublicKey" in decoded
             assert decoded.count(b"X509v3 Basic Constraints:") == 1
         try:
             tls.run("openssl", "verify", "-verify_ip", "172.24.99.11",

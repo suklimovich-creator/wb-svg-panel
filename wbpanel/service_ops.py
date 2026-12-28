@@ -63,7 +63,7 @@ def exchange(message):
         return "offline"
     try:
         with socket.socket(socket.AF_UNIX) as conn:
-            conn.settimeout(125 if message.startswith(b"tls ") else 24)
+            conn.settimeout(285 if message.startswith(b"tls ") else 24)
             conn.connect(SOCKET)
             conn.sendall(message)
             conn.shutdown(socket.SHUT_WR)
@@ -99,7 +99,7 @@ def _systemctl(action, unit):
         with open(__file__, "rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             result = subprocess.run(["/bin/systemctl", "--no-ask-password", action, unit],
-                                    timeout=120 if unit.startswith("wb-panel-https@") else 18, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    timeout=275 if unit.startswith("wb-panel-https@") else 18, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"})
             if result.returncode and unit.startswith("wb-panel-https@"):
                 status = subprocess.check_output(["/bin/systemctl", "show", "-p", "ExecMainStatus",

@@ -27,10 +27,10 @@ def address(value):
     return addr
 
 
-def run(*args, data=None):
+def run(*args, data=None, timeout=30):
     try:
         return subprocess.run(args, input=data, stderr=subprocess.PIPE if args[0] == "openssl" else None,
-                              stdout=subprocess.PIPE, check=True, timeout=30).stdout
+                              stdout=subprocess.PIPE, check=True, timeout=timeout).stdout
     except subprocess.CalledProcessError as exc:
         if args[:2] != ("openssl", "verify"):
             raise
@@ -65,12 +65,12 @@ def issue(folder, ip, old=None):
             "-subj", "/CN=WB Panel " + ip, "-config", config, "-extensions", "panel_ca", "-out", ca)
     (folder / "managed").touch()
     csr = folder / "request"
-    run("openssl", "req", "-new", "-nodes", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-keyout", key,
-        "-out", csr, "-subj", "/CN=" + ip, "-config", config)
+    run("openssl", "req", "-new", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
+        "-out", csr, "-subj", "/CN=" + ip, "-config", config, timeout=180)
     config.unlink()
     key.chmod(0o600)
     ext = folder / "extensions"
-    ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
+    ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
                    "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n"
                    "extendedKeyUsage=serverAuth\nsubjectAltName=IP:" + ip + "\n")
     run("openssl", "x509", "-req", "-in", csr, "-CA", ca, "-CAkey", signing,
@@ -156,6 +156,7 @@ def configure(folder, addr, old=None, port=8443):
     location = / {{ return 302 /panel/; }}
     location = /panel {{ return 302 /panel/; }}
     location ^~ /panel/ {{
+        proxy_read_timeout 300s;
         proxy_pass http://127.0.0.1:8088/;
         proxy_set_header Host $http_host;
         proxy_set_header X-WB-Panel-Peer $remote_addr;
@@ -223,6 +224,7 @@ Description=Renew local WB panel certificate
 After=network-online.target nginx.service
 [Service]
 Type=oneshot
+TimeoutStartSec=270
 UMask=0077
 ExecStart=/usr/bin/python3 -I -S /etc/nginx/wb-panel-tls/renew.py auto
 """

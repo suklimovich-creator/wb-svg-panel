@@ -43,3 +43,4 @@ input[type=checkbox]{width:21px;height:21px;min-height:0;flex:none;margin:0 10px
 #tls-options{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);margin:10px 0}
 .bridge-card{padding:12px 0;border-bottom:1px solid #e1e9ed}.bridge-card small{display:block}.bridge-card button{margin:4px 6px 4px 0}
 .bridge-card details{margin:12px 0;overflow-wrap:anywhere}.bridge-card summary{cursor:pointer;color:#09675e;font-weight:650;padding:8px 0}.bridge-card label{display:block;margin:10px 0}.bridge-card label input,.bridge-card label select{display:block;width:100%;min-width:0;margin-top:4px}
+.ota-hours{display:grid;grid-template-columns:1fr 1fr;gap:12px}#ota-box{margin-top:16px}#ota-box button{margin-top:12px;max-width:100%}#ota-box small{display:block}

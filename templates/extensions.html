@@ -119,6 +119,8 @@
 <details id="ops-help" hidden><summary>Как включить управление службами</summary>
 <p>На WB от root в каталоге панели выполните <code>sh update.sh --enable-ops</code> и нажмите «Обновить». Будут доступны запуск, остановка и перезапуск уже установленных служб. Для отключения выполните <code>sh update.sh --disable-ops</code>.</p></details></section>
 <h2 class="group">Внешние устройства</h2>
-<section><h2>Экраны</h2><p><a href="extensions?register=1">Зарегистрировать это устройство</a></p><p>Профили браузеров, планшетов и ESP32.</p><a href="editor?view=screens">Открыть экраны ›</a></section>
+<section id="fleet"><h2>Экраны</h2><p><a href="extensions?register=1">Зарегистрировать это устройство</a></p><p>Профили браузеров, планшетов и ESP32.</p><a href="editor?view=screens">Назначение панелей и комнат ›</a>
+<div id="ota-box" hidden><div class="spread"><h3>ESP32 и обновления</h3><button type="button" class="minor" id="ota-refresh">Обновить</button></div>
+<p id="ota-note" role="status"></p><div id="ota-list"></div></div></section>
 </main>
 <script src="static/extensions.js?v={{version}}"></script></body></html>

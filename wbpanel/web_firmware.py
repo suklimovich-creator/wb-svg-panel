@@ -3,7 +3,9 @@
 
 import os
 
-from flask import abort, send_file
+from flask import abort, send_file, request
+
+from . import web, screen_ota
 
 from .const import BASE_DIR
 from .firmware import FirmwareError, FirmwareStore
@@ -17,7 +19,10 @@ store = FirmwareStore(os.path.join(BASE_DIR, "data", "firmware"))
 def firmware_manifest():
     """Единый манифест: latest для автоматического OTA и список выпусков."""
     try:
-        return _json(store.manifest())
+        manifest = store.manifest()
+        if "screen" in request.args:
+            manifest = screen_ota.personalized(web.config, store, manifest, request.args)
+        return _json(manifest)
     except FirmwareError as exc:
         return _json({"error": str(exc)}, 500)
 

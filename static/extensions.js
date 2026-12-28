@@ -117,6 +117,72 @@
     }
     if(!t.ops)node(box,'p','Для управления выполните на WB в каталоге панели sh update.sh --enable-ops и обновите список служб.');
   }
+  function ota(options,button){
+    var box=el('ota-list');
+    ext('ota',options,function(d){
+      box.textContent='';
+      function select(parent,label,items,value){
+        var field=node(node(parent,'label',label),'select');
+        items.forEach(function(a){node(field,'option',a[1]).value=a[0];});
+        field.value=value;
+        field.disabled=!d.writable;
+        return field;
+      }
+      function versions(parent,label,empty,current){
+        var list=[['',empty]];
+        d.versions.forEach(function(v){list.push([v,v]);});
+        if(current&&d.versions.indexOf(current)<0)list.push([current,current+' · нет файла в списке']);
+        return select(parent,label,list,current);
+      }
+      function submit(parent,title,get){
+        if(!d.writable)return;
+        var save=node(parent,'button',title);
+        save.type='button';
+        save.onclick=function(){
+          if(!window.confirm('Сохранить правила OTA? При следующей проверке экран может перезагрузиться.'))return;
+          var change=get();
+          change.revision=d.revision;change.confirm=true;
+          ota(change,save);
+        };
+      }
+      node(box,'p','Стабильная версия · '+(d.stable||'не опубликована')+'. Прошивки до 0.14.0 используют только общую версию.');
+      if(!d.writable)node(box,'p','Для изменения OTA войдите по HTTPS.');
+      if(!d.rows.length)node(box,'p','Назначьте ESP32 панель в редакторе экранов.');
+      var names=[['','Без пробы']], times=[], events={installed:'Установка подтверждена',rollback:'Откат',failed:'Ошибка загрузки',invalid:'Ошибка манифеста',ok:'Проверка'};
+      for(var i=0;i<24;i++)times.push([String(i),('0'+i).slice(-2)+':00']);
+      d.rows.forEach(function(s){
+        names.push([s.id,s.title+' · '+s.id]);
+        var card=node(box,'div','','bridge-card'), r=s.report;
+        node(card,'strong',s.title+' · '+s.panel);
+        node(card,'small',s.id+' · '+(s.online?'На связи':r.seen?'Нет связи':'Ещё нет отчёта'));
+        if(r.seen){
+          node(card,'p',r.board+' · '+(r.ip||'IP неизвестен')+' · v'+r.version);
+          node(card,'small','Раскладка '+r.layout+' · '+new Date(r.seen*1000).toLocaleString());
+          if(r.result)node(card,'p',events[r.result]+' · '+new Date(r.at*1000).toLocaleString());
+          if(r.event==='invalid')node(card,'p',events.invalid,'error');
+        }
+        var detail=node(card,'details'),rule=s.rule;
+        node(detail,'summary','OTA · '+({stable:'Стабильный',dev:'Разработка',off:'Выключено'})[rule.channel]+(rule.pin?' · закреплена '+rule.pin:'')+(d.test===s.id?' · проба':'')+' · сейчас '+(s.offered||'пауза'));
+        var channel=select(detail,'Канал',[['stable','Стабильный'],['dev','Для разработки'],['off','Отключить OTA']],rule.channel);
+        var pin=versions(detail,'Закрепить версию','Следовать каналу',rule.pin);
+        var hours=node(detail,'div','','ota-hours');
+        var start=select(hours,'С',times,rule.start),end=select(hours,'До',times,rule.end);
+        node(detail,'p','По часам WB. Одинаковое время разрешает обновления круглосуточно. Понижения версии нет.');
+        submit(detail,'Сохранить для '+s.id,function(){
+          return {id:s.id,rule:{channel:channel.value,pin:pin.value,start:Number(start.value),end:Number(end.value)}};
+        });
+      });
+      var group=node(box,'details');
+      node(group,'summary','Канал dev и пробное обновление');
+      node(group,'p','Для пробы используйте отдельную версию, опубликованную с --no-latest. Выберите один экран без закрепления. Чтобы закончить пробу, очистите оба поля пробы.');
+      var dev=versions(group,'Версия dev','Пауза',d.dev);
+      var test=select(group,'Пробный экран',names,d.test);
+      var trial=versions(group,'Версия для пробы','Без пробы',d.trial);
+      submit(group,'Сохранить правила выпуска',function(){return {dev:dev.value,test:test.value,trial:trial.value};});
+      if(options)note('ota-note','Правила OTA сохранены.');
+    },'ota-note',button);
+  }
+  el('ota-refresh').onclick=function(){ota(null,this);};
   function bridgeSettings(card,item,canApply){
     var details=node(card,'details'), feedback='bridge-settings-'+item.id;
     node(details,'summary','Настройки');
@@ -503,6 +569,9 @@
       runtime(r);
       ext('voice',null,render,'status');
       services();
+      el('ota-box').hidden=false;
+      ota(null,el('ota-refresh'));
+      if(location.hash==='#fleet')el('fleet').scrollIntoView();
     },'status',el('signin').querySelector('button'));
     admin='';if(value)el('admin').value='';
   };
@@ -514,6 +583,7 @@
   }
   else start('');
   function logout(){
+    el('ota-box').hidden=true;el('ota-list').textContent='';
     epoch++;el('bridge-box').hidden=true;el('bridge-list').textContent='';el('tls-info').hidden=true;el('services').textContent='';el('ops-help').hidden=true;admin='';el('admin').value='';
     el('hide').click();el('hide-client').click();
     el('session').hidden=el('voice').hidden=el('mcp').hidden=true;

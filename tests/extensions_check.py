@@ -17,6 +17,8 @@ panels = root.with_name("panels.yaml")
 source = """# user comment
 schema: 4
 screens:
+  wall: home
+  hall: home
   tablet: {type: browser, panel: home, rooms: [kitchen], title: Tablet, voice: true}
 rooms: {kitchen: {title: Кухня, lights: [a]}}
 elements:
@@ -82,6 +84,8 @@ if "--serve" in sys.argv:
         extensions.TLS_SITE.symlink_to(folder / "site")
         return "ok"
     import types
+    from wbpanel import web_firmware
+    web_firmware.store = web_firmware.FirmwareStore(tls_tmp.name)
     bridge = extensions.bridges
     bridge.DATA = Path(tls_tmp.name) / "data"
     bridge.SYSTEM = bridge.DATA / "system"
@@ -129,6 +133,51 @@ if "--serve" in sys.argv:
         web.app.wsgi_app=proxy
         web.app.run(host="127.0.0.1", port=8878, use_reloader=False)
     sys.exit()
+
+from wbpanel import web_firmware, screen_ota
+from wbpanel.firmware import FirmwareStore, _atomic_json
+import tempfile
+post("ota", None, 403, {})
+with tempfile.TemporaryDirectory() as fw, patch.object(web_firmware, "store", FirmwareStore(fw)):
+    store = web_firmware.store
+    manifest = dict(latest="0.14.0", versions=[dict(version=v, file="esp32-panel-"+v+".bin")
+                    for v in ("0.14.0", "0.14.1", "0.15.0")])
+    _atomic_json(store.manifest_path, manifest)
+    dash = post("ota")
+    assert [r["id"] for r in dash["rows"]] == ["wall", "hall"], dash
+    def save(**fields):
+        return post("ota", dict(confirm=True, revision=post("ota")["revision"], **fields))
+    def report(name, event="ok"):
+        q = dict(screen=name, board="4848S040", ip="192.0.2.20", layout="ae917813",
+                 event=event, version="0.14.0")
+        return client.get("/fw/firmware.json", query_string=q).json
+    rule = dict(screen_ota.DEFAULT, channel="dev")
+    change = dict(confirm=True, revision=dash["revision"], id="wall", rule=rule)
+    with patch.object(extensions.display_access, "admin_scope", return_value="lan"):
+        post("ota", change, 422)
+    post("ota", change)
+    post("ota", change, 422)
+    assert report("wall")["paused"]
+    save(dev="0.14.1", trial="0.15.0", test="hall")
+    assert report("hall","rollback")["latest"]=="0.15.0"
+    assert report("wall")["latest"]=="0.14.1"
+    assert client.get("/fw/firmware.json").json == manifest
+    assert report("hall")["latest"]=="0.15.0"
+    row = post("ota")["rows"][1]
+    assert row["online"] and row["report"]["result"]=="rollback"
+    assert row["report"]["ip"]=="192.0.2.20"
+    save(id="wall",rule=dict(rule,pin="0.14.0",start=23,end=3))
+    data = screen_ota.read(store)[1]
+    assert [screen_ota.target("wall",data,"0.14.0",h) for h in (22,23,2,3)]==[None,"0.14.0","0.14.0",None]
+    save(id="hall",rule=dict(rule,channel="off"))
+    assert report("hall")["paused"]
+    post("ota",dict(change,revision=post("ota")["revision"],rule=dict(rule,start=24)),422)
+    post("ota",dict(change,revision=post("ota")["revision"],id="tablet"),422)
+    save(dev="",trial="",test="")
+    assert store.manifest()==manifest
+    _atomic_json(os.path.join(fw,"rollout.json"),{})
+    assert client.get("/fw/firmware.json?screen=wall").status_code==500
+    assert client.get("/fw/firmware.json").json==manifest
 
 bridge = extensions.bridges
 with patch.object(bridge, "DATA", root.parent), patch.object(bridge, "SYSTEM", root.parent), \

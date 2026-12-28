@@ -398,6 +398,15 @@ def page():
         return register_browser(cfg, body["settings"])
     if op == "tls":
         return tls_operation(body["settings"])
+    if op == "ota":
+        from . import web_firmware, screen_ota
+        writable = display_access.admin_scope() == "secure"
+        if body["settings"] is not None and not writable:
+            reject("Менять правила OTA можно по HTTPS или с самого WB.")
+        try:
+            return screen_ota.dashboard(cfg, web_firmware.store, SecretPolicy(cfg), body["settings"], writable)
+        except (ValueError, OSError, web_firmware.FirmwareError):
+            reject("Обновите список. Проверьте версии, назначения и правила OTA. Для пробы выберите отдельную версию и экран без закрепления.")
     if op == "bridge_config":
         return bridge_config(body["settings"])
     if op == "bridge":

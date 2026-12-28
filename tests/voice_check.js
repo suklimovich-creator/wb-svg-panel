@@ -10,6 +10,14 @@ function ready(phrase, action, args) {
   assert.deepStrictEqual(r.items[0].args,args);
 }
 ready('Сделай подсветку в гостиной на сорок процентов','set_brightness',{percent:40});
+const kitchen=JSON.parse(JSON.stringify(catalog));
+kitchen.elements.find(e=>e.type==='dimmer').title='Подсветка';
+const at=parse('Включи подсветку на кухне на 10 процентов',kitchen);
+assert.strictEqual(at.status,'ready');
+assert.strictEqual(at.items[0].turnOn,true);
+assert.deepStrictEqual(at.items[0].args,{percent:10});
+assert(!run('Сделай подсветку в гостиной на 40%').items[0].turnOn);
+ready('Включи подсветку в гостиной на 0%','set_power',{on:false});
 ready('Сделай ЛЮСТРУ на 40%','set_brightness',{percent:40});
 ready('Закрой шторы в спальне','move_cover',{direction:'close'});
 ready('Открой римскую штору на 30 процентов','set_position',{percent:30});

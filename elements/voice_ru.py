@@ -17,7 +17,7 @@ RULES = [
     ("закрой закрыть опусти", "move_cover", "direction", "close"),
     ("останови остановить", "move_cover", "direction", "stop"),
     ("открой открыть подними поставь установи", "set_position", "percent", None),
-    ("сделай поставь установи включи", "set_brightness", "percent", None),
+    ("сделай поставь установи включи включить зажги", "set_brightness", "percent", None),
     ("поставь установи сделай выставь", "set_target", "temperature", None),
     ("поставь установи сделай выставь", "set_color_temperature", "kelvin", None),
 ]

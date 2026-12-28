@@ -12,6 +12,7 @@
   }
   function display(item) {
     var key = Object.keys(item.args)[0], v = item.args[key];
+    if(item.turnOn)return [item.room,item.title,(english()?'Turn on at ':'Включить на ')+v+'%'].filter(Boolean).join(' · ');
     var words = {true:'включить',false:'выключить',open:'открыть',close:'закрыть',stop:'остановить'};
     if(english()){
       words={true:'on',false:'off',open:'open',close:'close',stop:'stop'};
@@ -163,7 +164,7 @@
     button.hidden=!manual;out.appendChild(button);
     if(!client)client=nonce();
     var body={revision:data.revision,actions:items.map(function(item){
-      return {uid:item.id,name:item.action,args:item.args};
+      return {uid:item.id,name:item.turnOn?'turn_on_at':item.action,args:item.args};
     })};
     if(screen)body.screen=screen;
     var single=items.length===1&&data.elements.filter(function(d){return d.id===items[0].id;})[0];

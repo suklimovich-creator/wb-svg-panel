@@ -100,4 +100,23 @@ path.write_text(source.replace('sw/K2','sw/K8'))
 cfg.reload(force=True)
 execute(key,'fifth',409)
 assert len(sent)==2
+for kind in ("light","dimmer"):
+    channel="channel_switch" if kind=="light" else "channel"
+    path.write_text(source.replace("type: switch, title: Стол, channel: sw/K1",
+        "type: "+kind+", title: Подсветка, "+channel+": sw/K1, channel_brightness: sw/B1"))
+    cfg.reload(force=True)
+    catalog=client.get(url+"catalog?screen=browser").json
+    action=dict(uid="library:a",name="turn_on_at",args={"percent":10})
+    sent.clear()
+    plan([dict(action,args={"percent":101})],400)
+    plan([action,power("a",False)],400)
+    key=plan([action])
+    assert not sent
+    execute(key,"both"+kind)
+    execute(key,"both"+kind)
+    assert [row[1] for row in sent]==["10","1"], sent
+    assert "B1" in sent[0][0] and "K1" in sent[1][0]
+    key=plan([action])
+    with patch.object(web.mqtt_client,"publish",side_effect=ConnectionError()) as broker:
+        assert execute(key,"partial"+kind)["status"]=="incomplete" and broker.call_count==1
 print("OK shared commands, ESP32, scope, revision, replay and partial failure")

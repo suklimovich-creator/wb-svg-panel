@@ -61,8 +61,11 @@ def post(op, settings=None, status=200, h=headers):
     return r.json
 
 if "--serve" in sys.argv:
+    root.write_text(source.replace("type: switch, title: Розетка, channel: sw/K2",
+        "type: light, title: Подсветка, channel_switch: sw/K2, channel_brightness: sw/B2"))
+    cfg.reload(force=True)
     with mcp_admin.listener(cfg):
-        web.app.add_url_rule("/_sent", "sent", lambda:{"count":len(sent)})
+        web.app.add_url_rule("/_sent", "sent", lambda:{"count":len(sent),"sent":sent})
         web.app.add_url_rule("/_fixture", "fixture", lambda:key)
         # Simulate the WB nginx prefix and peer header on a loopback-only fixture.
         from wbpanel import display_access

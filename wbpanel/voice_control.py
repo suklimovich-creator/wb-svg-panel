@@ -39,7 +39,35 @@ def commands(name, data, browser=False):
         if not restrict(web.config, data.get("screen"), name, projection):
             raise PermissionError
     permitted = {e["id"]: e["actions"] for e in projection["elements"]}
-    return prepare(catalog, data["actions"], permitted)
+    actions = data["actions"]
+    if not isinstance(actions, list) or not 1 <= len(actions) <= 32:
+        raise ValueError
+    # One Voice intent, two validated channels. Never change MCP semantics.
+    levels, power = [], {}
+    for item in actions:
+        if isinstance(item, dict) and item.get("name") == "turn_on_at":
+            uid = item.get("uid")
+            if not isinstance(uid, str) or not isinstance(item.get("args"), dict):
+                raise ValueError
+            if not item["args"].get("percent"):
+                raise ValueError
+            levels.append(dict(item, name="set_brightness"))
+            power[uid] = dict(uid=uid, name="set_power", args={"on": True})
+        else:
+            levels.append(item)
+    pending = prepare(catalog, levels, permitted)
+    if not power:
+        return pending
+    switches = prepare(catalog, list(power.values()), permitted)
+    if {t for _, t, _ in pending}.intersection(t for _, t, _ in switches):
+        raise ValueError("ambiguous channel")
+    by_device = {cmd[0]: cmd for cmd in switches}
+    result = []
+    for cmd in pending:
+        result.append(cmd)
+        if cmd[0] in by_device:
+            result.append(by_device[cmd[0]])
+    return result
 
 
 def action(name, execute):
@@ -85,7 +113,7 @@ def action(name, execute):
         online()
         plan = secrets.token_urlsafe(24)
         _plans[plan] = dict(panel=name, mode=mode, browser=browser, client=client, data=data, commands=pending, expires=now+30)
-        return _json(dict(plan_id=plan, seconds=30, devices=[uid for uid, _, _ in pending]))
+        return _json(dict(plan_id=plan, seconds=30, devices=list(dict.fromkeys(uid for uid, _, _ in pending))))
     if set(data) != {"request_id", "plan_id"} or not all(
             isinstance(v, str) and REQUEST.fullmatch(v) for v in data.values()):
         raise ValueError

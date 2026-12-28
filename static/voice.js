@@ -102,7 +102,13 @@ function parseVoice(text, catalog, lang) {
         invalid = true; return false;
       }
       args[r[2]] = v;
-      found.push({id:e.id, room:catalog.rooms[e.room] || e.room, title:e.title, action:r[1], args:args, unit:p.unit || ''});
+      var item={id:e.id, room:catalog.rooms[e.room] || e.room, title:e.title, action:r[1], args:args, unit:p.unit || ''};
+      if(r[1]==='set_brightness' && (v===0 || /^(включи|включить|зажги)$/.test(verb))){
+        if(!e.actions.set_power){invalid=true;return false;}
+        if(v===0){item.action='set_power';item.args={on:false};item.unit='';}
+        else item.turnOn=true;
+      }
+      found.push(item);
       seen[e.id] = true;
       return true;
     });

@@ -26,11 +26,25 @@ def address(value):
 
 
 def run(*args, data=None):
-    return subprocess.run(args, input=data, stderr=subprocess.PIPE if args[0] == "openssl" else None, stdout=subprocess.PIPE, check=True, timeout=30).stdout
+    try:
+        return subprocess.run(args, input=data, stderr=subprocess.PIPE if args[0] == "openssl" else None,
+                              stdout=subprocess.PIPE, check=True, timeout=30).stdout
+    except subprocess.CalledProcessError as exc:
+        if args[:2] != ("openssl", "verify"):
+            raise
+        # verify emits chain diagnostics on either stream, depending on version.
+        detail = (exc.stderr + b"\n" + exc.stdout).decode("utf-8", "replace").strip()
+        raise ValueError(f"openssl verify ({exc.returncode}): {detail[:1200]}") from None
 
 
 def issue(folder, ip, old=None):
     key, cert, ca = folder / "server.key", folder / "server.crt", folder / "panel-ca.crt"
+    # OpenSSL 1.1.1 can append -addext to the distro v3_ca profile,
+    # leaving two basicConstraints entries. Use one explicit extension source.
+    config = folder / "request.cnf"
+    config.write_text("[req]\ndistinguished_name=dn\nprompt=no\n[dn]\nCN=WB Panel\n"
+                      "[panel_ca]\nbasicConstraints=critical,CA:TRUE,pathlen:0\n"
+                      "keyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n")
     signing = folder / "issuer.key"
     if old and (old / "managed").exists():
         # Never silently replace a trusted issuer if its key disappears.
@@ -46,15 +60,16 @@ def issue(folder, ip, old=None):
         run("openssl", "genrsa", "-out", signing, "3072")
         signing.chmod(0o600)
         run("openssl", "req", "-new", "-x509", "-sha256", "-days", "7305", "-key", signing,
-            "-subj", "/CN=WB Panel " + ip, "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
-            "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-out", ca)
+            "-subj", "/CN=WB Panel " + ip, "-config", config, "-extensions", "panel_ca", "-out", ca)
     (folder / "managed").touch()
     csr = folder / "request"
     run("openssl", "req", "-new", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
-        "-out", csr, "-subj", "/CN=" + ip)
+        "-out", csr, "-subj", "/CN=" + ip, "-config", config)
+    config.unlink()
     key.chmod(0o600)
     ext = folder / "extensions"
     ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
+                   "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n"
                    "extendedKeyUsage=serverAuth\nsubjectAltName=IP:" + ip + "\n")
     run("openssl", "x509", "-req", "-in", csr, "-CA", ca, "-CAkey", signing,
         "-set_serial", "0x" + os.urandom(16).hex(), "-out", cert, "-days", "365",

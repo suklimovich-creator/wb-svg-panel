@@ -27,6 +27,15 @@ with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO(
         tls.manage("enable", addr)
         folder = tls.SITE.resolve().parent
         assert (folder / "server.key").stat().st_mode & 0o777 == 0o600
+        for name in ("panel-ca.crt", "server.crt"):
+            decoded = tls.run("openssl", "x509", "-in", folder / name, "-noout", "-text")
+            assert decoded.count(b"X509v3 Basic Constraints:") == 1
+        try:
+            tls.run("openssl", "verify", "-verify_ip", "172.24.99.11",
+                    "-CAfile", folder / "panel-ca.crt", folder / "server.crt")
+            raise AssertionError("incorrect address accepted")
+        except ValueError as exc:
+            assert "openssl verify" in str(exc) and "mismatch" in str(exc).lower()
         conf = tls.SITE.read_text()
         assert "allow 172.24.99.0/24;" in conf and "deny all;" in conf
         assert "X-WB-Panel-Proto https" in conf and "127.0.0.1:8088/" in conf

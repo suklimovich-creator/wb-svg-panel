@@ -1,6 +1,7 @@
 """Real certificate + TLS handshake and isolated nginx lifecycle."""
 import contextlib
 import io
+import os
 from pathlib import Path
 import socket
 import ssl
@@ -18,6 +19,31 @@ for invalid in ("172.24.99.10", "172.24.99.10/0", "127.0.0.1/8", "8.8.8.8/24", "
         raise AssertionError(invalid)
     except ValueError:
         pass
+
+# Simulate separate filesystem boundaries even on single-volume runners.
+with tempfile.TemporaryDirectory() as d:
+    tls.ROOT = Path(d)
+    enabled = tls.ROOT / "sites-enabled"
+    enabled.mkdir()
+    tls.SITE = enabled / "wb-panel-tls"
+    rename = Path.replace
+    def same_mount(src, dst):
+        assert enabled in src.parents and dst == tls.SITE
+        assert src.parent.name.startswith(".wb-panel-")
+        return rename(src, dst)
+    with patch.object(Path, "replace", same_mount):
+        for name in ("first", "renewed", "first"):
+            tls.switch(tls.ROOT / name)
+            assert Path(os.readlink(tls.SITE)) == tls.ROOT / name / "site"
+            assert list(enabled.iterdir()) == [tls.SITE]
+    with patch.object(Path, "replace", side_effect=OSError("cannot rename")):
+        try:
+            tls.switch(tls.ROOT / "failed")
+            raise AssertionError()
+        except OSError:
+            pass
+    assert Path(os.readlink(tls.SITE)) == tls.ROOT / "first" / "site"
+    assert list(enabled.iterdir()) == [tls.SITE]
 
 addr = tls.address("172.24.99.10/24")
 with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), patch.object(tls, "schedule") as schedule:

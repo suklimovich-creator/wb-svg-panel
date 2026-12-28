@@ -129,10 +129,12 @@ def switch(folder):
     if folder is None:
         SITE.unlink(missing_ok=True)
     else:
-        tmp = ROOT / "pending"
-        tmp.unlink(missing_ok=True)
-        tmp.symlink_to(folder / "site")
-        tmp.replace(SITE)
+        # WB may mount sites-enabled separately. Rename must stay on that
+        # filesystem. A hidden staging directory stays outside nginx's * glob.
+        with tempfile.TemporaryDirectory(prefix=".wb-panel-", dir=SITE.parent) as stage:
+            tmp = Path(stage) / "pending"
+            tmp.symlink_to(folder / "site")
+            tmp.replace(SITE)
 
 
 def reload_site():

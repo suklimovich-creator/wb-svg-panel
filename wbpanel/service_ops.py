@@ -16,7 +16,11 @@ SOCKET = "/run/wb-panel-ops.sock"
 COMMANDS = {(action + " " + unit).encode("ascii"): (action, unit)
             for unit in UNITS for action in ACTIONS}
 TLS_ERRORS = {41: "tls_busy", 42: "tls_other", 43: "tls_ip", 44: "tls_nginx", 45: "tls_probe"}
+BRIDGE_ERRORS = {51: "package", 52: "reverted", 53: "recovery"}
 ERRORS = {
+    "package": "Проверьте пакет, конфигурацию и журнал wb-panel-bridge на WB.",
+    "reverted": "Проверка службы не пройдена. Изменения отменены.",
+    "recovery": "Не удалось подтвердить восстановление. Проверьте службу и резервную копию на WB.",
     "tls_busy": "На выбранном IP порт недоступен. Обновите список и выберите свободный порт.",
     "tls_other": "На выбранном IP порт свободен, но nginx не может занять его на WB. Выберите другой порт.",
     "tls_ip": "Не удалось привязать адрес. Проверьте подключение WB и обновите список интерфейсов.",
@@ -63,7 +67,7 @@ def exchange(message):
         return "offline"
     try:
         with socket.socket(socket.AF_UNIX) as conn:
-            conn.settimeout(285 if message.startswith(b"tls ") else 24)
+            conn.settimeout(285 if message.startswith((b"tls ", b"pkg ")) else 24)
             conn.connect(SOCKET)
             conn.sendall(message)
             conn.shutdown(socket.SHUT_WR)
@@ -99,12 +103,13 @@ def _systemctl(action, unit):
         with open(__file__, "rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             result = subprocess.run(["/bin/systemctl", "--no-ask-password", action, unit],
-                                    timeout=275 if unit.startswith("wb-panel-https@") else 18, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    timeout=275 if unit.startswith(("wb-panel-https@", "wb-panel-bridge@")) else 18, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"})
-            if result.returncode and unit.startswith("wb-panel-https@"):
+            if result.returncode and unit.startswith(("wb-panel-https@", "wb-panel-bridge@")):
                 status = subprocess.check_output(["/bin/systemctl", "show", "-p", "ExecMainStatus",
                                                   "--value", unit], timeout=3, stderr=subprocess.DEVNULL)
-                return TLS_ERRORS.get(int(status.strip()), "failed")
+                errors = BRIDGE_ERRORS if unit.startswith("wb-panel-bridge@") else TLS_ERRORS
+                return errors.get(int(status.strip()), "failed")
             return "ok" if result.returncode == 0 else "failed"
     except BlockingIOError:
         return "busy"
@@ -123,6 +128,8 @@ def handle(conn):
             message = receive(conn)
             command = COMMANDS.get(message)
             target = tls_unit(message)
+            if re.fullmatch(rb"pkg (haier|tv|tuya)-(install|update|rollback)-[0-9a-f]{32}", message):
+                target = "wb-panel-bridge@" + message[4:].decode() + ".service"
             if target:
                 action, unit = "start", target
                 result = _systemctl(action, unit)

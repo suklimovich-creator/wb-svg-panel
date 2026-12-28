@@ -26,6 +26,7 @@ from .merge_plan import snapshot
 from .web_editor import _payload, _route, _service
 
 from .service_ops import UNITS
+from . import bridge_manager as bridges
 
 STATES = {"active": "Работает", "inactive": "Остановлена", "failed": "Ошибка",
           "activating": "Запускается", "deactivating": "Останавливается"}
@@ -116,6 +117,26 @@ def local_tls():
         return info
     except (OSError, RuntimeError, IndexError, ValueError, subprocess.SubprocessError):
         return {"mode": "unknown"}
+
+
+def bridge_catalog():
+    return {"bridges": [bridges.inspect(key) for key in bridges.SCRIPTS],
+            "bridge_ops": service_ops.available() and Path("/etc/systemd/system/wb-panel-bridge@.service").is_file()}
+
+
+def bridge_operation(options):
+    if (not isinstance(options, dict) or set(options) != {"id", "action", "revision", "confirm"}
+            or options["confirm"] is not True or not isinstance(options["id"], str)
+            or options["id"] not in bridges.SCRIPTS):
+        reject("Выберите мост и подтвердите действие.")
+    key, action = options["id"], options["action"]
+    plan = bridges.inspect(key)
+    if action not in plan["actions"] or plan["revision"] != options["revision"]:
+        reject("Обновите список пакетов перед применением.")
+    result = service_ops.exchange(f"pkg {key}-{action}-{plan['revision']}".encode("ascii"))
+    if result != "ok":
+        reject(service_ops.ERRORS[result])
+    return {"services": services(), "control": service_ops.available(), **bridge_catalog()}
 
 
 def services():
@@ -325,8 +346,10 @@ def page():
         return register_browser(cfg, body["settings"])
     if op == "tls":
         return tls_operation(body["settings"])
+    if op == "bridge":
+        return bridge_operation(body["settings"])
     if op == "services":
-        return {"services": services(), "control": service_ops.available(), "tls": tls_panel()}
+        return {"services": services(), "control": service_ops.available(), "tls": tls_panel(), **bridge_catalog()}
     if op == "service":
         options = body["settings"]
         if (not isinstance(options, dict) or set(options) != {"unit", "action", "confirm"}

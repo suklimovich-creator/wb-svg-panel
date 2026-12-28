@@ -20,7 +20,7 @@
     if(button)button.disabled=true;
     if(feedback)note(feedback,'Проверяю…');
     x.open('POST',path);
-    x.timeout=data.op==='tls'?310000:60000;
+    x.timeout=(data.op==='tls'||data.op==='bridge')?310000:60000;
     x.setRequestHeader('Content-Type','application/json');
     x.setRequestHeader('X-WB-Editor','1');
     if(lan)x.setRequestHeader('X-WB-LAN','1');
@@ -117,7 +117,35 @@
     }
     if(!t.ops)node(box,'p','Для управления выполните на WB в каталоге панели sh update.sh --enable-ops и обновите список служб.');
   }
+  function bridgeRows(r){
+    var box=el('bridge-list'),titles={install:'Установить',update:'Обновить',rollback:'Восстановить'};
+    box.textContent='';
+    el('bridge-box').hidden=false;
+    r.bridges.forEach(function(item){
+      var card=node(box,'div','','bridge-card');
+      node(card,'strong',item.name);
+      node(card,'small',item.current?'Установлена · '+item.current:'Нет установки');
+      if(item.candidate)node(card,'p','В каталоге · '+item.candidate);
+      if(item.note)node(card,'p',item.note);
+      item.actions.forEach(function(action){
+        var title=titles[action]+(action==='rollback'?' · '+item.previous:'');
+        var button=node(card,'button',title,'minor');
+        button.type='button';button.disabled=!r.bridge_ops;
+        button.onclick=function(){
+          var warn=action==='rollback'?'Вернутся версия и настройки резервной копии.':
+            action==='install'?'Служба запустится с настройками пакета.':'Служба будет перезапущена с текущими настройками.';
+          if(!window.confirm(title+' «'+item.name+'»? '+warn))return;
+          ext('bridge',{id:item.id,action:action,revision:item.revision,confirm:true},function(result){
+            serviceRows(result);
+            note('bridge-note',item.name+' · проверка запуска пройдена.');
+          },'bridge-note',button);
+        };
+      });
+    });
+    if(!r.bridge_ops)node(box,'p','Для управления пакетами обновите обработчик на WB · sh update.sh --enable-ops');
+  }
   function serviceRows(r){
+    if(r.bridges)bridgeRows(r);
     if(r.tls){
       var t=r.tls, msg={
         off:'Отключён.',unknown:'Срок сертификата недоступен.',
@@ -407,7 +435,7 @@
   }
   else start('');
   function logout(){
-    epoch++;el('tls-info').hidden=true;el('services').textContent='';el('ops-help').hidden=true;admin='';el('admin').value='';
+    epoch++;el('bridge-box').hidden=true;el('bridge-list').textContent='';el('tls-info').hidden=true;el('services').textContent='';el('ops-help').hidden=true;admin='';el('admin').value='';
     el('hide').click();el('hide-client').click();
     el('session').hidden=el('voice').hidden=el('mcp').hidden=true;
   }

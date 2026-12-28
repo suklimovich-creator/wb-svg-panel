@@ -81,7 +81,27 @@ if "--serve" in sys.argv:
         tls.configure(folder, tls.address("172.24.99.10/24"), port=9443)
         extensions.TLS_SITE.symlink_to(folder / "site")
         return "ok"
-    extensions.service_ops.exchange = exchange
+    import types
+    bridge = extensions.bridges
+    bridge.DATA = Path(tls_tmp.name) / "data"
+    bridge.SYSTEM = bridge.DATA / "system"
+    bridge.SYSTEM.mkdir(parents=True)
+    bridge.CATALOG = bridge.DATA / "packages"
+    release = bridge.DATA / "release"
+    release.mkdir()
+    (release / "wb_tv.py").write_text("pass")
+    (release / "config.json").write_text('{"name":"Sample TV","port":8001}')
+    bridge.stage("tv", "1.0", release, [])
+    bridge.ctl = lambda *a, **kw: types.SimpleNamespace(returncode=0, stdout="not-found" if "LoadState" in a else str(bridge.paths("tv")[0] / "wb_tv.py"))
+    bridge.healthy = lambda name: True
+    catalog = extensions.bridge_catalog
+    extensions.bridge_catalog = lambda: dict(catalog(), bridge_ops=True)
+    def fake_exchange(message):
+        if message.startswith(b"pkg "):
+            bridge.deploy(*message[4:].decode().split("-"))
+            return "ok"
+        return exchange(message)
+    extensions.service_ops.exchange = fake_exchange
     extensions.service_ops.available = lambda: True
     extensions.service_ops.request = lambda action, unit: ("ok" if (action, unit) == ("restart", "wb-haier.service") else "denied")
     extensions.services = lambda: [dict(name=name, unit=unit, state="Работает" if name == "Haier" else "Не найдена")
@@ -105,6 +125,9 @@ if "--serve" in sys.argv:
         web.app.run(host="127.0.0.1", port=8878, use_reloader=False)
     sys.exit()
 
+post("bridge", {}, 403, {})
+post("bridge", dict(id="tv", action="install", revision="unknown", confirm=False), 422)
+post("bridge", dict(id="other", action="install", revision="unknown", confirm=True), 422)
 post("tls", {"action":"download"}, 403, {})
 with patch.object(extensions.local_https,"addresses",return_value=["172.24.99.10/24"]), patch.object(extensions.service_ops,"exchange",return_value="ok") as dispatch:
     settings=dict(action="setup", address="172.24.99.10/24", port=9443, confirm=True)

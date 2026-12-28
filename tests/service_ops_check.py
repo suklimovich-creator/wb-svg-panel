@@ -38,6 +38,8 @@ with patch.object(subprocess, "run") as call:
     assert call.call_args.args[0][-1] == "wb-panel-https@" + "setup-172.24.99.10-24-9443.service"
     for invalid in (b"tls setup-172.24.99.10-24-80", b"tls reissue;private", b"tls disable extra"):
         assert send(invalid) == b"denied"
+    assert send(b"pkg tv-update-" + b"a"*32) == b"ok"
+    assert send(b"pkg tv-shell-" + b"a"*32) == b"denied"
     for cmd, (action, unit) in ops.COMMANDS.items():
         assert send(cmd) == b"ok"
         assert call.call_args.args[0] == ["/bin/systemctl", "--no-ask-password", action, unit]

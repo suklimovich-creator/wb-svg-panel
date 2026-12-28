@@ -49,6 +49,8 @@ const base='http://127.0.0.1:8878/';
     const ca=new (require('crypto').X509Certificate)(bytes);
     assert(ca.ca && ca.raw.equals(bytes));
     assert((await p.locator('#tls-options').innerText()).includes(ca.fingerprint256.replace(/:/g,'')));
+    await p.locator('#bridge-list button').first().tap();
+    await p.getByText('Установлена · 1.0',{exact:true}).waitFor();
     assert.strictEqual(await p.locator('#services button').count(),2);
     await p.locator('#services button').first().tap();
     await p.getByText('Haier · Перезапустить — команда выполнена.').waitFor();

@@ -21,6 +21,7 @@ cd "$(dirname "$0")"
 CHECK_ONLY=0
 WANT=""
 case "$1" in
+    --stage-bridge) shift; exec /usr/bin/python3 -I wbpanel/bridge_manager.py stage "$@" ;;
     --enable-ops|--disable-ops|--check-ops)
         action=${1%-ops}; shift; exec /usr/bin/python3 -I -S tools/manage_ops.py "${action#--}" "$@" ;;
     --enable-https|--disable-https|--check-https|--renew-https)

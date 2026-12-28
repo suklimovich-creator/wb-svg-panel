@@ -13,6 +13,15 @@ SOURCE = Path(__file__).resolve().parents[1] / "wbpanel/service_ops.py"
 MARK = b"# Managed by wb-svg-panel EXT-5\n"
 FILES = {
     WORKER: SOURCE.read_bytes(),
+    WORKER.with_name("wb-panel-bridge.py"): SOURCE.with_name("bridge_manager.py").read_bytes(),
+    SYSTEM / "wb-panel-bridge@.service": b"""[Unit]
+Description=Local WB bridge operation
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/local/lib/wb-panel-bridge.py %i
+UMask=0077
+TimeoutStartSec=240
+""",
     WORKER.with_name("wb-panel-https.py"): (Path(__file__).with_name("local_https.py")).read_bytes(),
     SYSTEM / "wb-panel-https@.service": b"""[Unit]
 Description=Local WB panel HTTPS operation

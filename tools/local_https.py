@@ -1,4 +1,4 @@
-"""Opt-in LAN nginx listener. No CA signing key is retained on disk."""
+"""Opt-in LAN nginx listener. Local issuer and scheduled renewal."""
 import argparse
 import fcntl
 import ipaddress
@@ -29,13 +29,26 @@ def run(*args, data=None):
     return subprocess.run(args, input=data, stderr=subprocess.PIPE if args[0] == "openssl" else None, stdout=subprocess.PIPE, check=True, timeout=30).stdout
 
 
-def issue(folder, ip):
+def issue(folder, ip, old=None):
     key, cert, ca = folder / "server.key", folder / "server.crt", folder / "panel-ca.crt"
-    # The temporary issuer signs one server certificate, then disappears.
-    issuer = run("openssl", "genrsa", "2048")
-    run("openssl", "req", "-new", "-x509", "-sha256", "-days", "180", "-key", "/dev/stdin",
-        "-subj", "/CN=WB Panel " + ip, "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
-        "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-out", ca, data=issuer)
+    signing = folder / "issuer.key"
+    if old and (old / "managed").exists():
+        # Never silently replace a trusted issuer if its key disappears.
+        source = old / "issuer.key"
+        if source.is_symlink() or source.stat().st_mode & 0o077:
+            raise ValueError("Проверьте права ключа центра.")
+        os.link(source, signing)
+        shutil.copyfile(old / "panel-ca.crt", ca)
+        run("openssl", "x509", "-in", ca, "-noout", "-checkend", str(365 * 86400))
+    else:
+        if old and ((old / "issuer.key").exists() or (old / "issuer.key").is_symlink()):
+            raise ValueError("Повреждён профиль центра. Проверьте конфигурацию.")
+        run("openssl", "genrsa", "-out", signing, "3072")
+        signing.chmod(0o600)
+        run("openssl", "req", "-new", "-x509", "-sha256", "-days", "7305", "-key", signing,
+            "-subj", "/CN=WB Panel " + ip, "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
+            "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-out", ca)
+    (folder / "managed").touch()
     csr = folder / "request"
     run("openssl", "req", "-new", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
         "-out", csr, "-subj", "/CN=" + ip)
@@ -43,16 +56,16 @@ def issue(folder, ip):
     ext = folder / "extensions"
     ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
                    "extendedKeyUsage=serverAuth\nsubjectAltName=IP:" + ip + "\n")
-    run("openssl", "x509", "-req", "-in", csr, "-CA", ca, "-CAkey", "/dev/stdin",
-        "-set_serial", "0x" + os.urandom(16).hex(), "-out", cert, "-days", "179",
-        "-sha256", "-extfile", ext, data=issuer)
+    run("openssl", "x509", "-req", "-in", csr, "-CA", ca, "-CAkey", signing,
+        "-set_serial", "0x" + os.urandom(16).hex(), "-out", cert, "-days", "365",
+        "-sha256", "-extfile", ext)
     run("openssl", "verify", "-purpose", "sslserver", "-verify_ip", ip, "-CAfile", ca, cert)
     ext.unlink()
     csr.unlink()
 
 
-def configure(folder, addr):
-    issue(folder, str(addr.ip))
+def configure(folder, addr, old=None):
+    issue(folder, str(addr.ip), old)
     (folder / "address").write_text(str(addr))
     # Wildcard bind survives boot before DHCP. Only serve the selected IP and LAN.
     (folder / "site").write_text(f"""server {{
@@ -86,7 +99,10 @@ def probe(folder):
     for attempt in range(10):
         try:
             with socket.create_connection((ip, 8443), 2) as raw:
-                with ctx.wrap_socket(raw, server_hostname=ip):
+                with ctx.wrap_socket(raw, server_hostname=ip) as conn:
+                    expected = ssl.PEM_cert_to_DER_cert((folder / "server.crt").read_text())
+                    if conn.getpeercert(binary_form=True) != expected:
+                        raise OSError("nginx ещё отдаёт прежний сертификат")
                     return
         except OSError:
             if attempt == 9:
@@ -109,6 +125,80 @@ def reload_site():
     run("systemctl", "reload", "nginx")
 
 
+SYSTEM = Path("/etc/systemd/system")
+TIMER = "wb-panel-renew.timer"
+MARK = b"# wb-svg-panel local TLS\n"
+UNITS = {
+    TIMER: b"""[Unit]
+Description=Daily WB panel certificate check
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=15min
+[Install]
+WantedBy=timers.target
+""",
+    "wb-panel-renew.service": b"""[Unit]
+Description=Renew local WB panel certificate
+After=network-online.target nginx.service
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -I -S /etc/nginx/wb-panel-tls/renew.py auto
+"""
+}
+
+
+def replace(path, data):
+    if data is None:
+        path.unlink(missing_ok=True)
+        return
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(data)
+    os.replace(tmp.name, path)
+
+
+def schedule(enable):
+    files = {SYSTEM / name: MARK + body for name, body in UNITS.items()}
+    files[ROOT / "renew.py"] = MARK + Path(__file__).read_bytes()
+    previous = {}
+    for path in files:
+        if path.is_symlink() or (path.exists() and not path.read_bytes().startswith(MARK)):
+            raise ValueError("Чужой файл " + str(path))
+        previous[path] = path.read_bytes() if path.exists() else None
+    if not enable and not any(previous.values()):
+        return
+    was_enabled = subprocess.run(["systemctl", "is-enabled", "--quiet", TIMER], timeout=10).returncode == 0
+    if was_enabled and previous[SYSTEM / TIMER] is None:
+        raise ValueError("Имя таймера занято")
+    try:
+        if not enable:
+            run("systemctl", "disable", "--now", TIMER)
+        for path, data in files.items():
+            replace(path, data if enable else None)
+        run("systemctl", "daemon-reload")
+        if enable:
+            run("systemctl", "enable", "--now", TIMER)
+            run("systemctl", "is-active", "--quiet", TIMER)
+    except Exception:
+        if enable and not was_enabled:
+            subprocess.run(["systemctl", "disable", "--now", TIMER], timeout=30)
+        for path, data in previous.items():
+            replace(path, data)
+        run("systemctl", "daemon-reload")
+        if was_enabled:
+            run("systemctl", "enable", "--now", TIMER)
+        raise
+
+
+def due(folder):
+    result = subprocess.run(["openssl", "x509", "-in", folder / "server.crt",
+                             "-noout", "-checkend", str(30 * 86400)], timeout=10)
+    if result.returncode not in (0, 1):
+        raise ValueError("Не удалось проверить сертификат")
+    return result.returncode == 1
+
+
 def manage(action, addr):
     old = None
     if os.path.lexists(SITE):
@@ -116,6 +206,11 @@ def manage(action, addr):
         if not SITE.is_symlink() or target.parent.parent != ROOT or target.name != "site":
             raise ValueError("Путь nginx занят чужой конфигурацией.")
         old = target.parent
+    automatic = action == "auto"
+    if automatic:
+        if not old or not (old / "managed").exists() or not due(old):
+            return
+        action, addr = "renew", address((old / "address").read_text())
     active = old
     if action == "enable" and old and (old / "address").read_text() != str(addr):
         raise ValueError("Для замены адреса и сертификата используйте --renew-https.")
@@ -126,7 +221,7 @@ def manage(action, addr):
                 sock.bind((str(addr.ip), 0))
             active = Path(tempfile.mkdtemp(dir=ROOT))
             try:
-                configure(active, addr)
+                configure(active, addr, old)
             except Exception:
                 shutil.rmtree(active)
                 raise
@@ -135,6 +230,8 @@ def manage(action, addr):
             reload_site()
             if active:
                 probe(active)
+            if not automatic:
+                schedule(bool(active))
         except Exception:
             switch(old)
             if active:
@@ -145,8 +242,16 @@ def manage(action, addr):
             shutil.rmtree(old)
     elif active:
         probe(active)
+        if action == "enable" and (active / "managed").exists():
+            schedule(True)
+    elif action == "disable":
+        schedule(False)
     if active:
         ip = address((active / "address").read_text()).ip
+        if not (active / "managed").exists():
+            print("Старый профиль. Для перехода один раз выполните sh update.sh --renew-https", (active / "address").read_text())
+        else:
+            print("Срок центра:", run("openssl", "x509", "-in", active / "panel-ca.crt", "-noout", "-enddate").decode().strip())
         print(f"https://{ip}:8443/panel/\nСкопируйте по SSH только {active}/panel-ca.crt")
         print(run("openssl", "x509", "-in", active / "panel-ca.crt", "-noout",
                   "-fingerprint", "-sha256").decode().strip())
@@ -157,13 +262,16 @@ def manage(action, addr):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["enable", "disable", "check", "renew"])
+    parser.add_argument("action", choices=["enable", "disable", "check", "renew", "auto"])
     parser.add_argument("addr", nargs="?", type=address)
     args = parser.parse_args()
     if bool(args.addr) != (args.action in ("enable", "renew")) or os.geteuid():
         parser.error("Запустите от root. Для включения и перевыпуска укажите IP/префикс.")
     os.umask(0o077)
     ROOT.mkdir(exist_ok=True, mode=0o700)
+    if ROOT.is_symlink() or ROOT.stat().st_uid != 0:
+        raise SystemExit("Нужен каталог TLS владельца root.")
+    ROOT.chmod(0o700)
     try:
         with (ROOT / "lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -27,6 +27,7 @@ const base='http://127.0.0.1:8878/';
     await p.tap('#voice-toggle');
     await p.waitForSelector('#services .row');
     assert.strictEqual(await p.locator('#services .row').count(),4);
+    await p.waitForSelector('#tls-info');
     assert.strictEqual(await p.locator('#services button').count(),2);
     await p.locator('#services button').first().tap();
     await p.getByText('Haier · Перезапустить — команда выполнена.').waitFor();

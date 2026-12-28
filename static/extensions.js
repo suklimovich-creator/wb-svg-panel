@@ -50,6 +50,22 @@
   function ext(op,value,done,id,button){request('extensions',{op:op,settings:value},done,id,button);}
   function mcp(data,done,id,button){request('integrations/mcp',data,done,id,button);}
   function serviceRows(r){
+    if(r.tls){
+      var t=r.tls, msg={
+        off:'Отключён.',unknown:'Срок сертификата недоступен.',
+        legacy:'Старый профиль без автопродления. Для перехода выполните --renew-https и замените профиль.',
+        stopped:'Таймер выключен. Повторите --enable-https со своим IP и префиксом.',
+        auto:'Таймер активен. Ежедневная проверка, продление за 30 дней.'
+      }[t.mode];
+      if(t.server){
+        msg+=' Сервер до '+new Date(t.server*1000).toLocaleDateString('ru-RU')+
+          ', центр до '+new Date(t.ca*1000).toLocaleDateString('ru-RU')+'.';
+        if(t.server*1000<Date.now())msg+=' Сертификат истёк.';
+        if(t.ca*1000-Date.now()<366*86400000)msg+=' Скоро потребуется замена профиля.';
+      }
+      el('tls-info').hidden=false;
+      note('tls-status',msg,t.mode==='stopped'||t.mode==='unknown'||t.server*1000<Date.now());
+    }
     el('services').textContent='';
     el('ops-help').hidden=!!r.control;
     r.services.forEach(function(s){
@@ -321,7 +337,7 @@
   }
   else start('');
   function logout(){
-    epoch++;el('services').textContent='';el('ops-help').hidden=true;admin='';el('admin').value='';
+    epoch++;el('tls-info').hidden=true;el('services').textContent='';el('ops-help').hidden=true;admin='';el('admin').value='';
     el('hide').click();el('hide-client').click();
     el('session').hidden=el('voice').hidden=el('mcp').hidden=true;
   }

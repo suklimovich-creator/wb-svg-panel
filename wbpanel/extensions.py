@@ -3,6 +3,8 @@ from copy import deepcopy
 import hmac
 import json
 import os
+from pathlib import Path
+import ssl
 import secrets
 import subprocess
 import threading
@@ -26,6 +28,32 @@ STATES = {"active": "Работает", "inactive": "Остановлена", "f
           "activating": "Запускается", "deactivating": "Останавливается"}
 _KEY = secrets.token_bytes(32)
 _key_lock = threading.Lock()
+
+
+TLS_ROOT = Path("/etc/nginx/wb-panel-tls")
+TLS_SITE = Path("/etc/nginx/sites-enabled/wb-panel-tls")
+
+
+def local_tls():
+    if not TLS_SITE.is_symlink():
+        return {"mode": "off"}
+    try:
+        site = TLS_SITE.resolve(strict=True)
+        if site.parent.parent != TLS_ROOT or site.name != "site":
+            return {"mode": "unknown"}
+        folder = site.parent
+        def expires(name):
+            end = subprocess.check_output(["openssl", "x509", "-in", folder / name,
+                                           "-noout", "-enddate"], timeout=2, stderr=subprocess.DEVNULL)
+            return int(ssl.cert_time_to_seconds(end.decode("ascii").strip().split("=", 1)[1]))
+        info = {"mode": "legacy", "server": expires("server.crt"), "ca": expires("panel-ca.crt")}
+        if (folder / "managed").exists():
+            active = subprocess.run(["systemctl", "is-active", "--quiet", "wb-panel-renew.timer"],
+                                    timeout=2).returncode == 0
+            info["mode"] = "auto" if active else "stopped"
+        return info
+    except (OSError, RuntimeError, IndexError, ValueError, subprocess.SubprocessError):
+        return {"mode": "unknown"}
 
 
 def services():
@@ -234,7 +262,7 @@ def page():
     if op == "register":
         return register_browser(cfg, body["settings"])
     if op == "services":
-        return {"services": services(), "control": service_ops.available()}
+        return {"services": services(), "control": service_ops.available(), "tls": local_tls()}
     if op == "service":
         options = body["settings"]
         if (not isinstance(options, dict) or set(options) != {"unit", "action", "confirm"}

@@ -20,7 +20,7 @@ for invalid in ("172.24.99.10", "172.24.99.10/0", "127.0.0.1/8", "8.8.8.8/24", "
         pass
 
 addr = tls.address("172.24.99.10/24")
-with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), patch.object(tls, "schedule") as schedule:
     tls.ROOT = Path(d)
     tls.SITE = Path(d) / "enabled"
     with patch.object(tls, "reload_site") as reload, patch.object(tls, "probe"), patch("socket.socket.bind"):
@@ -39,6 +39,28 @@ with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO(
         except OSError:
             pass
         assert tls.SITE.resolve().parent == folder and reload.call_count == 3
+        reload.side_effect = None
+        ca = (folder / "panel-ca.crt").read_bytes()
+        cert = (folder / "server.crt").read_bytes()
+        assert (folder / "issuer.key").stat().st_mode & 0o777 == 0o600
+        tls.manage("auto", None)
+        assert tls.SITE.resolve().parent == folder
+        with patch.object(tls, "due", return_value=True):
+            tls.manage("auto", None)
+        folder = tls.SITE.resolve().parent
+        assert ca == (folder / "panel-ca.crt").read_bytes()
+        assert cert != (folder / "server.crt").read_bytes()
+        assert not tls.due(folder)
+        # Simulate the legacy (temporary signing key) installation.
+        (folder / "managed").unlink()
+        (folder / "issuer.key").unlink()
+        tls.manage("enable", addr)
+        assert tls.SITE.resolve().parent == folder
+        tls.manage("renew", addr)
+        folder = tls.SITE.resolve().parent
+        assert ca != (folder / "panel-ca.crt").read_bytes()
+        assert (folder / "managed").exists()
+        schedule.assert_called_with(True)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(folder / "server.crt", folder / "server.key")
     with socket.socket() as listener:
@@ -63,3 +85,26 @@ with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO(
         tls.manage("disable", None)
         assert not tls.SITE.is_symlink() and not folder.exists()
 print("LAN TLS certificate, handshake, idempotency, rollback and removal OK")
+
+# Installer operates on a temporary unit directory. Never touch the host systemd.
+with tempfile.TemporaryDirectory() as d:
+    tls.SYSTEM = tls.ROOT = Path(d)
+    with patch.object(tls.subprocess, "run") as system:
+        system.return_value.returncode = 1
+        tls.schedule(True)
+        assert (tls.ROOT / "renew.py").read_bytes().endswith(Path(tls.__file__).read_bytes())
+        assert (tls.SYSTEM / tls.TIMER).is_file()
+        tls.schedule(False)
+        assert not list(tls.ROOT.iterdir())
+
+        def fail_activation(cmd, **kwargs):
+            if "enable" in cmd:
+                raise OSError("failed activation")
+            return tls.subprocess.CompletedProcess(cmd, 1)
+        system.side_effect = fail_activation
+        try:
+            tls.schedule(True)
+            raise AssertionError("failed activation ignored")
+        except OSError:
+            pass
+        assert not list(tls.ROOT.iterdir())

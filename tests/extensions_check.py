@@ -64,6 +64,23 @@ if "--serve" in sys.argv:
     root.write_text(source.replace("type: switch, title: Розетка, channel: sw/K2",
         "type: light, title: Подсветка, channel_switch: sw/K2, channel_brightness: sw/B2"))
     cfg.reload(force=True)
+    import tempfile
+    tls_tmp = tempfile.TemporaryDirectory()
+    extensions.TLS_ROOT = Path(tls_tmp.name)
+    extensions.TLS_SITE = extensions.TLS_ROOT / "enabled"
+    tls = extensions.local_https
+    tls.addresses = lambda: ["172.24.99.10/24"]
+    state = extensions.tls_panel
+    extensions.tls_panel = lambda: dict(state(), ops=True)
+    def exchange(message):
+        folder = extensions.TLS_ROOT / "test"
+        if message != b"tls setup-172.24.99.10-24-9443":
+            return "denied"
+        folder.mkdir()
+        tls.configure(folder, tls.address("172.24.99.10/24"), port=9443)
+        extensions.TLS_SITE.symlink_to(folder / "site")
+        return "ok"
+    extensions.service_ops.exchange = exchange
     extensions.service_ops.available = lambda: True
     extensions.service_ops.request = lambda action, unit: ("ok" if (action, unit) == ("restart", "wb-haier.service") else "denied")
     extensions.services = lambda: [dict(name=name, unit=unit, state="Работает" if name == "Haier" else "Не найдена")
@@ -87,6 +104,14 @@ if "--serve" in sys.argv:
         web.app.run(host="127.0.0.1", port=8878, use_reloader=False)
     sys.exit()
 
+post("tls", {"action":"download"}, 403, {})
+with patch.object(extensions.local_https,"addresses",return_value=["172.24.99.10/24"]), patch.object(extensions.service_ops,"exchange",return_value="ok") as dispatch:
+    settings=dict(action="setup", address="172.24.99.10/24", port=9443, confirm=True)
+    for change in (dict(port=80),dict(port=65536),dict(address="172.24.99.11/24"),dict(confirm=False),dict(action="download")):
+        post("tls",dict(settings,**change),422)
+    dispatch.assert_not_called()
+    post("tls",settings)
+    dispatch.assert_called_once_with(b"tls setup-172.24.99.10-24-9443")
 operation = dict(unit="wb-haier.service", action="restart", confirm=True)
 with patch.object(extensions.service_ops, "request", return_value="ok") as dispatch:
     post("service", operation, 403, {})
@@ -101,7 +126,7 @@ with patch.object(extensions.service_ops, "request", return_value="ok") as dispa
     post("service", operation, 503)
 post("voice",status=403,h={})
 post("key",status=403,h=dict(headers,Origin="https://invalid.example"))
-with patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,
+with patch.object(extensions.local_https,"addresses",return_value=[]), patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,
     "Id=wb-haier.service\nLoadState=loaded\nActiveState=active\n\nId=wb-tv.service\nLoadState=not-found\nActiveState=inactive\n")) as run:
     states = post("services")["services"]
     assert states[0]["state"]=="Работает" and states[2]["state"]=="Не найдена"

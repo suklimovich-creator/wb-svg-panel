@@ -20,7 +20,7 @@
     if(button)button.disabled=true;
     if(feedback)note(feedback,'Проверяю…');
     x.open('POST',path);
-    x.timeout=60000;
+    x.timeout=data.op==='tls'?140000:60000;
     x.setRequestHeader('Content-Type','application/json');
     x.setRequestHeader('X-WB-Editor','1');
     if(lan)x.setRequestHeader('X-WB-LAN','1');
@@ -49,11 +49,62 @@
   }
   function ext(op,value,done,id,button){request('extensions',{op:op,settings:value},done,id,button);}
   function mcp(data,done,id,button){request('integrations/mcp',data,done,id,button);}
+  function tlsOptions(t){
+    var box=el('tls-options'),ip,port;
+    box.textContent='';
+    function command(action,title,warning){
+      var b=node(box,'button',title,'minor');
+      b.type='button';
+      b.onclick=function(){
+        var data={action:action,confirm:true};
+        if(action==='setup'){
+          if(!ip.value||!port.checkValidity()){note('tls-result','Проверьте адрес и порт.',true);return;}
+          data.address=ip.value;data.port=Number(port.value);
+          warning+=' '+ip.value+' · порт '+port.value;
+        }
+        if(!window.confirm(warning))return;
+        ext('tls',data,function(r){
+          serviceRows(r);
+          note('tls-result','Настройки применены.');
+        },'tls-result',b);
+      };
+    }
+    if(t.url){
+      var link=node(box,'a',t.url);
+      link.href=t.url;link.target='_blank';link.rel='noopener';
+      node(box,'p','SHA-256 · '+t.fingerprint);
+      node(box,'button','Скачать сертификат').onclick=function(){
+        ext('tls',{action:'download'},function(r){
+          var raw=atob(r.der),bytes=new Uint8Array(raw.length),i;
+          for(i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+          var url=URL.createObjectURL(new Blob([bytes],{type:'application/x-x509-ca-cert'}));
+          var a=node(box,'a','');
+          a.download='panel-ca.crt';a.href=url;a.click();box.removeChild(a);
+          setTimeout(function(){URL.revokeObjectURL(url);},60000);
+        },'tls-result',this);
+      };
+      if(t.ops){
+        command('reissue','Перевыпустить сертификат сервера',t.mode==='legacy'?'Потребуется заменить профиль на всех клиентах. Продолжить?':'Перевыпустить сертификат с прежним центром?');
+        command('disable','Отключить HTTPS','Удалится ключ центра. Для повторного включения понадобится новый профиль. Текущая HTTPS-страница потеряет связь. Продолжить?');
+      }
+    }else if(t.mode==='off'&&t.ops){
+      if(!t.addresses.length){node(box,'p','Нет активных частных адресов IPv4. Проверьте сеть WB.');return;}
+      ip=node(node(box,'label','Адрес WB и сеть доступа'),'select','');
+      t.addresses.forEach(function(addr){
+        var opt=node(ip,'option',addr);opt.value=addr;
+        if(addr.split('/')[0]===location.hostname)opt.selected=true;
+      });
+      port=node(node(box,'label','Порт'),'input','');
+      port.type='number';port.required=true;port.min='1024';port.max='65535';port.value='8443';
+      command('setup','Включить HTTPS','Разрешить доступ к панели из выбранной сети?');
+    }
+    if(!t.ops)node(box,'p','Для управления выполните на WB в каталоге панели sh update.sh --enable-ops и обновите список служб.');
+  }
   function serviceRows(r){
     if(r.tls){
       var t=r.tls, msg={
         off:'Отключён.',unknown:'Срок сертификата недоступен.',
-        legacy:'Старый профиль без автопродления. Для перехода выполните --renew-https и замените профиль.',
+        legacy:'Старый профиль без автопродления. Перевыпустите сертификат и замените профиль.',
         stopped:'Таймер выключен. Повторите --enable-https со своим IP и префиксом.',
         auto:'Таймер активен. Ежедневная проверка, продление за 30 дней.'
       }[t.mode];
@@ -63,9 +114,11 @@
         if(t.server*1000<Date.now())msg+=' Сертификат истёк.';
         if(t.ca*1000-Date.now()<366*86400000)msg+=' Скоро потребуется замена профиля.';
       }
+      tlsOptions(t);
       el('tls-info').hidden=false;
       note('tls-status',msg,t.mode==='stopped'||t.mode==='unknown'||t.server*1000<Date.now());
     }
+    if(!r.services)return;
     el('services').textContent='';
     el('ops-help').hidden=!!r.control;
     r.services.forEach(function(s){

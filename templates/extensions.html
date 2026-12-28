@@ -98,7 +98,15 @@
 <a class="more" href="integrations/mcp">Диагностика, смена токена и подключение ›</a>
 </section>
 <section><h2>Камеры</h2><p>Источник камеры и параметры снимков задаются в библиотеке. Состояние службы go2rtc приведено ниже.</p><a href="editor/library">Библиотека устройств ›</a></section>
-<section hidden id="tls-info"><h2>Локальный HTTPS</h2><p id="tls-status"></p><small>Проверка вместе с кнопкой «Обновить» ниже.</small></section>
+<section hidden id="tls-info"><h2>Локальный HTTPS</h2><p id="tls-status"></p>
+<div id="tls-options"></div><p id="tls-result"></p>
+<details><summary>Как установить сертификат</summary>
+<p>Скачайте panel-ca.crt. Перед доверием сравните отпечаток SHA-256 сертификата с выводом <code>sh update.sh --check-https</code> по SSH. Особенно важно при загрузке через HTTP.</p>
+<p><strong>iPhone</strong> · Откройте файл в Safari или «Файлах», установите профиль в «Основные → VPN и управление устройством». В «Основные → Об этом устройстве → Доверие сертификатам» включите полное доверие.</p>
+<p><strong>Android</strong> · В настройках безопасности выберите установку сертификата ЦС из файла. Названия зависят от версии Android.</p>
+<p><strong>Windows</strong> · Откройте файл → Установить сертификат → Текущий пользователь → Доверенные корневые центры сертификации.</p>
+</details></section>
+
 <h2 class="group">Службы контроллера</h2>
 <section><div class="spread"><h2>Состояние и управление</h2><button class="minor" disabled id="refresh">Обновить</button></div>
 <p id="service-note">Войдите, чтобы проверить состояние установленных служб.</p>

@@ -1,6 +1,9 @@
 """Fixed extension registry. No install hooks or client-supplied shell commands."""
 from copy import deepcopy
+import base64
+import hashlib
 import hmac
+from tools import local_https
 import json
 import os
 from pathlib import Path
@@ -34,6 +37,57 @@ TLS_ROOT = Path("/etc/nginx/wb-panel-tls")
 TLS_SITE = Path("/etc/nginx/sites-enabled/wb-panel-tls")
 
 
+def certificate(folder):
+    ca = folder / "panel-ca.crt"
+    if ca.is_symlink() or not ca.is_file():
+        raise ValueError("CA")
+    return subprocess.check_output(["openssl", "x509", "-in", ca, "-outform", "DER"],
+                                   timeout=3, stderr=subprocess.DEVNULL)
+
+
+def tls_panel():
+    info = local_tls()
+    info["ops"] = service_ops.available() and Path("/etc/systemd/system/wb-panel-https@.service").is_file()
+    if info["mode"] == "off":
+        try:
+            info["addresses"] = local_https.addresses()
+        except (OSError, ValueError, subprocess.SubprocessError):
+            info["addresses"] = []
+    return info
+
+
+def tls_operation(options):
+    if options == {"action": "download"}:
+        try:
+            site = TLS_SITE.resolve(strict=True)
+            if not TLS_SITE.is_symlink() or site.parent.parent != TLS_ROOT or site.name != "site":
+                raise ValueError()
+            return {"der": base64.b64encode(certificate(site.parent)).decode("ascii")}
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            reject("Сертификат недоступен.")
+    if not isinstance(options, dict) or options.get("confirm") is not True:
+        reject("Подтвердите действие.")
+    action = options.get("action")
+    if action == "setup" and set(options) == {"action", "confirm", "address", "port"}:
+        try:
+            addr = local_https.address(str(options["address"]))
+            if str(addr) not in local_https.addresses() or type(options["port"]) is not int:
+                raise ValueError()
+        except (ValueError, OSError, subprocess.SubprocessError):
+            reject("Выберите адрес контроллера.")
+        message = f"tls setup-{addr.ip}-{addr.network.prefixlen}-{options['port']}".encode()
+    elif action in ("disable", "reissue") and set(options) == {"action", "confirm"}:
+        message = ("tls " + action).encode()
+    else:
+        reject("Неизвестная операция HTTPS.")
+    if not service_ops.tls_unit(message):
+        reject("Выберите порт от 1024 до 65535.")
+    result = service_ops.exchange(message)
+    if result != "ok":
+        reject(service_ops.ERRORS[result] + " Проверьте sh update.sh --check-ops и журнал wb-panel-https на WB.")
+    return {"tls": tls_panel()}
+
+
 def local_tls():
     if not TLS_SITE.is_symlink():
         return {"mode": "off"}
@@ -47,6 +101,9 @@ def local_tls():
                                            "-noout", "-enddate"], timeout=2, stderr=subprocess.DEVNULL)
             return int(ssl.cert_time_to_seconds(end.decode("ascii").strip().split("=", 1)[1]))
         info = {"mode": "legacy", "server": expires("server.crt"), "ca": expires("panel-ca.crt")}
+        addr = local_https.address((folder / "address").read_text())
+        info.update(url=f"https://{addr.ip}:{local_https.port_of(folder)}/panel/",
+                    fingerprint=hashlib.sha256(certificate(folder)).hexdigest().upper())
         if (folder / "managed").exists():
             active = subprocess.run(["systemctl", "is-active", "--quiet", "wb-panel-renew.timer"],
                                     timeout=2).returncode == 0
@@ -261,8 +318,10 @@ def page():
         reject("Привязка с ключом требует HTTPS. Для HTTP выберите «Как на панели».")
     if op == "register":
         return register_browser(cfg, body["settings"])
+    if op == "tls":
+        return tls_operation(body["settings"])
     if op == "services":
-        return {"services": services(), "control": service_ops.available(), "tls": local_tls()}
+        return {"services": services(), "control": service_ops.available(), "tls": tls_panel()}
     if op == "service":
         options = body["settings"]
         if (not isinstance(options, dict) or set(options) != {"unit", "action", "confirm"}

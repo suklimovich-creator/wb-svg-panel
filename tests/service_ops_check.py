@@ -34,6 +34,10 @@ with patch.object(subprocess, "run") as call:
     assert send(command, 1000) == b"denied"
     call.assert_not_called()
     call.return_value.returncode = 0
+    assert send(b"tls setup-172.24.99.10-24-9443") == b"ok"
+    assert call.call_args.args[0][-1] == "wb-panel-https@" + "setup-172.24.99.10-24-9443.service"
+    for invalid in (b"tls setup-172.24.99.10-24-80", b"tls reissue;private", b"tls disable extra"):
+        assert send(invalid) == b"denied"
     for cmd, (action, unit) in ops.COMMANDS.items():
         assert send(cmd) == b"ok"
         assert call.call_args.args[0] == ["/bin/systemctl", "--no-ask-password", action, unit]

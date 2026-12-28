@@ -40,3 +40,4 @@ input[type=checkbox]{width:21px;height:21px;min-height:0;flex:none;margin:0 10px
 #services .row{flex-wrap:wrap;gap:8px}
 #services strong{flex:1 0 52%}
 #services small{display:block;margin:0}
+#tls-options{display:grid;gap:10px;grid-template-columns:minmax(0,1fr);margin:10px 0}

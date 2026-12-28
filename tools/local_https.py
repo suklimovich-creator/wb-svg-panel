@@ -2,6 +2,7 @@
 import argparse
 import fcntl
 import ipaddress
+import json
 import os
 from pathlib import Path
 import shutil
@@ -57,18 +58,18 @@ def issue(folder, ip, old=None):
     else:
         if old and ((old / "issuer.key").exists() or (old / "issuer.key").is_symlink()):
             raise ValueError("Повреждён профиль центра. Проверьте конфигурацию.")
-        run("openssl", "genrsa", "-out", signing, "3072")
+        run("openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", signing)
         signing.chmod(0o600)
         run("openssl", "req", "-new", "-x509", "-sha256", "-days", "7305", "-key", signing,
             "-subj", "/CN=WB Panel " + ip, "-config", config, "-extensions", "panel_ca", "-out", ca)
     (folder / "managed").touch()
     csr = folder / "request"
-    run("openssl", "req", "-new", "-nodes", "-newkey", "rsa:2048", "-keyout", key,
+    run("openssl", "req", "-new", "-nodes", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-keyout", key,
         "-out", csr, "-subj", "/CN=" + ip, "-config", config)
     config.unlink()
     key.chmod(0o600)
     ext = folder / "extensions"
-    ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
+    ext.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
                    "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n"
                    "extendedKeyUsage=serverAuth\nsubjectAltName=IP:" + ip + "\n")
     run("openssl", "x509", "-req", "-in", csr, "-CA", ca, "-CAkey", signing,
@@ -79,12 +80,34 @@ def issue(folder, ip, old=None):
     csr.unlink()
 
 
-def configure(folder, addr, old=None):
+def addresses():
+    data = json.loads(run("ip", "-j", "-4", "addr", "show", "up"))
+    result = []
+    for dev in data:
+        for entry in dev.get("addr_info", []):
+            try:
+                addr = address(f"{entry['local']}/{entry['prefixlen']}")
+            except (KeyError, ValueError):
+                continue
+            result.append(str(addr))
+    return sorted(set(result))
+
+
+def port_of(folder):
+    path = folder / "port"
+    port = int(path.read_text()) if path.exists() else 8443
+    if not 1024 <= port <= 65535:
+        raise ValueError("Недопустимый порт")
+    return port
+
+
+def configure(folder, addr, old=None, port=8443):
     issue(folder, str(addr.ip), old)
+    (folder / "port").write_text(str(port))
     (folder / "address").write_text(str(addr))
     # Wildcard bind survives boot before DHCP. Only serve the selected IP and LAN.
     (folder / "site").write_text(f"""server {{
-    listen 8443 ssl default_server;
+    listen {port} ssl default_server;
     server_name {addr.ip};
     if ($server_addr != {addr.ip}) {{ return 403; }}
     if ($host != {addr.ip}) {{ return 403; }}
@@ -113,7 +136,7 @@ def probe(folder):
     ctx = ssl.create_default_context(cafile=str(folder / "panel-ca.crt"))
     for attempt in range(10):
         try:
-            with socket.create_connection((ip, 8443), 2) as raw:
+            with socket.create_connection((ip, port_of(folder)), 2) as raw:
                 with ctx.wrap_socket(raw, server_hostname=ip) as conn:
                     expected = ssl.PEM_cert_to_DER_cert((folder / "server.crt").read_text())
                     if conn.getpeercert(binary_form=True) != expected:
@@ -216,13 +239,25 @@ def due(folder):
     return result.returncode == 1
 
 
-def manage(action, addr):
+def manage(action, addr, port=None):
     old = None
     if os.path.lexists(SITE):
         target = SITE.resolve(strict=True)
         if not SITE.is_symlink() or target.parent.parent != ROOT or target.name != "site":
             raise ValueError("Путь nginx занят чужой конфигурацией.")
         old = target.parent
+    if action == "reissue":
+        if not old:
+            raise ValueError("HTTPS отключён")
+        action, addr = "renew", address((old / "address").read_text())
+    if action == "setup":
+        if old or str(addr) not in addresses():
+            raise ValueError("Проверьте сетевой интерфейс и текущее состояние")
+        action = "enable"
+    if port is None:
+        port = port_of(old) if old else 8443
+    if type(port) is not int or not 1024 <= port <= 65535:
+        raise ValueError("Недопустимый порт")
     automatic = action == "auto"
     if automatic:
         if not old or not (old / "managed").exists() or not due(old):
@@ -236,9 +271,12 @@ def manage(action, addr):
         if addr:
             with socket.socket() as sock:
                 sock.bind((str(addr.ip), 0))
+            if not old:
+                with socket.socket() as check:
+                    check.bind(("0.0.0.0", port))
             active = Path(tempfile.mkdtemp(dir=ROOT))
             try:
-                configure(active, addr, old)
+                configure(active, addr, old, port)
             except Exception:
                 shutil.rmtree(active)
                 raise
@@ -269,7 +307,7 @@ def manage(action, addr):
             print("Старый профиль. Для перехода один раз выполните sh update.sh --renew-https", (active / "address").read_text())
         else:
             print("Срок центра:", run("openssl", "x509", "-in", active / "panel-ca.crt", "-noout", "-enddate").decode().strip())
-        print(f"https://{ip}:8443/panel/\nСкопируйте по SSH только {active}/panel-ca.crt")
+        print(f"https://{ip}:{port_of(active)}/panel/\nСкопируйте по SSH только {active}/panel-ca.crt")
         print(run("openssl", "x509", "-in", active / "panel-ca.crt", "-noout",
                   "-fingerprint", "-sha256").decode().strip())
         print(run("openssl", "x509", "-in", active / "server.crt", "-noout", "-enddate").decode().strip())
@@ -278,11 +316,17 @@ def manage(action, addr):
 
 
 if __name__ == "__main__":
+    import sys
+    port = None
+    if len(sys.argv) == 2 and sys.argv[1].startswith("setup-"):
+        _, ip, prefix, number = sys.argv[1].split("-")
+        port = int(number)
+        sys.argv[1:] = ["setup", ip + "/" + prefix]
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["enable", "disable", "check", "renew", "auto"])
+    parser.add_argument("action", choices=["enable", "disable", "check", "renew", "auto", "setup", "reissue"])
     parser.add_argument("addr", nargs="?", type=address)
     args = parser.parse_args()
-    if bool(args.addr) != (args.action in ("enable", "renew")) or os.geteuid():
+    if bool(args.addr) != (args.action in ("enable", "renew", "setup")) or os.geteuid():
         parser.error("Запустите от root. Для включения и перевыпуска укажите IP/префикс.")
     os.umask(0o077)
     ROOT.mkdir(exist_ok=True, mode=0o700)
@@ -292,6 +336,6 @@ if __name__ == "__main__":
     try:
         with (ROOT / "lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            manage(args.action, args.addr)
+            manage(args.action, args.addr, port)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise SystemExit("Ошибка локального HTTPS: " + str(error))

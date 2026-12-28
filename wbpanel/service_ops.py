@@ -1,5 +1,7 @@
 """EXT-5. Standalone worker installed separately and also used as the IPC client."""
 import fcntl
+import ipaddress
+import re
 import os
 import socket
 import stat
@@ -47,13 +49,17 @@ def available():
 def request(action, unit):
     if action not in ACTIONS or not isinstance(unit, str) or unit not in UNITS:
         return "denied"
+    return exchange((action + " " + unit).encode("ascii"))
+
+
+def exchange(message):
     if not available():
         return "offline"
     try:
         with socket.socket(socket.AF_UNIX) as conn:
-            conn.settimeout(24)
+            conn.settimeout(125 if message.startswith(b"tls ") else 24)
             conn.connect(SOCKET)
-            conn.sendall((action + " " + unit).encode("ascii"))
+            conn.sendall(message)
             conn.shutdown(socket.SHUT_WR)
             result = receive(conn).decode("ascii")
             return result if result in ERRORS or result == "ok" else "offline"
@@ -63,14 +69,31 @@ def request(action, unit):
         return "offline"
 
 
+def tls_unit(message):
+    if message in (b"tls disable", b"tls reissue"):
+        return "wb-panel-https@" + message[4:].decode() + ".service"
+    match = re.fullmatch(rb"tls setup-([0-9.]{7,15})-([0-9]{1,2})-([0-9]{4,5})", message)
+    if not match or not 1024 <= int(match[3]) <= 65535:
+        return None
+    try:
+        ipaddress.IPv4Interface(match[1].decode() + "/" + match[2].decode())
+    except ValueError:
+        return None
+    return "wb-panel-https@" + message[4:].decode() + ".service"
+
+
 def execute(action, unit):
     if action not in ACTIONS or unit not in UNITS:
         return "denied"
+    return _systemctl(action, unit)
+
+
+def _systemctl(action, unit):
     try:
         with open(__file__, "rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             result = subprocess.run(["/bin/systemctl", "--no-ask-password", action, unit],
-                                    timeout=18, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    timeout=120 if unit.startswith("wb-panel-https@") else 18, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                     stderr=subprocess.DEVNULL, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin"})
             return "ok" if result.returncode == 0 else "failed"
     except BlockingIOError:
@@ -87,7 +110,12 @@ def handle(conn):
     result = "denied"
     try:
         if peer(conn) == 0:
-            command = COMMANDS.get(receive(conn))
+            message = receive(conn)
+            command = COMMANDS.get(message)
+            target = tls_unit(message)
+            if target:
+                action, unit = "start", target
+                result = _systemctl(action, unit)
             if command:
                 action, unit = command
                 result = execute(action, unit)

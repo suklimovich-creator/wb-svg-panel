@@ -5,6 +5,8 @@
 #     sh /mnt/data/wb-svg-panel/update.sh              последний релиз
 #     sh /mnt/data/wb-svg-panel/update.sh v0.3.0       конкретная версия
 #     sh /mnt/data/wb-svg-panel/update.sh --check      только посмотреть, что нового
+#     sh update.sh --enable-ops | --check-ops | --disable-ops  управление службами
+#     sh update.sh --enable-https IP/PREFIX | --check-https | --renew-https IP/PREFIX | --disable-https
 #     sh update.sh --enable-mcp | --disable-mcp | --check-mcp  локально, без git
 #
 # Промежуточные коммиты из main сюда не попадают: скрипт переключается
@@ -19,6 +21,8 @@ cd "$(dirname "$0")"
 CHECK_ONLY=0
 WANT=""
 case "$1" in
+    --enable-ops|--disable-ops|--check-ops)
+        action=${1%-ops}; shift; exec /usr/bin/python3 -I -S tools/manage_ops.py "${action#--}" "$@" ;;
     --enable-https|--disable-https|--check-https|--renew-https)
         action=${1%-https}; shift; exec /usr/bin/python3 tools/local_https.py "${action#--}" "$@" ;;
     --enable-mcp) exec /usr/bin/python3 tools/manage_mcp.py enable ;;

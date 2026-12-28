@@ -10,7 +10,7 @@ import threading
 from flask import Response, request
 import yaml
 
-from . import display_access, __version__, extension_keys, mcp_admin, voice, voice_control, web
+from . import display_access, __version__, extension_keys, mcp_admin, service_ops, voice, voice_control, web
 from .catalog import field, public
 from .editor_bindings import locked
 from .editor_drafts import Changeset
@@ -20,8 +20,8 @@ from .editor_service import EditorError, SecretPolicy
 from .merge_plan import snapshot
 from .web_editor import _payload, _route, _service
 
-UNITS = {"wb-haier.service": "Haier", "wb-tuya.service": "Tuya",
-         "wb-tv.service": "Телевизоры", "go2rtc.service": "go2rtc"}
+from .service_ops import UNITS
+
 STATES = {"active": "Работает", "inactive": "Остановлена", "failed": "Ошибка",
           "activating": "Запускается", "deactivating": "Останавливается"}
 _KEY = secrets.token_bytes(32)
@@ -234,7 +234,17 @@ def page():
     if op == "register":
         return register_browser(cfg, body["settings"])
     if op == "services":
-        return {"services": services()}
+        return {"services": services(), "control": service_ops.available()}
+    if op == "service":
+        options = body["settings"]
+        if (not isinstance(options, dict) or set(options) != {"unit", "action", "confirm"}
+                or options["confirm"] is not True or not isinstance(options["unit"], str)
+                or options["unit"] not in UNITS or options["action"] not in service_ops.ACTIONS):
+            reject("Подтвердите действие с известной службой.")
+        result = service_ops.request(options["action"], options["unit"])
+        if result != "ok":
+            raise EditorError("service", service_ops.ERRORS[result], 503)
+        return {"services": services(), "control": service_ops.available()}
     if op == "key":
         if body["settings"] != "rotate":
             reject("Подтвердите смену ключа.")

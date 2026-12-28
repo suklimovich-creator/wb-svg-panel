@@ -49,16 +49,36 @@
   }
   function ext(op,value,done,id,button){request('extensions',{op:op,settings:value},done,id,button);}
   function mcp(data,done,id,button){request('integrations/mcp',data,done,id,button);}
+  function serviceRows(r){
+    el('services').textContent='';
+    el('ops-help').hidden=!!r.control;
+    r.services.forEach(function(s){
+      var row=node(el('services'),'div','','row spread');
+      var label=node(row,'strong',s.name);
+      node(label,'small',s.unit);
+      node(row,'span',s.state,'badge'+(s.state==='Работает'?' on':''));
+      if(!r.control)return;
+      function command(action,title){
+        var b=node(row,'button',title,'minor');
+        b.type='button';
+        b.onclick=function(){
+          if(!window.confirm(title+' «'+s.name+'»? Связь с устройствами может прерваться.'))return;
+          ext('service',{action:action,unit:s.unit,confirm:true},function(result){
+            serviceRows(result);
+            note('service-note',s.name+' · '+title+' — команда выполнена.');
+          },'service-note',b);
+        };
+      }
+      if(s.state==='Работает'){
+        command('restart','Перезапустить');
+        command('stop','Остановить');
+      }else if(s.state==='Остановлена'||s.state==='Ошибка')command('start','Запустить');
+    });
+  }
   function services(){
     ext('services',null,function(r){
-      el('services').textContent='';
-      r.services.forEach(function(s){
-        var row=node(el('services'),'div','','row spread');
-        var label=node(row,'strong',s.name);
-        node(label,'small',s.unit);
-        node(row,'span',s.state,'badge'+(s.state==='Работает'?' on':''));
-      });
-      note('service-note','Состояние по данным systemd. Проверка не меняет службы.');
+      serviceRows(r);
+      note('service-note',r.control?'Выберите действие и подтвердите его.':'Доступен просмотр состояния служб.');
     },'service-note',el('refresh'));
   }
   function runtime(r){
@@ -301,7 +321,7 @@
   }
   else start('');
   function logout(){
-    epoch++;admin='';el('admin').value='';
+    epoch++;el('services').textContent='';el('ops-help').hidden=true;admin='';el('admin').value='';
     el('hide').click();el('hide-client').click();
     el('session').hidden=el('voice').hidden=el('mcp').hidden=true;
   }

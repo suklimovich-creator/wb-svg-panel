@@ -37,3 +37,6 @@ input[type=checkbox]{width:21px;height:21px;min-height:0;flex:none;margin:0 10px
 #voice-links a{display:block;margin-bottom:12px}
 #save{width:100%}
 @media(max-width:440px){.pair{display:block}section{padding:14px}body{padding-left:12px;padding-right:12px}}
+#services .row{flex-wrap:wrap;gap:8px}
+#services strong{flex:1 0 52%}
+#services small{display:block;margin:0}

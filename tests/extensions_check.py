@@ -64,6 +64,10 @@ if "--serve" in sys.argv:
     root.write_text(source.replace("type: switch, title: Розетка, channel: sw/K2",
         "type: light, title: Подсветка, channel_switch: sw/K2, channel_brightness: sw/B2"))
     cfg.reload(force=True)
+    extensions.service_ops.available = lambda: True
+    extensions.service_ops.request = lambda action, unit: ("ok" if (action, unit) == ("restart", "wb-haier.service") else "denied")
+    extensions.services = lambda: [dict(name=name, unit=unit, state="Работает" if name == "Haier" else "Не найдена")
+                                   for unit, name in extensions.UNITS.items()]
     with mcp_admin.listener(cfg):
         web.app.add_url_rule("/_sent", "sent", lambda:{"count":len(sent),"sent":sent})
         web.app.add_url_rule("/_fixture", "fixture", lambda:key)
@@ -83,6 +87,18 @@ if "--serve" in sys.argv:
         web.app.run(host="127.0.0.1", port=8878, use_reloader=False)
     sys.exit()
 
+operation = dict(unit="wb-haier.service", action="restart", confirm=True)
+with patch.object(extensions.service_ops, "request", return_value="ok") as dispatch:
+    post("service", operation, 403, {})
+    post("service", operation, 403, dict(headers, Origin="https://invalid.example"))
+    for change in (dict(confirm=1), dict(action="enable"), dict(unit="ssh.service"), dict(args="extra")):
+        post("service", dict(operation, **change), 422)
+    dispatch.assert_not_called()
+    with patch.object(extensions, "services", return_value=[]):
+        post("service", operation)
+    dispatch.assert_called_once_with("restart", "wb-haier.service")
+    dispatch.return_value = "timeout"
+    post("service", operation, 503)
 post("voice",status=403,h={})
 post("key",status=403,h=dict(headers,Origin="https://invalid.example"))
 with patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,

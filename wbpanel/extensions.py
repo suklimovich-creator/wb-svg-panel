@@ -11,6 +11,7 @@ import ssl
 import secrets
 import subprocess
 import threading
+import time
 
 from flask import Response, request
 import yaml
@@ -117,6 +118,57 @@ def local_tls():
         return info
     except (OSError, RuntimeError, IndexError, ValueError, subprocess.SubprocessError):
         return {"mode": "unknown"}
+
+
+def bridge_config(options):
+    if (not isinstance(options, dict) or not isinstance(options.get("id"), str)
+            or options["id"] not in bridges.SCRIPTS):
+        reject("Выберите мост.")
+    key, action = options["id"], options.get("action")
+    try:
+        _, raw, doc = bridges.load_config(key)
+        revision = hmac.new(_KEY, key.encode() + raw, "sha256").hexdigest()
+        if action == "read" and set(options) == {"action", "id"}:
+            return dict(revision=revision, fields=[f[0] for f in bridges.fields(doc)],
+                        can_replace_secrets=display_access.admin_scope() == "secure",
+                        connection=bridges.connection(bridges.paths(key)[3].name))
+        expected = {"action", "id", "revision", "changes"}
+        if action == "apply":
+            expected.update(("approval", "confirm"))
+        if action not in ("apply", "preview") or set(options) != expected or options["revision"] != revision:
+            reject("Откройте настройки заново и проверьте изменения.")
+        changes = options["changes"]
+        payload = dict(id=key, revision=bridges.digest(raw), changes=changes)
+        diff = bridges.plan_config(key, payload["revision"], changes)[3]
+        if any(row["after"] is None for row in diff) and display_access.admin_scope() != "secure":
+            reject("Для замены скрытых параметров откройте Расширения по HTTPS.")
+        signed = json.dumps(payload, sort_keys=True, allow_nan=False).encode()
+        approval = hmac.new(_KEY, signed, "sha256").hexdigest()
+        if action == "preview":
+            return dict(diff=diff, approval=approval)
+        if (options["confirm"] is not True or not isinstance(options["approval"], str)
+                or not options["approval"].isascii() or not hmac.compare_digest(options["approval"], approval)):
+            reject("Сначала проверьте изменения.")
+        blob = json.dumps(dict(payload, nonce=secrets.token_hex(16), time=time.time()),
+                          ensure_ascii=False).encode()
+        ticket = bridges.digest(blob)[:32]
+        path = bridges.request_path(ticket)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        bridges.trusted(path.parent)
+        fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(blob)
+            result = service_ops.exchange(f"pkg {key}-edit-{ticket}".encode("ascii"))
+        finally:
+            path.unlink(missing_ok=True)
+        if result != "ok":
+            reject(service_ops.ERRORS[result])
+        return bridge_config(dict(id=key, action="read"))
+    except bridges.Failure as exc:
+        reject(str(exc))
+    except (OSError, ValueError, RecursionError, OverflowError):
+        reject("Проверьте config.json, типы полей и доступ к каталогу моста.")
 
 
 def bridge_catalog():
@@ -346,6 +398,8 @@ def page():
         return register_browser(cfg, body["settings"])
     if op == "tls":
         return tls_operation(body["settings"])
+    if op == "bridge_config":
+        return bridge_config(body["settings"])
     if op == "bridge":
         return bridge_operation(body["settings"])
     if op == "services":

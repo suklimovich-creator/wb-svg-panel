@@ -93,12 +93,17 @@ if "--serve" in sys.argv:
     (release / "config.json").write_text('{"name":"Sample TV","port":8001}')
     bridge.stage("tv", "1.0", release, [])
     bridge.ctl = lambda *a, **kw: types.SimpleNamespace(returncode=0, stdout="not-found" if "LoadState" in a else str(bridge.paths("tv")[0] / "wb_tv.py"))
+    bridge.connection = lambda name: "tcp"
     bridge.healthy = lambda name: True
     catalog = extensions.bridge_catalog
     extensions.bridge_catalog = lambda: dict(catalog(), bridge_ops=True)
     def fake_exchange(message):
         if message.startswith(b"pkg "):
-            bridge.deploy(*message[4:].decode().split("-"))
+            key, action, revision = message[4:].decode().split("-")
+            if action == "edit":
+                bridge.apply_ticket(key, revision)
+            else:
+                bridge.deploy(key, action, revision)
             return "ok"
         return exchange(message)
     extensions.service_ops.exchange = fake_exchange
@@ -125,7 +130,36 @@ if "--serve" in sys.argv:
         web.app.run(host="127.0.0.1", port=8878, use_reloader=False)
     sys.exit()
 
+bridge = extensions.bridges
+with patch.object(bridge, "DATA", root.parent), patch.object(bridge, "SYSTEM", root.parent), \
+        patch.object(bridge, "connection", return_value="inactive"), \
+        patch.object(extensions.service_ops, "exchange", return_value="denied") as exchange:
+    live, _, _, unit = bridge.paths("tv")
+    live.mkdir()
+    unit.touch()
+    (live / bridge.SCRIPTS["tv"]).touch()
+    import json
+    config = live / "config.json"
+    config.write_text(json.dumps(dict(password=key, port=8001)))
+    view = post("bridge_config", dict(id="tv", action="read"))
+    edit = dict(id="tv", action="preview", revision=view["revision"], changes=[dict(index=1,value=8002)])
+    with patch.object(extensions.display_access, "admin_scope", return_value="lan"):
+        post("bridge_config", dict(edit, changes=[dict(index=0, value=key+"x")]), 422)
+    plan = post("bridge_config", edit)
+    assert plan["diff"][0]["before"] == 8001
+    edit.update(action="apply", confirm=True, approval=plan["approval"])
+    post("bridge_config", dict(edit, changes=[dict(index=1,value=8003)]), 422)
+    exchange.assert_not_called()
+    post("bridge_config", edit, 422)
+    exchange.assert_called_once()
+    assert not list(bridge.request_path("ticket").parent.iterdir())
+    config.write_text('{"port":8003}')
+    post("bridge_config", edit, 422)
+    exchange.assert_called_once()
+
 post("bridge", {}, 403, {})
+post("bridge_config", dict(id="tv", action="read"), 403, {})
+post("bridge_config", dict(id="other", action="read"), 422)
 post("bridge", dict(id="tv", action="install", revision="unknown", confirm=False), 422)
 post("bridge", dict(id="other", action="install", revision="unknown", confirm=True), 422)
 post("tls", {"action":"download"}, 403, {})

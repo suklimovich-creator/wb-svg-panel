@@ -20,7 +20,7 @@
     if(button)button.disabled=true;
     if(feedback)note(feedback,'Проверяю…');
     x.open('POST',path);
-    x.timeout=(data.op==='tls'||data.op==='bridge')?310000:60000;
+    x.timeout=(data.op==='tls'||data.op==='bridge'||data.op==='bridge_config')?310000:60000;
     x.setRequestHeader('Content-Type','application/json');
     x.setRequestHeader('X-WB-Editor','1');
     if(lan)x.setRequestHeader('X-WB-LAN','1');
@@ -117,6 +117,84 @@
     }
     if(!t.ops)node(box,'p','Для управления выполните на WB в каталоге панели sh update.sh --enable-ops и обновите список служб.');
   }
+  function bridgeSettings(card,item,canApply){
+    var details=node(card,'details'), feedback='bridge-settings-'+item.id;
+    node(details,'summary','Настройки');
+    var box=node(details,'div'), status=node(details,'p');
+    status.id=feedback;
+    var check=node(details,'button','Прочитать заново','minor');
+    check.type='button';
+    function read(){
+      box.textContent='';
+      ext('bridge_config',{action:'read',id:item.id},render,feedback,check);
+    }
+    check.onclick=read;
+    details.ontoggle=function(){if(details.open&&!box.firstChild&&!check.disabled)read();};
+    function render(data){
+      box.textContent='';
+      var labels={tcp:'Есть TCP-соединение процесса. Это может быть MQTT. Ответ прибора не проверен.',
+        none:'Служба активна, установленных TCP-соединений нет.',
+        unknown:'Состояние соединения неизвестно.',inactive:'Служба остановлена.'};
+      node(box,'p',labels[data.connection]);
+      if(!data.fields.length){node(box,'p','Нет поддерживаемых полей config.json.');return;}
+      var group, generation=0, review;
+      var inputs=data.fields.map(function(f){
+        if(group!==f.group){group=f.group;node(box,'strong',group);}
+        var label=node(box,'label',f.label+' · '+f.key);
+        var input=node(label,f.kind==='boolean'?'select':'input');
+        if(f.kind==='boolean'){
+          node(input,'option','Да').value='true';
+          node(input,'option','Нет').value='false';
+        }else if(f.kind==='secret'){
+          input.type='password';input.autocomplete='new-password';
+          input.placeholder=data.can_replace_secrets?'Оставить прежнее':'Замена доступна по HTTPS';
+        }else if(f.kind==='number'||f.kind==='integer'){
+          input.type='number';input.step=f.kind==='integer'?'1':'any';
+        }
+        if(f.kind!=='secret')input.value=String(f.value);
+        input.disabled=!canApply||(f.kind==='secret'&&!data.can_replace_secrets);
+        input.oninput=input.onchange=function(){generation++;review.textContent='';note(feedback,'');};
+        return input;
+      });
+      if(!canApply){node(box,'p','Для записи включите управление службами на WB.');return;}
+      var preview=node(box,'button','Проверить изменения','minor');
+      preview.type='button';
+      review=node(box,'div');
+      preview.onclick=function(){
+        review.textContent='';
+        var changes=[], stamp=++generation, invalid=false;
+        data.fields.forEach(function(f,i){
+          if(inputs[i].disabled)return;
+          var v=inputs[i].value;
+          if(f.kind==='secret'&&!v)return;
+          if(f.kind==='boolean')v=v==='true';
+          if(f.kind==='integer'||f.kind==='number'){
+            if(!v||!inputs[i].validity.valid)invalid=true;
+            v=Number(v);
+          }
+          if(v!==f.value)changes.push({index:f.index,value:v});
+        });
+        if(invalid||!changes.length){note(feedback,invalid?'Проверьте числа.':'Нет изменений.',true);return;}
+        var body={id:item.id,action:'preview',revision:data.revision,changes:changes};
+        ext('bridge_config',body,function(plan){
+          if(stamp!==generation)return;
+          plan.diff.forEach(function(row){
+            node(review,'p',row.label+' · '+(row.after===null?'Будет заменён скрытый параметр':row.before+' → '+row.after));
+          });
+          node(review,'p','Работающая служба перезапустится. Остановленная останется выключенной.');
+          var apply=node(review,'button','Применить изменения');
+          apply.type='button';
+          apply.onclick=function(){
+            if(stamp!==generation)return;
+            body.action='apply';body.confirm=true;body.approval=plan.approval;
+            ext('bridge_config',body,function(result){
+              render(result);note(feedback,'Настройки сохранены. '+labels[result.connection]);
+            },feedback,apply);
+          };
+        },feedback,preview);
+      };
+    }
+  }
   function bridgeRows(r){
     var box=el('bridge-list'),titles={install:'Установить',update:'Обновить',rollback:'Восстановить'};
     box.textContent='';
@@ -127,6 +205,7 @@
       node(card,'small',item.current?'Установлена · '+item.current:'Нет установки');
       if(item.candidate)node(card,'p','В каталоге · '+item.candidate);
       if(item.note)node(card,'p',item.note);
+      if(item.current)bridgeSettings(card,item,r.bridge_ops);
       item.actions.forEach(function(action){
         var title=titles[action]+(action==='rollback'?' · '+item.previous:'');
         var button=node(card,'button',title,'minor');

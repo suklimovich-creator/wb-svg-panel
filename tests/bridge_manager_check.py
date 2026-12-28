@@ -82,6 +82,34 @@ def fixture(root, key):
     assert (live/script).read_text()=="first" and b.read_json(live/"config.json")=={"name":"original"}
     assert "start" not in state
     assert b.read_json(backup/"config.json")=={"name":"changed"}
+    config = live / "config.json"
+    secret = (root.name + key)[::-1]
+    original = {"mqtt": {"host": "mqtt.local", "password": secret},
+                "devices": [{"name": "TV", "port": 8001, "extra": [1, 2]}]}
+    config.write_text(json.dumps(original))
+    old = config.read_bytes()
+    revision = b.digest(old)
+    public = [f[0] for f in b.fields(original)]
+    assert secret not in str(public) and public[1]["kind"] == "secret"
+    changes = [dict(index=1, value=secret+"x"), dict(index=3, value=8002)]
+    diff = b.plan_config(key, revision, changes)[3]
+    assert secret not in str(diff) and config.read_bytes() == old
+    refused(lambda:b.plan_config(key, revision, [dict(index=3, value=65536)]))
+    refused(lambda:b.plan_config(key, revision, changes * 2))
+    state.add("start")
+    with patch.object(b, "connection", side_effect=["tcp"] + ["none"] * 10), patch.object(b.time,"sleep"):
+        refused(lambda:b.apply_config(key, revision, changes), 52)
+    assert "start" in state and config.read_bytes() == old
+    with patch.object(b, "connection", return_value="tcp"):
+        b.apply_config(key, revision, changes)
+    assert (live/".wb-panel-config.previous").read_bytes() == old
+    original["mqtt"]["password"] += "x"
+    original["devices"][0]["port"] = 8002
+    assert b.read_json(config) == original
+    refused(lambda:b.apply_config(key, revision, changes))
+    state.remove("start")
+    b.apply_config(key, b.digest(config.read_bytes()), [dict(index=3,value=8003)])
+    assert "start" not in state and b.read_json(config)["mqtt"] == original["mqtt"]
     with patch.object(b.platform, "machine", return_value="other"):
         assert "update" not in b.inspect(key)["actions"]
     (source/"x").symlink_to("/etc")

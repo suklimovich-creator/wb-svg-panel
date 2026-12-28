@@ -128,7 +128,7 @@ def handle(conn):
             message = receive(conn)
             command = COMMANDS.get(message)
             target = tls_unit(message)
-            if re.fullmatch(rb"pkg (haier|tv|tuya)-(install|update|rollback)-[0-9a-f]{32}", message):
+            if re.fullmatch(rb"pkg (haier|tv|tuya)-(install|update|rollback|edit)-[0-9a-f]{32}", message):
                 target = "wb-panel-bridge@" + message[4:].decode() + ".service"
             if target:
                 action, unit = "start", target

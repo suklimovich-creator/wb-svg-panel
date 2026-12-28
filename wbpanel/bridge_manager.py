@@ -3,6 +3,8 @@ import fcntl
 import hashlib
 import importlib.util
 import json
+import ipaddress
+import math
 import os
 from pathlib import Path
 import platform
@@ -288,6 +290,222 @@ def deploy(key, action, revision):
             raise Failure("Изменения отменены", 52) from error
 
 
+# Existing installations have independent JSON schemas. Only known scalar fields
+# can be replaced. The client never supplies a path or a complete document.
+LABEL_MAP = {
+    "name": "Имя", "title": "Название", "room": "Комната", "alias": "Подпись",
+    "ip": "IP", "address": "Адрес", "host": "Хост", "port": "Порт",
+    "mqtt_host": "Хост MQTT", "mqtt_port": "Порт MQTT", "broker": "Брокер",
+    "mqtt_broker": "Брокер MQTT", "mqtt_prefix": "Префикс MQTT",
+    "device_id": "ID устройства", "wb_id": "ID на WB", "client_id": "ID клиента",
+    "mqtt_device": "Устройство MQTT", "mqtt_id": "ID MQTT", "mqtt_name": "Имя MQTT",
+    "enabled": "Включено", "debug": "Отладка", "version": "Версия протокола",
+    "protocol_version": "Версия протокола", "model": "Модель", "region": "Регион",
+    "timeout": "Таймаут", "interval": "Интервал", "poll_interval": "Интервал опроса",
+    "poll": "Опрос", "reconnect_interval": "Интервал переподключения",
+    "keepalive": "Keepalive", "poll_seconds": "Опрос, сек.", "mac": "MAC",
+    "local_key": "Локальный ключ", "localkey": "Локальный ключ",
+    "password": "Пароль", "passwd": "Пароль", "mqtt_password": "Пароль MQTT",
+    "token": "Токен", "api_key": "Ключ API", "username": "Логин",
+    "user": "Пользователь", "email": "Почта", "mqtt_user": "Пользователь MQTT",
+}
+HIDDEN = {"local_key", "localkey", "password", "passwd", "mqtt_password", "token",
+          "api_key", "username", "user", "email", "mqtt_user"}
+GROUPS = {"mqtt": "MQTT", "devices": "Устройства", "tvs": "Телевизоры", "tv": "TV",
+          "haier": "Haier", "tuya": "Tuya", "climates": "Климат", "ac": "Кондиционеры",
+          "connection": "Подключение", "settings": "Настройки", "broker": "Брокер"}
+
+
+def fields(doc):
+    values = []
+
+    def walk(obj, group, depth):
+        require(depth <= 16, "Слишком много уровней JSON")
+        if isinstance(obj, list):
+            for i, item in enumerate(obj):
+                walk(item, group + [str(i + 1)], depth + 1)
+        elif isinstance(obj, dict):
+            for i, (name, value) in enumerate(obj.items()):
+                low = name.lower().replace("-", "_")
+                if isinstance(value, (list, dict)):
+                    if low not in HIDDEN and not re.search("secret|pass|token|key|auth|credentials", low):
+                        walk(value, group + [GROUPS.get(low, "Группа " + str(i+1))], depth + 1)
+                    continue
+                base = re.sub("_(sec|seconds|s|ms)$", "", low)
+                if base not in LABEL_MAP or value is None:
+                    continue
+                hidden = base in HIDDEN
+                kind = {str: "text", int: "integer", float: "number", bool: "boolean"}[type(value)]
+                if hidden and kind != "text":
+                    continue
+                if kind == "text" and not hidden and (len(value) > 160 or re.search(r"[@/\\?=\r\n]", value)):
+                    continue
+                field = dict(index=len(values), group=" / ".join(group) or "Общие",
+                             label=LABEL_MAP[base], key=name, kind="secret" if hidden else kind,
+                             value=None if hidden else value)
+                values.append((field, obj, name, base))
+                require(len(values) <= 500, "Более 500 полей. Используйте файл на WB.")
+    walk(doc, [], 0)
+    return values
+
+
+def validate_value(field, base, value):
+    if field["kind"] == "secret":
+        require(type(value) is str and 0 < len(value) <= 2048 and "\0" not in value, "Проверьте новое значение")
+        return
+    require(type(value) == type(field["value"]), "Тип поля изменять нельзя")
+    if isinstance(value, str):
+        require(value.strip() and len(value) <= 160 and not re.search(r"[@/\\?=\x00-\x1f]", value),
+                "Проверьте текст поля")
+    if base in ("port", "mqtt_port"):
+        require(str(value).isascii() and str(value).isdigit() and 1 <= int(value) <= 65535, "Проверьте порт")
+    if base == "ip":
+        ipaddress.ip_address(value)
+    if base in ("mqtt_host", "host", "address", "mqtt_broker", "broker"):
+        require(isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9._:-]+", value), "Проверьте адрес")
+    if type(value) in (float, int):
+        require(math.isfinite(value) and 0 <= value <= 2147483647, "Число вне диапазона")
+
+
+def parse_config(raw):
+    def pairs(items):
+        data = dict(items)
+        require(len(data) == len(items), "Повторяющиеся ключи в config.json")
+        return data
+    doc = json.loads(raw, object_pairs_hook=pairs)
+    require(isinstance(doc, dict), "Ожидается объект JSON")
+    json.dumps(doc, allow_nan=False)
+    return doc
+
+
+def load_config(key):
+    live, _, _, unit = paths(key)
+    trusted(live)
+    path = live / "config.json"
+    script = live / SCRIPTS[key]
+    require(not unit.is_symlink() and unit.is_file() and not script.is_symlink() and script.is_file()
+            and not path.is_symlink() and path.is_file()
+            and path.stat().st_size <= 1024 * 1024, "Нужны служба, файл моста и config.json")
+    raw = path.read_bytes()
+    doc = parse_config(raw)
+    return path, raw, doc
+
+
+def plan_config(key, revision, changes):
+    path, raw, doc = load_config(key)
+    require(digest(raw) == revision, "Настройки изменились. Откройте заново.")
+    items = fields(doc)
+    diff = []
+    require(isinstance(changes, list) and 0 < len(changes) <= len(items), "Выберите изменения")
+    seen = set()
+    for change in changes:
+        require(isinstance(change, dict) and set(change) == {"index", "value"}, "Неверное поле")
+        i, value = change["index"], change["value"]
+        require(type(i) is int and 0 <= i < len(items) and i not in seen, "Неверный номер поля")
+        seen.add(i)
+        field, parent, name, base = items[i]
+        if field["kind"] == "number" and type(value) is int:
+            value = float(value)
+        validate_value(field, base, value)
+        if field["kind"] != "secret" and parent[name] == value:
+            continue
+        parent[name] = value
+        diff.append(dict(label=field["group"] + " · " + field["label"],
+                         before=field["value"], after=None if field["kind"] == "secret" else value))
+    require(diff, "Нет изменений")
+    updated = (json.dumps(doc, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode()
+    require(len(updated) <= 1024 * 1024, "Слишком большой файл")
+    return path, raw, updated, diff
+
+
+def connection(name):
+    try:
+        if ctl("is-active", name, check=False).returncode:
+            return "inactive"
+        pid = ctl("show", "-p", "MainPID", "--value", name).stdout.strip()
+        if not pid.isdigit() or int(pid) == 0:
+            return "unknown"
+        sockets = subprocess.check_output(["ss", "-Htnp", "state", "established"],
+                                          timeout=3, stderr=subprocess.DEVNULL, text=True)
+        return "tcp" if "pid=" + pid + "," in sockets else "none"
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return "unknown"
+
+
+def write_config(path, raw, owner):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        pending = Path(tmp.name)
+        try:
+            os.fchown(tmp.fileno(), owner.st_uid, owner.st_gid)
+            tmp.write(raw)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            tmp.close()
+            os.replace(pending, path)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
+def apply_config(key, revision, changes):
+    path, raw, updated, _ = plan_config(key, revision, changes)
+    unit = paths(key)[3].name
+    require(str(path.parent / SCRIPTS[key]) in ctl("show", "-p", "ExecStart", "--value", unit).stdout,
+            "Нестандартный запуск моста")
+    before = connection(unit)
+    active = ctl("is-active", unit, check=False).returncode == 0
+    backup = path.with_name(".wb-panel-config.previous")
+    require(not backup.is_symlink(), "Нестандартная резервная копия")
+    owner = path.stat()
+    changed = False
+    try:
+        if active:
+            ctl("stop", unit)
+        require(path.read_bytes() == raw, "Настройки изменились при остановке")
+        write_config(backup, raw, owner)
+        write_config(path, updated, owner)
+        changed = True
+        if active:
+            ctl("start", unit)
+            require(healthy(unit), "Ошибка запуска")
+            if before == "tcp":
+                for _ in range(10):
+                    if connection(unit) == "tcp":
+                        break
+                    time.sleep(1)
+                else:
+                    raise Failure("Соединение не восстановилось")
+    except Exception as error:
+        try:
+            if changed:
+                if active:
+                    ctl("stop", unit)
+                write_config(path, raw, owner)
+            if active:
+                ctl("start", unit)
+                require(healthy(unit), "Проверьте службу")
+        except Exception:
+            raise Failure("Проверьте резервную копию", 53) from error
+        raise Failure("Изменения отменены", 52) from error
+
+
+def request_path(ticket):
+    return DATA / "wb-svg-panel" / "data" / "bridge-pending" / ticket
+
+
+def apply_ticket(key, ticket):
+    require(re.fullmatch(r"[0-9a-f]{32}", ticket), "Неверный запрос")
+    path = request_path(ticket)
+    trusted(path.parent)
+    require(path.is_file() and not path.is_symlink() and path.stat().st_uid == os.geteuid()
+            and not path.stat().st_mode & 0o077 and path.stat().st_size <= 131072, "Нет запроса")
+    data = path.read_bytes()
+    path.unlink()
+    require(digest(data)[:32] == ticket, "Запрос изменён")
+    body = json.loads(data)
+    require(body["id"] == key and abs(time.time() - body["time"]) < 120, "Запрос устарел")
+    apply_config(key, body["revision"], body["changes"])
+
+
 def main():
     require(os.geteuid() == 0, "Нужны права root")
     os.umask(0o077)
@@ -298,7 +516,10 @@ def main():
             print("Пакет подготовлен. Откройте Расширения.")
             return
         key, action, revision = sys.argv[1].split("-")
-        deploy(key, action, revision)
+        if action == "edit":
+            apply_ticket(key, revision)
+        else:
+            deploy(key, action, revision)
 
 
 if __name__ == "__main__":

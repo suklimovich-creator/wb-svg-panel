@@ -56,3 +56,28 @@ bath.rooms.living='Ванна';
 for(const room of ['ванной','ванне','ванную','ванну']) {
   assert.strictEqual(parse('включи подсветку в '+room,bath).status,'ready');
 }
+const spots=JSON.parse(JSON.stringify(bath));
+spots.context=[];
+spots.elements.find(e=>e.room==='living').title='Споты';
+spots.elements.find(e=>e.room==='kitchen'&&e.type==='dimmer').title='Споты';
+for(const text of ['Включи споты ванна','Ванна включи споты','Споты в ванной включи',
+  'Включи в ванной споты','Ванная споты включить','в ванной включи споты']) {
+  const match=parse(text,spots);
+  assert.strictEqual(match.status,'ready',text);
+  assert.deepStrictEqual(match.items.map(x=>x.id),['library:lamp']);
+  assert.deepStrictEqual(match.items[0].args,{on:true});
+}
+for(const text of ['на сорок два процента споты ванна включи','ванна установи 42% споты','споты на 42% в ванной включи']){
+  const match=parse(text,spots);
+  assert.strictEqual(match.status,'ready',text);
+  assert.deepStrictEqual(match.items[0].args,{percent:42});
+}
+for(const text of ['не включи споты ванна','споты включи выключи ванна','включи споты ванна кухня',
+  'споты ванна включи 40% 50%','споты включи гараж','включи споты','споты включи ванна неизвестно'])
+  assert.deepStrictEqual(parse(text,spots).items,[],text);
+spots.context=['living','kitchen'];
+assert.strictEqual(parse('споты включи',spots).status,'ambiguous');
+spots.elements.find(e=>e.type==='dimmer').aliases.push('Споты ванна');
+assert.strictEqual(parse('Включи споты ванна',spots).status,'ambiguous');
+spots.rooms.kitchen='Ванная';
+assert.strictEqual(parse('Включи споты ванна',spots).status,'invalid');

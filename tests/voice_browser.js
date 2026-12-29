@@ -70,6 +70,16 @@ const assert = require('assert');
       await listen.tap();
       await p.evaluate(()=>window.recording.onerror({error:'network'}));
       assert((await f.locator('#notice').innerText()).includes('по сети'));
+      await listen.tap();
+      await p.evaluate(()=>{
+        const rec=window.recording;
+        rec.onresult({results:[Object.assign([{transcript:'Включи свет'}],{isFinal:false})]});
+        rec.stop=()=>rec.onerror({error:'aborted'});
+      });
+      await listen.tap();
+      assert.strictEqual(await f.locator('#phrase').inputValue(),'Включи свет');
+      assert((await f.locator('#notice').innerText()).includes('Черновик'));
+      assert.strictEqual(await f.locator('#result button').count(),0);
       await listen.tap();await listen.tap();
       assert.strictEqual(await listen.getAttribute('aria-pressed'),'false');
       await f.locator('#phrase').fill('Закрой шторы в спальне');

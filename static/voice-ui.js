@@ -103,6 +103,7 @@
       'audio-capture':['Микрофон не найден или занят.','Microphone unavailable or in use.'],
       'network':['Служба распознавания недоступна по сети.','Speech service network error.'],
       'language-not-supported':['Язык не поддерживается. Выберите другой язык.','Choose a supported language.'],
+      'aborted':['Запись прервана. Попробуйте диктовку с клавиатуры.','Recording interrupted. Try keyboard dictation.'],
       'no-speech':['Речь не обнаружена.','No speech detected.']
     };
     var pair=Object.prototype.hasOwnProperty.call(reasons,code)?reasons[code]:['Не удалось распознать речь.','Speech recognition failed.'];
@@ -120,10 +121,10 @@
     if(active){stop();return;}
     if(!data || listen.hidden)return;
     input.oninput();
-    var session;
+    var session,draft='';
     try{
       session=active=new Speech();
-      session.lang=language();session.continuous=false;session.interimResults=false;
+      session.lang=language();session.continuous=false;session.interimResults=true;
       session.onstart=function(){if(active===session){trace('start');notice.textContent=english()?'Listening…':'Слушаю…';}};
       session.onaudiostart=function(){
         if(active===session){
@@ -136,8 +137,13 @@
       session.onresult=function(e){
         if(active!==session)return;
         var result=e.results[e.resultIndex||0];
-        if(!result||result.isFinal===false||!result[0])return;
+        if(!result||!result[0])return;
         var phrase=result[0].transcript.trim();
+        if(result.isFinal===false){
+          draft=phrase.length<=200?phrase:'';
+          notice.textContent=draft;
+          return;
+        }
         resetSpeech();
         if(!phrase||phrase.length>200){notice.textContent='Скажите одну короткую команду.';return;}
         trace('result');input.value=phrase;
@@ -148,6 +154,10 @@
         if(active!==session)return;
         resetSpeech();
         speechError(e.error);
+        if(draft){
+          input.value=draft;
+          notice.textContent=english()?'Check draft before submitting.':'Черновик. Проверьте текст перед отправкой.';
+        }
       };
       session.onend=function(){
         if(active===session){trace('end-without-result');resetSpeech();notice.textContent='Не расслышал. Повторите или введите текст.';}

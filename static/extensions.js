@@ -563,10 +563,12 @@
     }
     button.onclick=function(){
       if(active){stopRecording();return;}
+      el('dictation-test').hidden=true;
       log.textContent='';el('voice-heard').textContent='';
       var started=Date.now();
       function step(text){node(log,'div',((Date.now()-started)/1000).toFixed(1)+' с · '+text);}
       function fail(code){
+        el('dictation-test').hidden=false;
         var tips={
           'not-allowed':'Проверьте разрешение на микрофон для сайта и браузера.',
           'service-not-allowed':'Браузер запретил службу речи. На iPhone проверьте Siri.',
@@ -574,14 +576,14 @@
           'network':'Проверьте доступ к службе речи через интернет.',
           'no-speech':'Речь не обнаружена. Скажите фразу после начала записи.',
           'language-not-supported':'Выберите другой язык.',
-          'aborted':'Браузер прервал запись.'
+          'aborted':'Браузер прервал сеанс. Попробуйте диктовку с клавиатуры.'
         };
         step(code);finish(Object.prototype.hasOwnProperty.call(tips,code)?tips[code]:'Повторите в обычной вкладке браузера.');
       }
       try{
         var rec=active=new Speech();
         rec.lang=el('language').value==='en'?'en-US':'ru-RU';
-        rec.continuous=false;rec.interimResults=false;
+        rec.continuous=false;rec.interimResults=true;
         step('Запрос микрофона · '+rec.lang);
         button.textContent='Остановить и распознать';
         rec.onstart=function(){if(active===rec)step('Распознавание началось');};
@@ -593,8 +595,12 @@
         rec.onresult=function(e){
           if(active!==rec)return;
           var row=e.results[e.resultIndex||0];
-          if(!row||row.isFinal===false||!row[0])return;
+          if(!row||!row[0])return;
           var text=row[0].transcript.trim();
+          if(row.isFinal===false){
+            el('voice-heard').textContent=text?'Черновик «'+text+'»':'';
+            return;
+          }
           if(!text){fail('no-speech');return;}
           el('voice-heard').textContent='Распознано «'+text+'»';
           step('Получен текст');finish('Команда не отправлена.');
@@ -605,6 +611,8 @@
     };
     function cancel(){
       if(active)finish('Проверка остановлена.');
+      el('dictation-test').querySelector('input').value='';
+      el('dictation-test').hidden=true;
       el('voice-heard').textContent='';
     }
     document.addEventListener('visibilitychange',function(){if(document.hidden)cancel();});

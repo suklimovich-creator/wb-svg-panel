@@ -41,6 +41,19 @@ const base='http://127.0.0.1:8878/';
     assert(await p.evaluate(()=>window.probe.stopped),'stop() missing');
     await p.getByText('Распознано «Проверка речи»').waitFor();
     assert((await p.innerText('#voice-events')).includes('Команда не отправлена'));
+    for(const text of ['','Включи']){
+      await p.tap('#voice-probe');
+      await p.evaluate(text=>{
+        const rec=window.probe;
+        if(!rec.interimResults)throw Error('interim disabled');
+        rec.onstart();rec.onaudiostart();
+        if(text)rec.onresult({results:[Object.assign([{transcript:text}],{isFinal:false})]});
+        rec.stop=()=>rec.onerror({error:'aborted'});
+      },text);
+      await p.tap('#voice-probe');
+      assert(await p.isVisible('#dictation-test input'));
+      assert.strictEqual(await p.innerText('#voice-heard'),text?'Черновик «Включи»':'');
+    }
     await p.goto(base);
     await p.getByText('Расширения',{exact:true}).tap();
     await p.waitForSelector('#admin');

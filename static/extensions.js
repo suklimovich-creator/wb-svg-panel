@@ -865,7 +865,7 @@
     ext('vosk',value,function(r){
       el('vosk-local').hidden=!!r.ready||!!r.progress;
       button.disabled=!!r.progress;
-      button.textContent=r.ready?'Удалить Vosk с WB':'Скачать через интернет';
+      button.textContent=r.ready?'Удалить Vosk с WB':'Установить автоматически';
       button.className=r.ready?'minor':'';
       el('vosk-open').hidden=!r.ready;
       el('vosk-link').href=r.ready?'vosk':'#vosk-setup';
@@ -874,7 +874,7 @@
       note('vosk-status',r.problem||r.progress,!!r.problem);
       if(r.progress)voskPoll=setTimeout(function(){if(ticket===epoch)voskState(null);},2500);
       button.onclick=function(){
-        var text=r.ready?'Удалить библиотеку и модель Vosk с WB? Кэш телефона сохранится.':'Загрузить библиотеку и модель с npm и alphacephei.com на WB (около 49 МБ)?';
+        var text=r.ready?'Удалить библиотеку и модель Vosk с WB? Кэш телефона сохранится.':'Загрузить Vosk на WB с GitHub Releases (около 50 МБ)? При сбое будут использованы официальные источники и зеркала.';
         if(confirm(text))voskState({action:r.ready?'remove':'install',confirm:true});
       };
     },'vosk-status',button);

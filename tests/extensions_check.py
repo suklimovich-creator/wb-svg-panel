@@ -308,11 +308,18 @@ class Inline:
 
 with patch.object(vosk_lab.threading, "Thread", Inline), patch.object(vosk_lab, "ENGINE", spec("js")), \
      patch.object(vosk_lab, "MODEL", spec("ru")), patch.object(vosk_lab.urllib.request, "urlopen") as opener:
-    opener.side_effect=lambda url,timeout: io.BytesIO(b"0"*len(parts[url]))
+    opener.side_effect=lambda url,timeout: io.BytesIO(b"bad")
+
     assert post("vosk", {"action":"install","confirm":True})["problem"]
     assert not vosk_lab.ready(cfg)
-    opener.side_effect=lambda url,timeout: io.BytesIO(parts[url])
+    def official(url,timeout):
+        if url == vosk_lab.RELEASE_URL:
+            raise TimeoutError()
+        return io.BytesIO(parts[url])
+    opener.reset_mock()
+    opener.side_effect=official
     assert post("vosk", {"action":"install","confirm":True})["ready"]
+    assert [c.args[0] for c in opener.call_args_list]==[vosk_lab.RELEASE_URL,"js","ru"]
     prefix="/vosk-assets/"+vosk_lab.BUNDLE+"/"
     assert client.get(prefix+"vosk.js").data == b"fixture-js"
     assert b"vosk-lab.js" in client.get("/vosk").data
@@ -322,6 +329,15 @@ with patch.object(vosk_lab.threading, "Thread", Inline), patch.object(vosk_lab, 
         assert pack.extractfile("model/am/final.mdl").read()==b"fixture-model"
     assert not post("vosk", {"action":"remove","confirm":True})["ready"]
     assert client.get(prefix+"vosk.js").status_code == 404
+
+    with patch.object(vosk_lab, "JS_MIRROR", ("mirror", 2, hashlib.sha256(b"JS").hexdigest())):
+        opener.reset_mock()
+        opener.side_effect=lambda url,timeout: io.BytesIO(
+            {"mirror":b"JS",vosk_lab.RU_MIRROR:parts["ru"]}.get(url,b"bad"))
+        assert post("vosk", {"action":"install","confirm":True})["ready"]
+        assert [c.args[0] for c in opener.call_args_list]==[vosk_lab.RELEASE_URL,"js","mirror","ru",vosk_lab.RU_MIRROR]
+        assert client.get(prefix+"vosk.js").data==b"JS"
+        assert not post("vosk", {"action":"remove","confirm":True})["ready"]
 
 # Offline installer only accepts the trusted bundle, in order, from an admin.
 def upload_part(offset, payload, upload_id="", status=200, h=headers):
@@ -339,6 +355,11 @@ offline = buf.getvalue()
 split = len(offline)-16
 with patch.object(vosk_lab, "CHUNK", split), patch.object(vosk_lab, "ZIP_SIZE", len(offline)), \
      patch.object(vosk_lab, "ZIP_SHA256", hashlib.sha256(offline).hexdigest()):
+    with patch.object(vosk_lab.urllib.request, "urlopen",return_value=io.BytesIO(offline)) as req:
+        vosk_lab._install(cfg)
+        req.assert_called_once_with(vosk_lab.RELEASE_URL,timeout=45)
+        assert vosk_lab.ready(cfg)
+        assert not post("vosk", {"action":"remove","confirm":True})["ready"]
     upload_part(0, offline[:split], status=403, h={})
     upload_part(0, offline, status=422)
     upload_id=upload_part(0, offline[:split])["upload_id"]

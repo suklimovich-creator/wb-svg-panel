@@ -1,5 +1,6 @@
 """Optional, pinned browser assets. No audio or speech decoding on the controller."""
 import hashlib
+import http.client
 from pathlib import Path
 import secrets
 import shutil
@@ -56,6 +57,33 @@ def download(spec, path):
             raise ValueError("checksum")
 
 
+# Pin the asset version independently of panel updates.
+RELEASE_URL = "https://github.com/suklimovich-creator/wb-svg-panel/releases/download/v2.15.0/vosk-ru.zip"
+JS_MIRROR = ("https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js",
+             5804767, "29504515526e974f4cb053cf08811c4de5fb2a74007c0a5a957db50eaa8d5d0c")
+RU_MIRROR = ("https://huggingface.co/rhasspy/vosk-models/resolve/"
+             "e7ac2109d134b5f2404ba95389b2fb51916d4cab/ru/vosk-model-small-ru-0.22.zip")
+
+
+def _try_source(label, spec, path, errors):
+    global _progress
+    _progress = "Загружаю Vosk · " + label
+    try:
+        download(spec, path)
+        return True
+    except (OSError, ValueError, http.client.HTTPException) as exc:
+        path.unlink(missing_ok=True)
+        if isinstance(exc, OSError) and exc.errno in (13, 28, 30):
+            raise
+        why = "размер или SHA-256" if isinstance(exc, ValueError) else type(exc).__name__
+        errors.append(label + " (" + why + ")")
+        return False
+
+
+class SourcesUnavailable(Exception):
+    pass
+
+
 def prepare(cfg):
     global _progress
     base = directory(cfg)
@@ -64,15 +92,24 @@ def prepare(cfg):
         raise OSError("space")
     with tempfile.TemporaryDirectory(dir=base, prefix=".vosk-") as tmp:
         folder = Path(tmp)
+        errors = []
+        bundle = folder / "vosk-ru.zip"
+        if _try_source("GitHub Releases", (RELEASE_URL, ZIP_SIZE, ZIP_SHA256), bundle, errors):
+            _progress = "Распаковываю проверенный архив…"
+            with bundle.open("rb") as stream:
+                _unpack(base, stream)
+            return
         stage = folder / "bundle"
         stage.mkdir()
-        _progress = "Загружаю библиотеку Vosk…"
-        download(ENGINE, folder / "engine.tgz")
-        with tarfile.open(folder / "engine.tgz") as src:
-            with src.extractfile("package/dist/vosk.js") as js, (stage / FILES[0]).open("xb") as out:
-                shutil.copyfileobj(js, out)
-        _progress = "Загружаю русскую модель · 46 МБ…"
-        download(MODEL, folder / "ru.zip")
+        if _try_source("npm", ENGINE, folder / "engine.tgz", errors):
+            with tarfile.open(folder / "engine.tgz") as src:
+                with src.extractfile("package/dist/vosk.js") as js, (stage / FILES[0]).open("xb") as out:
+                    shutil.copyfileobj(js, out)
+        elif not _try_source("jsDelivr", JS_MIRROR, stage / FILES[0], errors):
+            raise SourcesUnavailable(", ".join(errors))
+        if not _try_source("Alpha Cephei", MODEL, folder / "ru.zip", errors):
+            if not _try_source("Hugging Face", (RU_MIRROR, *MODEL[1:]), folder / "ru.zip", errors):
+                raise SourcesUnavailable(", ".join(errors))
         _progress = "Готовлю модель для браузера…"
         with zipfile.ZipFile(folder / "ru.zip") as src, tarfile.open(
                 stage / FILES[1], "w:gz", compresslevel=1, format=tarfile.USTAR_FORMAT) as out:
@@ -95,6 +132,8 @@ def _install(cfg):
     global _progress, _error
     try:
         prepare(cfg)
+    except SourcesUnavailable as exc:
+        _error = "Не удалось загрузить Vosk. " + str(exc) + ". Выберите «Установить из файла»."
     except ValueError:
         _error = "Контрольная сумма или размер не совпали. Файлы отклонены."
     except Exception as exc:

@@ -10,6 +10,7 @@
 <p>WB SVG Panel · {{version}}</p>
 <details id="voice-diagnostic">
 <summary>Диагностика микрофона и речи</summary>
+<p><a id="vosk-link" href="{{'vosk' if vosk_ready else '#vosk-setup'}}">Vosk · проверка на телефоне {% if not vosk_ready %}— установить{% endif %} ›</a></p>
 <p id="voice-environment"></p><p id="voice-permission"></p>
 <details><summary>Журнал микрофона</summary>
 <small>Последние 4 запуска с панели. Время в мс от нажатия.</small>
@@ -42,6 +43,15 @@
 </section>
 <div class="spread" id="session" hidden><span>Вход на 15 минут</span><button class="minor" id="exit">Выйти</button></div>
 <p role="status" id="status"></p>
+<section id="vosk-setup">
+<h2>Vosk · русский язык</h2>
+<p>Эксперимент для проверки речи на телефоне. Команды не выполняются.</p>
+<p id="vosk-access">{% if vosk_ready %}Модель установлена.{% else %}Для разовой установки войдите с ключом администратора по HTTPS. WB загрузит с npm и alphacephei.com около 49 МБ. Нужно 150 МБ свободного места.{% endif %}</p>
+<a id="vosk-open" href="vosk" {% if not vosk_ready %}hidden{% endif %}>Открыть стенд Vosk ›</a>
+<div id="vosk-tools" hidden>
+<button type="button" id="vosk-action" disabled>Установить Vosk</button>
+<p id="vosk-status" role="status"></p>
+</div></section>
 <section id="registration" hidden>
 <h2>Регистрация этого устройства</h2>
 <p>Только для стартовой панели и комнат по умолчанию. Управлять с телефона можно без регистрации.</p>

@@ -272,6 +272,57 @@ with patch.object(policy, "values", ["example-value"]):
     assert journal.clean("value example-value", policy)==journal.HIDDEN
     assert "EVP lib" in journal.clean("SSL_do_handshake() failed (EVP lib)", policy)
 
+# Optional Vosk assets: no network or recognition on the controller.
+from wbpanel import vosk_lab
+import io
+import tarfile
+import zipfile
+import hashlib
+post("vosk", {"action":"install","confirm":True}, 403, {})
+post("vosk", {"action":"install","confirm":False}, 422)
+post("vosk", {"action":"install","confirm":True,"url":"bad"}, 422)
+assert not post("vosk")["ready"]
+assert client.get("/vosk").status_code == 200
+assert b"vosk-lab.js" not in client.get("/vosk").data
+def archive(name, content):
+    result = io.BytesIO()
+    if name.endswith(".js"):
+        with tarfile.open(fileobj=result, mode="w:gz") as out:
+            item = tarfile.TarInfo(name)
+            item.size = len(content)
+            out.addfile(item, io.BytesIO(content))
+    else:
+        with zipfile.ZipFile(result, "w") as out:
+            out.writestr("ru/am/", b"")
+            out.writestr(name, content)
+    return result.getvalue()
+
+parts = {"js":archive("package/dist/vosk.js", b"fixture-js"), "ru":archive("ru/am/final.mdl", b"fixture-model")}
+def spec(k):
+    return k, len(parts[k]), hashlib.sha256(parts[k]).hexdigest()
+class Inline:
+    def __init__(self, target, args, **kw):
+        self.target, self.args = target, args
+    def start(self):
+        self.target(*self.args)
+
+with patch.object(vosk_lab.threading, "Thread", Inline), patch.object(vosk_lab, "ENGINE", spec("js")), \
+     patch.object(vosk_lab, "MODEL", spec("ru")), patch.object(vosk_lab.urllib.request, "urlopen") as opener:
+    opener.side_effect=lambda url,timeout: io.BytesIO(b"0"*len(parts[url]))
+    assert post("vosk", {"action":"install","confirm":True})["problem"]
+    assert not vosk_lab.ready(cfg)
+    opener.side_effect=lambda url,timeout: io.BytesIO(parts[url])
+    assert post("vosk", {"action":"install","confirm":True})["ready"]
+    prefix="/vosk-assets/"+vosk_lab.BUNDLE+"/"
+    assert client.get(prefix+"vosk.js").data == b"fixture-js"
+    assert b"vosk-lab.js" in client.get("/vosk").data
+    assert client.get(prefix+"extensions-admin.key").status_code == 404
+    with tarfile.open(fileobj=io.BytesIO(client.get(prefix+"ru-022.tar.gz").data)) as pack:
+        assert pack.getmember("model/am").isdir()
+        assert pack.extractfile("model/am/final.mdl").read()==b"fixture-model"
+    assert not post("vosk", {"action":"remove","confirm":True})["ready"]
+    assert client.get(prefix+"vosk.js").status_code == 404
+
 post("voice",status=403,h={})
 post("key",status=403,h=dict(headers,Origin="https://invalid.example"))
 with patch.object(extensions.local_https,"interfaces",return_value={}), patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,

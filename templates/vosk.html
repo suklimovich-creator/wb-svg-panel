@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Проверка Vosk · WB</title>
+<link rel="stylesheet" href="static/extensions.css?v={{version}}">
+<style>
+#phrase{font-size:22px;min-height:2em;margin:12px 0}
+#run,meter{width:100%}#run{font-size:18px;min-height:54px}
+meter{height:20px}#run[aria-pressed=true]{background:#a63624}
+#rounds{padding-left:22px}#rounds li{margin:8px 0}#state{min-height:1.5em}
+</style></head>
+<body><header><a href="extensions#voice-diagnostic">‹ Проверка микрофона</a><a href="./">Все панели</a></header>
+<main><h1>Vosk · русский язык</h1>
+<p>Распознавание на этом устройстве. Стенд не управляет домом. Звук и текст на сервер не отправляются.</p>
+{% if not ready %}
+<section><h2>Нужна модель</h2><p>Один раз войдите в «Расширения» с ключом администратора и установите Vosk на WB.</p>
+<a href="extensions#vosk-setup">К установке ›</a></section>
+{% else %}
+<section>
+<label>Словарь<select id="words"><option value="home">Команды дома</option><option value="free">Свободная речь</option></select></label>
+<p id="examples">Попробуйте «Включи свет», «Выключи свет в спальне» или «Открой шторы». Ограниченный словарь может подобрать похожую фразу.</p>
+<div id="phrase" aria-live="polite"></div>
+<meter min="-90" max="0" value="-90" id="level" aria-label="Уровень микрофона"></meter>
+<p role="status" id="state">Загружаю модель с WB… При первом открытии около 54 МБ.</p>
+<button id="run" type="button" disabled aria-pressed="false">Загрузка…</button>
+<p id="help">Одна фраза за нажатие. Сделайте паузу или нажмите «Завершить». Лимит записи — 10 секунд.</p>
+</section>
+<section><div class="spread"><h2 id="count">Попытки · 0</h2><button class="minor" id="clear" type="button">Очистить</button></div>
+<p>Последние 30 попыток. Указано время записи. При ручном завершении отдельно показано ожидание результата.</p>
+<ol id="rounds" reversed></ol></section>
+<p>vosk-browser 0.0.8 · vosk-model-small-ru-0.22 · Apache 2.0</p>
+<script src="vosk-assets/{{bundle}}/vosk.js" integrity="sha256-KVBFFVJul09MsFPPCIEcTeX7KnQAfApalX21DqqNXQw="></script>
+<script id="lab" data-url="vosk-assets/{{bundle}}/ru-022.tar.gz" data-worklet="static/vosk-input.js?v={{version}}" src="static/vosk-lab.js?v={{version}}"></script>
+{% endif %}
+</main></body></html>

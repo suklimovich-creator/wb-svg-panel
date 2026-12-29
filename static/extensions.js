@@ -813,6 +813,26 @@
     if(!window.isSecureContext&&!lan){note('status','Для входа откройте страницу через HTTPS или SSH-туннель на localhost.',true);return;}
     epoch++;start(el('admin').value.trim());
   };
+  var voskPoll;
+  function voskState(value){
+    var button=el('vosk-action'), ticket=epoch;
+    clearTimeout(voskPoll);
+    ext('vosk',value,function(r){
+      button.disabled=!!r.progress;
+      button.textContent=r.ready?'Удалить Vosk с WB':'Установить Vosk';
+      button.className=r.ready?'minor':'';
+      el('vosk-open').hidden=!r.ready;
+      el('vosk-link').href=r.ready?'vosk':'#vosk-setup';
+      el('vosk-link').textContent=r.ready?'Открыть стенд Vosk ›':'Vosk · установить на WB ›';
+      el('vosk-access').textContent=r.ready?'Модель установлена. Для проверки вход не требуется.':'Для установки нужно 150 МБ свободного места на WB.';
+      note('vosk-status',r.problem||r.progress,!!r.problem);
+      if(r.progress)voskPoll=setTimeout(function(){if(ticket===epoch)voskState(null);},2500);
+      button.onclick=function(){
+        var text=r.ready?'Удалить библиотеку и модель Vosk с WB? Кэш телефона сохранится.':'Загрузить библиотеку и модель с npm и alphacephei.com на WB (около 49 МБ)?';
+        if(confirm(text))voskState({action:r.ready?'remove':'install',confirm:true});
+      };
+    },'vosk-status',button);
+  }
   function start(value){
     admin=value;
     ext('session',null,function(r){
@@ -820,6 +840,8 @@
       setTimeout(function(){location.reload();},r.seconds*1000+1000);
       el('login').hidden=true;
       el('session').hidden=false;
+      if(window.isSecureContext){el('vosk-tools').hidden=false;voskState(null);}
+      if(location.hash==='#vosk-setup')el('vosk-setup').scrollIntoView();
       runtime(r);
       ext('voice',null,render,'status');
       services();
@@ -837,6 +859,7 @@
   }
   else start('');
   function logout(){
+    clearTimeout(voskPoll);el('vosk-tools').hidden=true;
     el('more-logs').hidden=true;el('extra-logs').textContent='';
     el('ota-box').hidden=true;el('ota-list').textContent='';
     epoch++;el('bridge-box').hidden=true;el('bridge-list').textContent='';el('tls-info').hidden=true;el('services').textContent='';el('ops-help').hidden=true;admin='';el('admin').value='';

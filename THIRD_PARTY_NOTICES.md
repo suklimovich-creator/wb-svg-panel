@@ -23,3 +23,17 @@ Flask, Jinja2, PyYAML, paho-mqtt, Pillow и другие внешние паке
 приложите соответствующие лицензии и выполните условия каждого компонента.
 Уведомления для прошивки экрана ведутся в
 [esp32-panel](https://github.com/suklimovich-creator/esp32-panel/blob/main/THIRD_PARTY_NOTICES.md).
+
+## Дополнительный стенд Vosk
+
+Устанавливается отдельно по запросу администратора. Бинарные файлы в репозиторий не входят.
+
+- [vosk-browser 0.0.8](https://github.com/ccoreilly/vosk-browser) ·
+  [пакет npm](https://www.npmjs.com/package/vosk-browser/v/0.0.8) · Apache-2.0.
+  В браузер передаётся исходный файл dist/vosk.js из пакета, без изменений.
+- [vosk-model-small-ru-0.22](https://alphacephei.com/vosk/models) · Alpha Cephei · Apache-2.0.
+  Исходный ZIP перепаковывается в tar.gz с каталогом model/ для загрузчика WebAssembly.
+  Содержимое модели и её README сохраняется.
+
+[Текст Apache License 2.0](LICENSE). Адреса и контрольные суммы исходных пакетов
+закреплены в wbpanel/vosk_lab.py.

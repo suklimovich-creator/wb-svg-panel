@@ -656,6 +656,30 @@ def extensions_page():
     return page()
 
 
+@app.route("/vosk")
+def vosk_page():
+    from . import vosk_lab
+    return Response(web._template("vosk.html").render(
+        version=__version__, ready=vosk_lab.ready(web.config), bundle=vosk_lab.BUNDLE),
+        headers={"X-Frame-Options": "SAMEORIGIN", "Cache-Control": "no-store"})
+
+
+@app.route("/vosk-assets/<bundle>/<name>")
+def vosk_asset(bundle, name):
+    from flask import abort, send_file
+    from . import vosk_lab
+    if bundle != vosk_lab.BUNDLE:
+        abort(404)
+    path = vosk_lab.asset(web.config, name)
+    if not path:
+        abort(404)
+    mime = "application/javascript" if name == "vosk.js" else "application/octet-stream"
+    result = send_file(str(path), mimetype=mime, conditional=True)
+    result.headers["X-Content-Type-Options"] = "nosniff"
+    result.headers["Cache-Control"] = "private, max-age=86400"
+    return result
+
+
 @app.route("/integrations/mcp", methods=["GET", "POST"])
 def mcp_diagnostics():
     from .mcp_admin import status, manage, enabled as is_enabled

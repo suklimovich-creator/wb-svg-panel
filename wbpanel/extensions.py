@@ -27,7 +27,7 @@ from .merge_plan import snapshot
 from .web_editor import _payload, _route, _service
 
 from .service_ops import UNITS
-from . import service_journal
+from . import service_journal, vosk_lab
 from . import bridge_manager as bridges
 
 STATES = {"active": "Работает", "inactive": "Остановлена", "failed": "Ошибка",
@@ -380,7 +380,7 @@ def save(body, model):
 def page():
     cfg = web.config
     if request.method == "GET":
-        return Response(web._template("extensions.html").render(version=__version__, lan=bool(display_access.lan_scope()),
+        return Response(web._template("extensions.html").render(version=__version__, vosk_ready=vosk_lab.ready(cfg), lan=bool(display_access.lan_scope()),
             local_admin="WB_MCP_ADMIN" not in os.environ, runtime=mcp_admin.status()),
             headers={"X-Frame-Options": "SAMEORIGIN", "Cache-Control":"no-store"})
     key = extension_keys.admin(cfg)
@@ -395,6 +395,15 @@ def page():
         return {"runtime": mcp_admin.status(), "seconds": seconds}
     if op == "pair" and display_access.admin_scope() != "secure":
         reject("Привязка с ключом требует HTTPS. Для HTTP выберите «Как на панели».")
+    if op == "vosk":
+        action = body["settings"]
+        if display_access.admin_scope() != "secure":
+            reject("Управление файлами Vosk доступно по HTTPS или с самого WB.")
+        if action is None:
+            return vosk_lab.manage(cfg, "status")
+        if action not in ({"action":"install","confirm":True}, {"action":"remove","confirm":True}) or action["confirm"] is not True:
+            reject("Подтвердите установку или удаление Vosk.")
+        return vosk_lab.manage(cfg, action["action"])
     if op == "register":
         return register_browser(cfg, body["settings"])
     if op == "tls":

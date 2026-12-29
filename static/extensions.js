@@ -813,13 +813,59 @@
     if(!window.isSecureContext&&!lan){note('status','Для входа откройте страницу через HTTPS или SSH-туннель на localhost.',true);return;}
     epoch++;start(el('admin').value.trim());
   };
-  var voskPoll;
+  var voskPoll,voskRequest;
+  el('vosk-pick').onclick=function(){el('vosk-file').click();};
+  el('vosk-file').onchange=function(){
+    var file=this.files[0],ticket=epoch,bar=el('vosk-progress'),offset=0,upload_id='';
+    this.value='';
+    if(!file||voskRequest)return;
+    if(file.size!==bar.max){
+      note('vosk-status','Нужен оригинальный vosk-ru.zip (50 366 579 байт). Не распаковывайте его.',true);
+      return;
+    }
+    clearTimeout(voskPoll);
+    function done(error){
+      voskRequest=null;
+      el('vosk-pick').disabled=el('vosk-action').disabled=false;
+      bar.hidden=true;
+      if(error)note('vosk-status',error,true);
+      else voskState(null);
+    }
+    function send(){
+      var x=voskRequest=new XMLHttpRequest(),end=Math.min(offset+524288,file.size);
+      bar.value=offset;
+      note('vosk-status',end===file.size?'Проверяю архив и устанавливаю…':'Передано на WB · '+Math.floor(100*offset/file.size)+' %');
+      x.open('POST','extensions');
+      x.timeout=90000;
+      x.setRequestHeader('Content-Type','application/octet-stream');
+      x.setRequestHeader('X-WB-Editor','1');
+      x.setRequestHeader('X-WB-Session','1');
+      x.setRequestHeader('X-Vosk-Offset',String(offset));
+      if(upload_id)x.setRequestHeader('X-Vosk-Upload',upload_id);
+      x.onloadend=function(){
+        if(ticket!==epoch||x!==voskRequest)return;
+        var r;
+        try{r=JSON.parse(x.responseText);}catch(ignore){}
+        if(x.status===403)return done('Сеанс истёк. Войдите заново и повторите загрузку.');
+        if(x.status!==200||!r||r.offset!==end||!r.upload_id||r.ready!==(end===file.size)){
+          return done(r&&r.error&&r.error.message||'Ошибка загрузки. Обновите страницу и проверьте установку.');
+        }
+        upload_id=r.upload_id;offset=end;
+        if(r.ready)done();else send();
+      };
+      x.send(file.slice(offset,end));
+    }
+    bar.hidden=false;
+    el('vosk-pick').disabled=el('vosk-action').disabled=true;
+    send();
+  };
   function voskState(value){
     var button=el('vosk-action'), ticket=epoch;
     clearTimeout(voskPoll);
     ext('vosk',value,function(r){
+      el('vosk-local').hidden=!!r.ready||!!r.progress;
       button.disabled=!!r.progress;
-      button.textContent=r.ready?'Удалить Vosk с WB':'Установить Vosk';
+      button.textContent=r.ready?'Удалить Vosk с WB':'Скачать через интернет';
       button.className=r.ready?'minor':'';
       el('vosk-open').hidden=!r.ready;
       el('vosk-link').href=r.ready?'vosk':'#vosk-setup';
@@ -859,6 +905,8 @@
   }
   else start('');
   function logout(){
+    if(voskRequest){var pending=voskRequest;voskRequest=null;pending.abort();}
+    el('vosk-pick').disabled=false;el('vosk-progress').hidden=true;
     clearTimeout(voskPoll);el('vosk-tools').hidden=true;
     el('more-logs').hidden=true;el('extra-logs').textContent='';
     el('ota-box').hidden=true;el('ota-list').textContent='';

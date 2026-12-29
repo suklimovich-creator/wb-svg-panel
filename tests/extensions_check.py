@@ -323,6 +323,38 @@ with patch.object(vosk_lab.threading, "Thread", Inline), patch.object(vosk_lab, 
     assert not post("vosk", {"action":"remove","confirm":True})["ready"]
     assert client.get(prefix+"vosk.js").status_code == 404
 
+# Offline installer only accepts the trusted bundle, in order, from an admin.
+def upload_part(offset, payload, upload_id="", status=200, h=headers):
+    r = client.post("/extensions", data=payload, content_type="application/octet-stream",
+                    headers={**h, "X-Vosk-Offset":str(offset), "X-Vosk-Upload":upload_id})
+    assert r.status_code == status, (r.status_code, r.data[:200])
+    return r.json
+
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w") as z:
+    for name in vosk_lab.FILES:
+        z.writestr("data/" + vosk_lab.BUNDLE + "/" + name, b"fixture")
+    z.writestr("__main__.py", b"raise RuntimeError")
+offline = buf.getvalue()
+split = len(offline)-16
+with patch.object(vosk_lab, "CHUNK", split), patch.object(vosk_lab, "ZIP_SIZE", len(offline)), \
+     patch.object(vosk_lab, "ZIP_SHA256", hashlib.sha256(offline).hexdigest()):
+    upload_part(0, offline[:split], status=403, h={})
+    upload_part(0, offline, status=422)
+    upload_id=upload_part(0, offline[:split])["upload_id"]
+    upload_part(split, offline[split:], "wrong", 422)
+    upload_part(split, b"X"*16, upload_id, 422)
+    assert not vosk_lab.ready(cfg)
+    upload_id=upload_part(0, offline[:split])["upload_id"]
+    with patch.object(vosk_lab.time, "monotonic", return_value=float("inf")):
+        vosk_lab._expire(upload_id)
+    upload_part(split, offline[split:], upload_id, 422)
+    upload_id=upload_part(0, offline[:split])["upload_id"]
+    assert upload_part(split, offline[split:], upload_id)["ready"]
+    assert sorted(x.name for x in vosk_lab.asset(cfg,"vosk.js").parent.iterdir()) == sorted(vosk_lab.FILES)
+    upload_part(0, offline[:split], status=422)
+    assert not post("vosk", {"action":"remove","confirm":True})["ready"]
+
 post("voice",status=403,h={})
 post("key",status=403,h=dict(headers,Origin="https://invalid.example"))
 with patch.object(extensions.local_https,"interfaces",return_value={}), patch.object(subprocess,"run",return_value=subprocess.CompletedProcess([],0,

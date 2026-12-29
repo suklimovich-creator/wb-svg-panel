@@ -1,7 +1,9 @@
 """Optional, pinned browser assets. No audio or speech decoding on the controller."""
 import hashlib
 from pathlib import Path
+import secrets
 import shutil
+import time
 import tarfile
 import tempfile
 import threading
@@ -106,9 +108,11 @@ def manage(cfg, action):
     global _progress, _error
     with _lock:
         if not _progress and action == "install" and not ready(cfg):
+            _discard()
             _progress, _error = "Подготовка…", ""
             threading.Thread(target=_install, args=(cfg,), daemon=True).start()
         elif not _progress and action == "remove":
+            _discard()
             _error = ""
             try:
                 for name in FILES:
@@ -121,3 +125,81 @@ def manage(cfg, action):
             except OSError:
                 _error = "Не удалось удалить файлы Vosk."
         return {"ready": ready(cfg), "progress": _progress, "problem": _error}
+
+
+# Offline bundle for 2.14.0. Never execute its installer or extract arbitrary paths.
+ZIP_SIZE = 50366579
+ZIP_SHA256 = "0ac1deb9cebbffd44c143a53e015f059143de571c3c67a49de04fd13c319e3ad"
+CHUNK = 512 * 1024
+_upload = None
+
+
+def _discard():
+    global _upload
+    if _upload:
+        _upload["file"].close()
+        _upload = None
+
+
+def _expire(upload_id):
+    with _lock:
+        if _upload and _upload["id"] == upload_id:
+            remaining = _upload["until"] - time.monotonic()
+            if remaining <= 0:
+                _discard()
+            else:
+                _schedule(upload_id, remaining)
+
+
+def _schedule(upload_id, delay):
+    timer = threading.Timer(delay, _expire, args=(upload_id,))
+    timer.daemon = True
+    timer.start()
+
+
+def _unpack(base, stream):
+    stream.seek(0)
+    with zipfile.ZipFile(stream) as archive, tempfile.TemporaryDirectory(dir=base, prefix=".vosk-") as tmp:
+        stage = Path(tmp) / BUNDLE
+        stage.mkdir()
+        for name in FILES:
+            with archive.open("data/" + BUNDLE + "/" + name) as src, (stage / name).open("xb") as out:
+                shutil.copyfileobj(src, out, length=131072)
+        stage.rename(base / BUNDLE)
+
+
+def upload(cfg, offset, upload_id, data):
+    global _upload, _error
+    if (offset < 0 or offset >= ZIP_SIZE or offset % CHUNK
+            or len(data) != min(CHUNK, ZIP_SIZE - offset)):
+        raise ValueError("Неверный размер или номер части ZIP.")
+    with _lock:
+        if _progress or ready(cfg):
+            raise ValueError("Установка уже идёт или Vosk установлен. Обновите страницу.")
+        base = directory(cfg)
+        if offset == 0:
+            _discard()
+            base.mkdir(exist_ok=True)
+            if shutil.disk_usage(base).free < 150 * 1024**2:
+                raise ValueError("Нужно 150 МБ свободного места на WB.")
+            upload_id = secrets.token_hex(16)
+            _upload = dict(id=upload_id, file=tempfile.TemporaryFile(dir=base),
+                           sha=hashlib.sha256(), until=time.monotonic()+120)
+            _schedule(upload_id, 120)
+            _error = ""
+        if not _upload or upload_id != _upload["id"] or offset != _upload["file"].tell():
+            raise ValueError("Загрузка прервана. Выберите архив заново.")
+        end = offset + len(data)
+        try:
+            _upload["until"] = time.monotonic()+120
+            _upload["file"].write(data)
+            _upload["sha"].update(data)
+            if end == ZIP_SIZE:
+                if _upload["sha"].hexdigest() != ZIP_SHA256:
+                    raise ValueError("Контрольная сумма не совпала. Нужен исходный vosk-ru.zip.")
+                _unpack(base, _upload["file"])
+                _discard()
+            return {"upload_id": upload_id, "offset": end, "ready": end == ZIP_SIZE}
+        except Exception:
+            _discard()
+            raise

@@ -24,7 +24,7 @@ from .editor_operations import _node_at
 from .editor_revisions import Conflict
 from .editor_service import EditorError, SecretPolicy
 from .merge_plan import snapshot
-from .web_editor import _payload, _route, _service
+from .web_editor import _origin_allowed, _payload, _route, _service
 
 from .service_ops import UNITS
 from . import service_journal, vosk_lab
@@ -384,6 +384,21 @@ def page():
             local_admin="WB_MCP_ADMIN" not in os.environ, runtime=mcp_admin.status()),
             headers={"X-Frame-Options": "SAMEORIGIN", "Cache-Control":"no-store"})
     key = extension_keys.admin(cfg)
+    if request.mimetype == "application/octet-stream":
+        if (not _origin_allowed() or display_access.admin_scope() != "secure"
+                or not display_access.administrator(key, False, False)):
+            raise EditorError("denied", "Войдите с ключом администратора по HTTPS.", 403)
+        pos = request.headers.get("X-Vosk-Offset", "")
+        if (not pos.isascii() or not pos.isdecimal() or len(pos) > 8
+                or (request.content_length or 0) > vosk_lab.CHUNK):
+            reject("Неверная часть архива Vosk.")
+        data = request.stream.read(vosk_lab.CHUNK+1)
+        try:
+            return vosk_lab.upload(cfg, int(pos), request.headers.get("X-Vosk-Upload", ""), data)
+        except ValueError as exc:
+            reject(str(exc))
+        except OSError:
+            reject("Не удалось записать Vosk. Проверьте место и каталог данных WB.")
     body = _payload({"op", "settings"}, limit=65536)
     op = body["op"]
     seconds = display_access.administrator(key, op == "session", op == "logout")

@@ -46,9 +46,15 @@
 <section id="vosk-setup">
 <h2>Vosk · русский язык</h2>
 <p>Эксперимент для проверки речи на телефоне. Команды не выполняются.</p>
-<p id="vosk-access">{% if vosk_ready %}Модель установлена.{% else %}Для разовой установки войдите с ключом администратора по HTTPS. WB загрузит с npm и alphacephei.com около 49 МБ. Нужно 150 МБ свободного места.{% endif %}</p>
+<p id="vosk-access">{% if vosk_ready %}Модель установлена.{% else %}Для разовой установки войдите с ключом администратора по HTTPS. Можно выбрать ZIP на телефоне или скачать файлы через WB. Нужно 150 МБ свободного места.{% endif %}</p>
 <a id="vosk-open" href="vosk" {% if not vosk_ready %}hidden{% endif %}>Открыть стенд Vosk ›</a>
 <div id="vosk-tools" hidden>
+<div id="vosk-local" hidden>
+<input id="vosk-file" type="file" accept=".zip,application/zip" hidden>
+<button type="button" id="vosk-pick">Установить из файла</button>
+<p>Выберите vosk-ru.zip без распаковки. Интернет на WB не нужен.</p>
+<progress id="vosk-progress" hidden max="50366579" value="0" style="width:100%"></progress>
+</div>
 <button type="button" id="vosk-action" disabled>Установить Vosk</button>
 <p id="vosk-status" role="status"></p>
 </div></section>

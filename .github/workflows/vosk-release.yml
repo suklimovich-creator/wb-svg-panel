@@ -1,0 +1,29 @@
+name: Vosk offline package 2.15.0
+on:
+  push:
+    branches: [release/vosk-2.15.0]
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 offline/build.py
+      - name: Publish and verify the exact installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          echo "0ac1deb9cebbffd44c143a53e015f059143de571c3c67a49de04fd13c319e3ad  vosk-ru.zip" | sha256sum -c -
+          if ! gh release view v2.15.0 >/dev/null 2>&1; then
+            gh release create v2.15.0 --verify-tag --title "2.15.0 · Установка Vosk из ZIP" --notes-file offline/RELEASE.md vosk-ru.zip
+          elif ! gh release view v2.15.0 --json assets --jq '.assets[].name' | grep -Fxq 'vosk-ru.zip'; then
+            gh release upload v2.15.0 vosk-ru.zip
+          fi
+          gh release download v2.15.0 --pattern vosk-ru.zip --dir check
+          cmp vosk-ru.zip check/vosk-ru.zip
+          echo 'Verified vosk-ru.zip'

@@ -1,0 +1,19 @@
+Offline Vosk bundle for wb-svg-panel 2.14.0
+Component notices and source references
+
+vosk-browser 0.0.8, Apache License 2.0
+https://github.com/ccoreilly/vosk-browser
+https://registry.npmjs.org/vosk-browser/-/vosk-browser-0.0.8.tgz
+Source SHA-256 fd16fc7e64c935d7a79cf07c8f67d84232b6485376a59144af8a234979a9a4b4
+The file package/dist/vosk.js is redistributed unmodified, including its original notices.
+
+vosk-model-small-ru-0.22, Alpha Cephei, Apache License 2.0
+https://alphacephei.com/vosk/models
+https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip
+Source SHA-256 961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4
+Packaging change for the browser loader: the original ZIP was converted to a
+gzip-compressed tar archive with root folder model/. Model files and the
+original model README are included unchanged.
+
+The installer and instructions in this offline bundle are provided under
+the Apache License 2.0. See LICENSE. They are separate from the upstream projects.

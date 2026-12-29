@@ -164,6 +164,7 @@ def index():
  <a href="editor?view=screens">Экраны</a>
  <a href="screen-start">Этот экран</a>
  <a href="extensions">Расширения</a>
+ <a href="extensions#voice-diagnostic">Проверить микрофон</a>
  <a href="diagnostics">Отчёты</a>
 </nav>
 <details class="tools"><summary>Настройка и обслуживание</summary>

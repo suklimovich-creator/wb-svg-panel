@@ -8,6 +8,14 @@
 <main>
 <h1>Расширения</h1>
 <p>WB SVG Panel · {{version}}</p>
+<details id="voice-diagnostic">
+<summary>Диагностика микрофона и речи</summary>
+<p id="voice-environment"></p><p id="voice-permission"></p>
+<p>Скажите «Включи свет» и нажмите «Остановить и распознать» или сделайте паузу. Тест покажет текст без управления домом. Браузер может использовать облачное распознавание. При автоматическом выборе тест идёт на русском.</p>
+<button type="button" class="minor" id="voice-probe">Проверить распознавание</button>
+<div role="status"><p id="voice-heard"></p><div id="voice-events"></div></div>
+<p>Если доступ запрашивается каждый раз, проверьте настройки микрофона для этого сайта. Сравните с обычной вкладкой Safari на том же адресе. Для ввода без микрофона панели выберите «Текст».</p>
+</details>
 <section id="login">
 <h2>Вход в управление</h2>
 <p id="login-note">Ключ администратора нужен для настройки. Для обычных команд на панели вход не требуется.</p>
@@ -52,14 +60,7 @@
 <label>Ввод<select id="recognition"><option value="text">Текст</option><option value="browser">Микрофон и текст</option></select></label>
 <label>Язык команд<select id="language"><option value="auto">Как на панели</option><option value="ru">Русский</option><option value="en">English</option></select></label>
 </div>
-<details id="voice-diagnostic">
-<summary>Диагностика микрофона и речи</summary>
-<p id="voice-environment"></p><p id="voice-permission"></p>
-<p>Скажите «Включи свет». Тест покажет текст без управления домом. Браузер может использовать облачное распознавание. При автоматическом выборе тест идёт на русском.</p>
-<button type="button" class="minor" id="voice-probe">Проверить распознавание</button>
-<div role="status"><p id="voice-heard"></p><div id="voice-events"></div></div>
-<p>Если доступ запрашивается каждый раз, проверьте настройки микрофона для этого сайта. Сравните с обычной вкладкой Safari на том же адресе. Для ввода без микрофона панели выберите «Текст».</p>
-</details>
+<a href="#voice-diagnostic">Диагностика микрофона и речи</a>
 <label class="choice"><input type="checkbox" id="speak">Озвучивать ответы</label>
 <p id="privacy">Браузер может отправлять звук в облако для распознавания.</p>
 <h3>Панели</h3>

@@ -24,8 +24,23 @@ const base='http://127.0.0.1:8878/';
     p.setDefaultTimeout(7500);
     await p.addInitScript(()=>{window.SpeechRecognition=class {
       start(){window.probe=this;}
+      stop(){
+        this.stopped=true;
+        setTimeout(()=>{if(!this.aborted)this.onresult({results:[[{transcript:'Проверка речи'}]]});},150);
+      }
       abort(){this.aborted=true;}
     };});
+    await p.goto(base);
+    await p.getByText('Проверить микрофон',{exact:true}).tap();
+    await p.waitForSelector('#voice-probe');
+    assert(await p.evaluate(()=>!window.probe));
+    await p.tap('#voice-probe');
+    await p.evaluate(()=>window.probe.onstart());
+    assert.strictEqual(await p.innerText('#voice-probe'),'Остановить и распознать');
+    await p.tap('#voice-probe');
+    assert(await p.evaluate(()=>window.probe.stopped),'stop() missing');
+    await p.getByText('Распознано «Проверка речи»').waitFor();
+    assert((await p.innerText('#voice-events')).includes('Команда не отправлена'));
     await p.goto(base);
     await p.getByText('Расширения',{exact:true}).tap();
     await p.waitForSelector('#admin');
@@ -33,7 +48,7 @@ const base='http://127.0.0.1:8878/';
     await p.fill('#admin',key);
     await p.tap('#signin button');
     await p.tap('#voice-toggle');
-    await p.tap('#voice-diagnostic summary');
+    await p.tap('#voice a[href="#voice-diagnostic"]');
     await p.tap('#voice-probe');
     await p.evaluate(()=>{window.probe.onstart();window.probe.onaudiostart();window.probe.onerror({error:'network'});});
     assert((await p.innerText('#voice-events')).includes('network'));

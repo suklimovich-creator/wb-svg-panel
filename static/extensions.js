@@ -541,8 +541,28 @@
       if(box.open)info();
     }
     box.ontoggle=function(){if(box.open)info();else finish();};
+    function openDiagnostic(){
+      if(location.hash!=='#voice-diagnostic')return;
+      box.open=true;
+      info();
+      box.scrollIntoView();
+    }
+    window.addEventListener('hashchange',openDiagnostic);
+    openDiagnostic();
+    function stopRecording(){
+      var rec=active;
+      if(!rec||button.disabled)return;
+      clearTimeout(timer);
+      button.disabled=true;
+      button.textContent='Распознаю…';
+      node(log,'div','Запись остановлена. Жду текст…');
+      timer=setTimeout(function(){
+        if(active===rec)finish('Нет ответа службы речи. Повторите проверку.');
+      },10000);
+      try{rec.stop();}catch(ignore){finish('Не удалось остановить запись. Повторите проверку.');}
+    }
     button.onclick=function(){
-      if(active){finish('Проверка отменена.');return;}
+      if(active){stopRecording();return;}
       log.textContent='';el('voice-heard').textContent='';
       var started=Date.now();
       function step(text){node(log,'div',((Date.now()-started)/1000).toFixed(1)+' с · '+text);}
@@ -563,7 +583,7 @@
         rec.lang=el('language').value==='en'?'en-US':'ru-RU';
         rec.continuous=false;rec.interimResults=false;
         step('Запрос микрофона · '+rec.lang);
-        button.textContent='Отменить проверку';
+        button.textContent='Остановить и распознать';
         rec.onstart=function(){if(active===rec)step('Распознавание началось');};
         rec.onaudiostart=function(){if(active===rec)step('Началась запись звука');};
         rec.onspeechstart=function(){if(active===rec)step('Обнаружена речь');};
@@ -579,7 +599,7 @@
           el('voice-heard').textContent='Распознано «'+text+'»';
           step('Получен текст');finish('Команда не отправлена.');
         };
-        timer=setTimeout(function(){if(active===rec)finish('За 30 секунд нет результата.');},30000);
+        timer=setTimeout(stopRecording,30000);
         rec.start();
       }catch(e){fail(e.name==='NotAllowedError'?'not-allowed':e.name);}
     };

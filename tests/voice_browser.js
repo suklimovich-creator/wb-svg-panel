@@ -33,7 +33,7 @@ const assert = require('assert');
     assert.deepStrictEqual(errors,[]);
     await p.addInitScript(()=>{
       window.SpeechRecognition=class {
-        start(){window.recording=this;}
+        start(){window.recording=this;window.starts=(window.starts||0)+1;}
         stop(){this.onend();}
         abort(){this.aborted=true;}
       };
@@ -42,6 +42,7 @@ const assert = require('assert');
     for(const renderer of ['v1','v2']){
       await p.goto(base+'home.html?renderer='+renderer+'&lang=ru');
       const mic=p.locator('#voice-mic');
+      assert.strictEqual(await p.evaluate(()=>window.starts||0),0);
       await mic.tap();
       const f=p.frameLocator('#voice-sheet iframe');
       await f.locator('#listen').waitFor();
@@ -51,9 +52,11 @@ const assert = require('assert');
       assert(await f.locator('body').evaluate(body=>body.scrollWidth<=window.innerWidth));
       await f.locator('#speak').check();
       const listen=f.locator('#listen');
-      await listen.tap();
-      await listen.evaluate(btn=>{
+      await p.waitForFunction(()=>window.recording);
+      assert.strictEqual(await p.evaluate(()=>window.starts),1);
+      await p.evaluate(()=>{
         const rec=window.recording;
+        rec.onstart();rec.onaudiostart();
         if(rec.lang!=='ru-RU')throw Error('wrong language');
         const result=[{transcript:'Включи свет'}];result.isFinal=true;
         rec.onresult({results:[result]});rec.onresult({results:[result]});
@@ -62,10 +65,10 @@ const assert = require('assert');
       assert.strictEqual(await f.locator('#result button').count(),2);
       assert.strictEqual(await listen.evaluate(()=>window.spoken),'Уточните устройство');
       await listen.tap();
-      await listen.evaluate(()=>window.recording.onerror({error:'not-allowed'}));
+      await p.evaluate(()=>window.recording.onerror({error:'not-allowed'}));
       assert((await f.locator('#notice').innerText()).includes('Нет доступа'));
       await listen.tap();
-      await listen.evaluate(()=>window.recording.onerror({error:'network'}));
+      await p.evaluate(()=>window.recording.onerror({error:'network'}));
       assert((await f.locator('#notice').innerText()).includes('по сети'));
       await listen.tap();await listen.tap();
       assert.strictEqual(await listen.getAttribute('aria-pressed'),'false');

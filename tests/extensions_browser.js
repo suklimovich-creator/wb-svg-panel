@@ -22,6 +22,10 @@ const base='http://127.0.0.1:8878/';
       return questions.length===1 ? d.dismiss() : d.accept();
     });
     p.setDefaultTimeout(7500);
+    await p.addInitScript(()=>{window.SpeechRecognition=class {
+      start(){window.probe=this;}
+      abort(){this.aborted=true;}
+    };});
     await p.goto(base);
     await p.getByText('Расширения',{exact:true}).tap();
     await p.waitForSelector('#admin');
@@ -29,6 +33,15 @@ const base='http://127.0.0.1:8878/';
     await p.fill('#admin',key);
     await p.tap('#signin button');
     await p.tap('#voice-toggle');
+    await p.tap('#voice-diagnostic summary');
+    await p.tap('#voice-probe');
+    await p.evaluate(()=>{window.probe.onstart();window.probe.onaudiostart();window.probe.onerror({error:'network'});});
+    assert((await p.innerText('#voice-events')).includes('network'));
+    await p.tap('#voice-probe');
+    await p.evaluate(()=>window.probe.onresult({results:[[{transcript:'Включи свет'}]]}));
+    assert((await p.innerText('#voice-heard')).includes('Включи свет'));
+    assert((await p.innerText('#voice-events')).includes('Команда не отправлена'));
+    await p.tap('#voice-diagnostic summary');
     await p.waitForSelector('#services .row');
     assert.strictEqual(await p.locator('#services .row').count(),4);
     await p.waitForSelector('#tls-info');

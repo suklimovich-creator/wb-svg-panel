@@ -38,6 +38,17 @@
   }
   var listen=el('listen'), locale=el('locale'), sound=el('speak'), notice=el('notice');
   var Speech=window.SpeechRecognition||window.webkitSpeechRecognition, active=null, timer, initialized=false;
+  if(embedded && window.frameElement)Speech=window.parent.SpeechRecognition||window.parent.webkitSpeechRecognition;
+  function trace(stage){
+    try{localStorage.setItem('wb-voice-stage',new Date().toLocaleString()+' · '+language()+' · '+stage);}catch(ignore){}
+  }
+  function begin(){
+    var frame=embedded&&window.frameElement;
+    if(!frame||!frame.hasAttribute('data-listen')||!data)return;
+    frame.removeAttribute('data-listen');
+    if(!document.hidden&&!listen.hidden&&!active&&data.elements.length)listen.onclick();
+  }
+  if(embedded){window.voiceBegin=begin;window.voiceCancel=dismiss;}
   var synth=window.speechSynthesis, spoken=false;
   function english(){return locale.value==='en';}
   function language(){return english()?'en-US':'ru-RU';}
@@ -85,6 +96,7 @@
       .forEach(function(s){card(el('examples'),s,function(){input.value=s;input.oninput();input.focus();});});
   }
   function speechError(code){
+    trace(code);
     var reasons={
       'not-allowed':['Нет доступа к микрофону. Проверьте разрешения сайта и браузера.','Microphone denied. Check site and browser permissions.'],
       'service-not-allowed':['Нет доступа к службе распознавания речи.','Speech recognition service is blocked.'],
@@ -100,7 +112,7 @@
     if(!active)return;
     var session=active;
     clearTimeout(timer);
-    timer=setTimeout(function(){if(session===active){resetSpeech();notice.textContent='Нет результата. Повторите или введите текст.';}},3000);
+    timer=setTimeout(function(){if(session===active){trace('timeout');resetSpeech();notice.textContent='Нет результата. Повторите или введите текст.';}},3000);
     notice.textContent='Завершаю распознавание…';
     try{session.stop();}catch(ignore){resetSpeech();notice.textContent='Введите команду текстом.';}
   }
@@ -112,14 +124,23 @@
     try{
       session=active=new Speech();
       session.lang=language();session.continuous=false;session.interimResults=false;
+      session.onstart=function(){if(active===session){trace('start');notice.textContent=english()?'Listening…':'Слушаю…';}};
+      session.onaudiostart=function(){
+        if(active===session){
+          trace('audio');clearTimeout(timer);timer=setTimeout(stop,15000);
+          notice.textContent=english()?'Listening…':'Слушаю…';
+        }
+      };
+      session.onspeechstart=function(){if(active===session)trace('speech');};
+      session.onnomatch=function(){if(active===session){resetSpeech();speechError('no-speech');}};
       session.onresult=function(e){
         if(active!==session)return;
         var result=e.results[e.resultIndex||0];
-        if(!result||!result.isFinal||!result[0])return;
+        if(!result||result.isFinal===false||!result[0])return;
         var phrase=result[0].transcript.trim();
         resetSpeech();
         if(!phrase||phrase.length>200){notice.textContent='Скажите одну короткую команду.';return;}
-        input.value=phrase;
+        trace('result');input.value=phrase;
         tell('voice-active');
         load(true);
       };
@@ -129,14 +150,14 @@
         speechError(e.error);
       };
       session.onend=function(){
-        if(active===session){resetSpeech();notice.textContent='Не расслышал. Повторите или введите текст.';}
+        if(active===session){trace('end-without-result');resetSpeech();notice.textContent='Не расслышал. Повторите или введите текст.';}
       };
       listen.setAttribute('aria-pressed','true');listen.setAttribute('aria-label','Остановить запись');
-      notice.textContent='Слушаю… Нажмите микрофон ещё раз для остановки.';
+      notice.textContent=english()?'Opening microphone…':'Включаю микрофон…';
       el('go').disabled=true;
-      timer=setTimeout(stop,15000);
+      trace('request');timer=setTimeout(stop,30000);
       session.start();
-    }catch(e){resetSpeech();speechError(e.name==='NotAllowedError'?'not-allowed':'audio-capture');}
+    }catch(e){resetSpeech();speechError(e.name==='NotAllowedError'?'not-allowed':e.name||'start-error');}
   };
   sound.onchange=silence;
   locale.onchange=function(){input.oninput();if(data)configure();};
@@ -284,6 +305,7 @@
       out.textContent = data.elements.length ? '' : 'Нет доступных устройств. Проверьте ID, названия и каналы управления.';
       if(test&&data.panel_access&&!previous){out.textContent='Режим изменился. Проверьте текст и нажмите «Отправить».';return;}
       if(test&&data.elements.length)check();
+      if(!test)begin();
     };
     request.send();
   }

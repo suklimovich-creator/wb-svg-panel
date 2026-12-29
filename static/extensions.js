@@ -512,6 +512,86 @@
       ext('voice',null,render,'status');
     },'browser-result',this.querySelector('button'));
   };
+  (function(){
+    var box=el('voice-diagnostic'),button=el('voice-probe'),log=el('voice-events');
+    var Speech=window.SpeechRecognition||window.webkitSpeechRecognition, active, timer;
+    function info(){
+      var last='Нет данных';
+      try{last=localStorage.getItem('wb-voice-stage')||last;}catch(ignore){}
+      el('voice-environment').textContent=(window.isSecureContext?'Защищённый контекст':'Нет защищённого контекста')+
+        ' · '+(Speech?'Распознавание поддерживается':'Нет SpeechRecognition')+
+        ' · '+(navigator.standalone?'Ярлык iOS':'Браузер')+
+        ' · Последняя попытка с панели здесь — '+last;
+      button.disabled=!Speech||!window.isSecureContext;
+      el('voice-permission').textContent='Браузер не сообщает статус разрешения.';
+      try{
+        navigator.permissions.query({name:'microphone'}).then(function(p){
+          el('voice-permission').textContent='Доступ к микрофону — '+
+            ({granted:'разрешён',denied:'заблокирован',prompt:'браузер запросит разрешение'})[p.state]+
+            '. Доступ к распознаванию речи проверяется отдельно.';
+        },function(){});
+      }catch(ignore){}
+    }
+    function finish(reason){
+      var rec=active;
+      active=null;clearTimeout(timer);
+      if(rec)try{rec.abort();}catch(ignore){}
+      button.textContent='Проверить распознавание';
+      if(reason)node(log,'div',reason);
+      if(box.open)info();
+    }
+    box.ontoggle=function(){if(box.open)info();else finish();};
+    button.onclick=function(){
+      if(active){finish('Проверка отменена.');return;}
+      log.textContent='';el('voice-heard').textContent='';
+      var started=Date.now();
+      function step(text){node(log,'div',((Date.now()-started)/1000).toFixed(1)+' с · '+text);}
+      function fail(code){
+        var tips={
+          'not-allowed':'Проверьте разрешение на микрофон для сайта и браузера.',
+          'service-not-allowed':'Браузер запретил службу речи. На iPhone проверьте Siri.',
+          'audio-capture':'Микрофон недоступен или занят.',
+          'network':'Проверьте доступ к службе речи через интернет.',
+          'no-speech':'Речь не обнаружена. Скажите фразу после начала записи.',
+          'language-not-supported':'Выберите другой язык.',
+          'aborted':'Браузер прервал запись.'
+        };
+        step(code);finish(Object.prototype.hasOwnProperty.call(tips,code)?tips[code]:'Повторите в обычной вкладке браузера.');
+      }
+      try{
+        var rec=active=new Speech();
+        rec.lang=el('language').value==='en'?'en-US':'ru-RU';
+        rec.continuous=false;rec.interimResults=false;
+        step('Запрос микрофона · '+rec.lang);
+        button.textContent='Отменить проверку';
+        rec.onstart=function(){if(active===rec)step('Распознавание началось');};
+        rec.onaudiostart=function(){if(active===rec)step('Началась запись звука');};
+        rec.onspeechstart=function(){if(active===rec)step('Обнаружена речь');};
+        rec.onerror=function(e){if(active===rec)fail(e.error);};
+        rec.onnomatch=function(){if(active===rec)fail('no-speech');};
+        rec.onend=function(){if(active===rec)finish('end · Сеанс завершён без текста.');};
+        rec.onresult=function(e){
+          if(active!==rec)return;
+          var row=e.results[e.resultIndex||0];
+          if(!row||row.isFinal===false||!row[0])return;
+          var text=row[0].transcript.trim();
+          if(!text){fail('no-speech');return;}
+          el('voice-heard').textContent='Распознано «'+text+'»';
+          step('Получен текст');finish('Команда не отправлена.');
+        };
+        timer=setTimeout(function(){if(active===rec)finish('За 30 секунд нет результата.');},30000);
+        rec.start();
+      }catch(e){fail(e.name==='NotAllowedError'?'not-allowed':e.name);}
+    };
+    function cancel(){
+      if(active)finish('Проверка остановлена.');
+      el('voice-heard').textContent='';
+    }
+    document.addEventListener('visibilitychange',function(){if(document.hidden)cancel();});
+    window.addEventListener('pagehide',cancel);
+    el('voice-toggle').addEventListener('click',cancel);
+    el('exit').addEventListener('click',cancel);
+  }());
   function modeUI(){
     var mode=el('voice-mode').value;
     el('voice-keys').hidden=mode!=='control';

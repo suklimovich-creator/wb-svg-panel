@@ -495,17 +495,21 @@ setInterval(function(){
       vp.removeEventListener('resize', fit);
       vp.removeEventListener('scroll', fit);
     }
+    if(frame.contentWindow.voiceCancel)frame.contentWindow.voiceCancel();
     sheet.parentNode.removeChild(sheet);
     frame = sheet = null;
+    if(warm && !document.hidden)ready=prepare();
     mic.hidden = false;
     mic.setAttribute('aria-expanded','false');
     mic.focus();
     idleTouch();
   }
-  mic.onclick = function(){
-    if (sheet || saverOn) return;
+  var warm = CONTROLS.voiceSpeech && window.isSecureContext &&
+    (window.SpeechRecognition || window.webkitSpeechRecognition);
+  function prepare(){
+    var sheet, frame;
     sheet = document.createElement('div');
-    sheet.id = 'voice-sheet';
+    sheet.hidden = true;
     sheet.setAttribute('role','dialog');
     sheet.setAttribute('aria-label', label);
     var exit = document.createElement('button');
@@ -514,10 +518,27 @@ setInterval(function(){
     exit.onclick = close;
     frame = document.createElement('iframe');
     frame.title = label;
+    frame.setAttribute('allow','microphone');
     frame.src = 'voice/'+encodeURIComponent(NAME)+'?sheet=1&lang='+LANG;
     sheet.appendChild(exit);
     sheet.appendChild(frame);
     document.body.appendChild(sheet);
+
+    return sheet;
+  }
+  var ready = warm ? prepare() : null;
+  mic.onclick = function(){
+    if (sheet || saverOn) return;
+    sheet = ready || prepare();
+    ready = null;
+    frame = sheet.querySelector('iframe');
+    sheet.id = 'voice-sheet';
+    sheet.hidden = false;
+    var exit = sheet.querySelector('button');
+    if(warm){
+      frame.setAttribute('data-listen','1');
+      if(frame.contentWindow.voiceBegin)frame.contentWindow.voiceBegin();
+    }
     mic.hidden = true;
     mic.setAttribute('aria-expanded','true');
     exit.focus();
@@ -534,6 +555,6 @@ setInterval(function(){
   });
   document.addEventListener('keydown',function(e){if (e.key === 'Escape') close();});
   window.addEventListener('pagehide',close);
-  document.addEventListener('visibilitychange',function(){if (document.hidden) close();});
+  document.addEventListener('visibilitychange',function(){if (document.hidden) close();else if(warm&&!sheet&&!ready)ready=prepare();});
   document.addEventListener('voice-dismiss',close);
 }());

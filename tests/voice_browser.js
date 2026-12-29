@@ -101,6 +101,63 @@ const assert = require('assert');
       await mic.waitFor();
       assert.strictEqual(p.url(),base+'home.html?renderer='+renderer+'&lang=ru');
     }
+    // Stand-in for the WebKit failure after a first successful command.
+    const ios=await b.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true,
+      userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 Version/27.2 Mobile Safari/604.1'});
+    ios.setDefaultTimeout(5000);
+    ios.on('pageerror',err=>errors.push(err.message));
+    await ios.addInitScript(()=>{
+      window.starts=0;
+      window.SpeechRecognition=undefined;
+      window.webkitSpeechRecognition=class {
+        start(){
+          window.starts++;
+          this.onstart();this.onaudiostart();
+          if(!window.primed&&window.starts>1)return;
+          window.primed=false;
+          this.onspeechstart();
+          setTimeout(()=>{
+            this.onresult({results:[Object.assign([{transcript:'Включи свет'}],{isFinal:true})]});
+            this.onend();
+          },80);
+        }
+        stop(){throw Error('unexpected stop');}
+        abort(){window.aborts=(window.aborts||0)+1;}
+      };
+      window.speechSynthesis.speak=u=>{
+        if(u.text!=='Говорите')throw Error('unexpected spoken reply');
+        window.nextCue=u;
+      };
+    });
+    await ios.goto(base+'home.html?renderer=v2&lang=ru');
+    await ios.locator('#voice-mic').tap();
+    const sheet=ios.frameLocator('#voice-sheet iframe');
+    const listenAgain=sheet.locator('#listen');
+    assert(await sheet.locator('#voice-cue').isChecked());
+    assert(!(await sheet.locator('#speak').isChecked()));
+    for(let i=0;i<3;i++){
+      if(i)await listenAgain.tap();
+      await sheet.getByText('Дождитесь надписи «Слушаю…»').waitFor();
+      assert.strictEqual(await ios.evaluate(()=>window.starts),i);
+      await listenAgain.evaluate(()=>{
+        window.parent.primed=true;
+        window.nextCue.onend();
+        window.nextCue.onend();
+      });
+      await sheet.getByText('Уточните устройство').first().waitFor();
+      assert.strictEqual(await sheet.locator('#result button').count(),2);
+      assert.strictEqual(await ios.evaluate(()=>window.starts),i+1);
+    }
+    await listenAgain.tap();
+    await listenAgain.tap();
+    await listenAgain.evaluate(()=>window.nextCue.onend());
+    assert.strictEqual(await ios.evaluate(()=>window.starts),3);
+    await sheet.locator('#voice-cue').uncheck();
+    await listenAgain.tap();
+    await sheet.getByText('Слушаю…',{exact:true}).waitFor();
+    assert.strictEqual(await ios.evaluate(()=>window.starts),4);
+    assert.strictEqual(await ios.evaluate(()=>window.aborts||0),0);
+    await ios.close();
     await p.addInitScript(()=>{window.SpeechRecognition=window.webkitSpeechRecognition=undefined;});
     await p.goto(base+'voice/home');
     await p.getByText('Доступные устройства · 5').waitFor();

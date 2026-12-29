@@ -12,6 +12,7 @@
 <summary>Диагностика микрофона и речи</summary>
 <p id="voice-environment"></p><p id="voice-permission"></p>
 <p>Скажите «Включи свет» и помолчите несколько секунд. Дождитесь текста без нажатия «Стоп». Тест покажет текст без управления домом. Браузер может использовать облачное распознавание. При автоматическом выборе тест идёт на русском.</p>
+<label hidden class="choice"><input type="checkbox" id="voice-cue" style="width:auto"> «Говорите» перед записью на iOS</label>
 <button type="button" class="minor" id="voice-probe">Проверить распознавание</button>
 <label id="dictation-test" hidden>Если текста нет, коснитесь поля и нажмите микрофон клавиатуры iPhone. Это отдельная проверка диктовки.
 <input type="text" maxlength="200" autocomplete="off" placeholder="Текст диктовки"></label>
@@ -137,4 +138,5 @@
 <div id="ota-box" hidden><div class="spread"><h3>ESP32 и обновления</h3><button type="button" class="minor" id="ota-refresh">Обновить</button></div>
 <p id="ota-note" role="status"></p><div id="ota-list"></div></div></section>
 </main>
+<script src="static/voice-cue.js?v={{version}}"></script>
 <script src="static/extensions.js?v={{version}}"></script></body></html>

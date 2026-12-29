@@ -31,8 +31,10 @@ details{margin-top:14px}summary{cursor:pointer}#result{margin-top:8px}
 <select id="locale" aria-label="Язык команды"><option value="ru">Русский</option><option value="en">English</option></select>
 <label id="sound" hidden><input type="checkbox" id="speak"> Озвучить ответ</label>
 </div>
+<label hidden class="choice"><input type="checkbox" id="voice-cue" style="width:auto"> «Говорите» перед записью на iOS</label>
 <details><summary>Примеры фраз</summary><div id="examples"></div></details>
 <details><summary id="count">Доступные устройства</summary><div id="devices"></div></details>
 <script src="../static/voice.js?v={{version}}"></script>
+<script src="../static/voice-cue.js?v={{version}}"></script>
 <script src="../static/voice-ui.js?v={{version}}"></script>
 </body></html>

@@ -49,14 +49,14 @@
     if(!document.hidden&&!listen.hidden&&!active&&data.elements.length)listen.onclick();
   }
   if(embedded){window.voiceBegin=begin;window.voiceCancel=dismiss;}
-  var synth=window.speechSynthesis, spoken=false;
+  var synth=window.speechSynthesis, spoken=false, cue=window.wbVoiceCue;
   function english(){return locale.value==='en';}
   function language(){return english()?'en-US':'ru-RU';}
   function silence(){
     if(spoken){synth.cancel();spoken=false;}
   }
   function say(text){
-    if(!sound.checked||!synth||!data||active||document.hidden)return;
+    if(!sound.checked||!synth||!data||active||(cue&&cue.busy())||document.hidden)return;
     try{
       silence();
       var utterance=new SpeechSynthesisUtterance(text);
@@ -65,6 +65,7 @@
     }catch(ignore){}
   }
   function resetSpeech(ended){
+    if(cue)cue.cancel();
     var session=active;
     active=null;clearTimeout(timer);listen.disabled=false;el('go').disabled=false;
     listen.setAttribute('aria-pressed','false');
@@ -119,9 +120,26 @@
     try{session.stop();}catch(ignore){resetSpeech();notice.textContent='Введите команду текстом.';}
   }
   listen.onclick=function(){
+    if(cue&&cue.busy()){resetSpeech();notice.textContent='';return;}
     if(active){stop();return;}
     if(!data || listen.hidden)return;
     input.oninput();
+    if(cue&&cue.enabled()){
+      trace('cue');
+      notice.textContent=english()?'Wait for “Listening…”':'Дождитесь надписи «Слушаю…»';
+      listen.setAttribute('aria-pressed','true');
+      listen.setAttribute('aria-label',english()?'Cancel':'Отменить');
+      el('go').disabled=true;
+      cue.play(language(),startListening,function(){
+        resetSpeech();
+        trace('cue-error');
+        notice.textContent=english()?'Prompt failed. Disable the iOS prompt and retry.':'Подсказка не прозвучала. Отключите «Говорите» и повторите.';
+      });
+      return;
+    }
+    startListening();
+  };
+  function startListening(){
     var session,draft='',finalText='',settled=false;
     // Keep playback and the next recognition out of the current audio session.
     function awaitEnd(){
@@ -140,14 +158,18 @@
     try{
       session=active=new Speech();
       session.lang=language();session.continuous=false;session.interimResults=true;
-      session.onstart=function(){if(active===session&&!listen.disabled){trace('start');notice.textContent=english()?'Listening…':'Слушаю…';}};
+      session.onstart=function(){if(active===session&&!listen.disabled)trace('start');};
       session.onaudiostart=function(){
         if(active===session&&!listen.disabled){
           trace('audio');clearTimeout(timer);timer=setTimeout(stop,15000);
           notice.textContent=english()?'Listening…':'Слушаю…';
         }
       };
-      session.onspeechstart=function(){if(active===session)trace('speech');};
+      session.onspeechstart=function(){
+        if(active===session&&!listen.disabled){
+          trace('speech');notice.textContent=english()?'Speech detected…':'Слышу речь…';
+        }
+      };
       session.onnomatch=function(){if(active===session&&!settled){awaitEnd();speechError('no-speech');}};
       session.onresult=function(e){
         if(active!==session||settled)return;
@@ -199,7 +221,7 @@
       trace('request');timer=setTimeout(stop,30000);
       session.start();
     }catch(e){resetSpeech(true);speechError(e.name==='NotAllowedError'?'not-allowed':e.name||'start-error');}
-  };
+  }
   sound.onchange=silence;
   locale.onchange=function(){input.oninput();if(data)configure();};
   function dismiss(){resetSpeech();silence();serial++;out.textContent='';}

@@ -513,7 +513,7 @@
     },'browser-result',this.querySelector('button'));
   };
   (function(){
-    var box=el('voice-diagnostic'),button=el('voice-probe'),log=el('voice-events');
+    var cue=window.wbVoiceCue,box=el('voice-diagnostic'),button=el('voice-probe'),log=el('voice-events');
     var Speech=window.SpeechRecognition||window.webkitSpeechRecognition, active, timer, closing=false;
     function info(){
       var last='Нет данных';
@@ -533,6 +533,7 @@
       }catch(ignore){}
     }
     function finish(reason,ended){
+      if(cue)cue.cancel();
       var rec=active;
       active=null;closing=false;clearTimeout(timer);
       if(rec&&!ended)try{rec.abort();}catch(ignore){}
@@ -562,6 +563,7 @@
       try{rec.stop();}catch(ignore){finish('Не удалось остановить запись. Повторите проверку.');}
     }
     button.onclick=function(){
+      if(cue&&cue.busy()){finish('Проверка отменена.');return;}
       if(active){stopRecording();return;}
       el('dictation-test').hidden=true;
       log.textContent='';el('voice-heard').textContent='';
@@ -594,43 +596,51 @@
         node(log,'div',tip);
         awaitEnd();
       }
-      try{
-        var rec=active=new Speech();
-        rec.lang=el('language').value==='en'?'en-US':'ru-RU';
-        rec.continuous=false;rec.interimResults=true;
-        step('Запрос микрофона · '+rec.lang);
-        button.textContent='Остановить и распознать';
-        rec.onstart=function(){if(active===rec)step('Распознавание началось');};
-        rec.onaudiostart=function(){if(active===rec)step('Началась запись звука');};
-        rec.onspeechstart=function(){if(active===rec)step('Обнаружена речь');};
-        rec.onaudioend=function(){if(active===rec)step('Запись звука завершена');};
-        rec.onerror=function(e){if(active===rec&&!settled)fail(e.error);};
-        rec.onnomatch=function(){if(active===rec&&!settled)fail('no-speech');};
-        rec.onend=function(){
-          if(active!==rec)return;
-          step('end · Сеанс завершён');
-          if(!settled)el('dictation-test').hidden=false;
-          finish(settled?'':'Нет итогового текста.',true);
-        };
-        rec.onresult=function(e){
-          if(active!==rec||settled)return;
-          var row=e.results[e.resultIndex||0];
-          if(!row||!row[0])return;
-          var text=row[0].transcript.trim();
-          if(row.isFinal===false){
-            el('voice-heard').textContent=text?'Черновик «'+text+'»':'';
-            return;
-          }
-          if(!text){fail('no-speech');return;}
-          el('voice-heard').textContent='Распознано «'+text+'»';
-          step('Получен текст. Команда не отправлена.');awaitEnd();
-        };
-        timer=setTimeout(stopRecording,30000);
-        rec.start();
-      }catch(e){fail(e.name==='NotAllowedError'?'not-allowed':e.name,true);}
+      var rec,lang=el('language').value==='en'?'en-US':'ru-RU';
+      if(cue&&cue.enabled()){
+        step('Подсказка перед записью');
+        button.textContent='Отменить';
+        cue.play(lang,startProbe,function(){finish('Отключите «Говорите» и повторите проверку.');});
+      }else startProbe();
+      function startProbe(){
+        try{
+          rec=active=new Speech();
+          rec.lang=lang;
+          rec.continuous=false;rec.interimResults=true;
+          step('Запрос микрофона · '+rec.lang);
+          button.textContent='Остановить и распознать';
+          rec.onstart=function(){if(active===rec)step('Распознавание началось');};
+          rec.onaudiostart=function(){if(active===rec)step('Началась запись звука');};
+          rec.onspeechstart=function(){if(active===rec)step('Обнаружена речь');};
+          rec.onaudioend=function(){if(active===rec)step('Запись звука завершена');};
+          rec.onerror=function(e){if(active===rec&&!settled)fail(e.error);};
+          rec.onnomatch=function(){if(active===rec&&!settled)fail('no-speech');};
+          rec.onend=function(){
+            if(active!==rec)return;
+            step('end · Сеанс завершён');
+            if(!settled)el('dictation-test').hidden=false;
+            finish(settled?'':'Нет итогового текста.',true);
+          };
+          rec.onresult=function(e){
+            if(active!==rec||settled)return;
+            var row=e.results[e.resultIndex||0];
+            if(!row||!row[0])return;
+            var text=row[0].transcript.trim();
+            if(row.isFinal===false){
+              el('voice-heard').textContent=text?'Черновик «'+text+'»':'';
+              return;
+            }
+            if(!text){fail('no-speech');return;}
+            el('voice-heard').textContent='Распознано «'+text+'»';
+            step('Получен текст. Команда не отправлена.');awaitEnd();
+          };
+          timer=setTimeout(stopRecording,30000);
+          rec.start();
+        }catch(e){fail(e.name==='NotAllowedError'?'not-allowed':e.name,true);}
+      }
     };
     function cancel(){
-      if(active)finish('Проверка остановлена.');
+      if(active||(cue&&cue.busy()))finish('Проверка остановлена.');
       el('dictation-test').querySelector('input').value='';
       el('dictation-test').hidden=true;
       el('voice-heard').textContent='';

@@ -1,54 +1,70 @@
 // WebKit 321436: later sessions can start with no speech events, even after reload.
-// On affected iOS versions let a short utterance finish before opening the mic.
+// Compare a brief tone and muted synthesis. Neither may block the microphone.
 window.wbVoiceCue=(function(){
   'use strict';
   var ua=navigator.userAgent;
   var ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   var version=ua.match(/Version\/(\d+)/)||ua.match(/OS (\d+)_/);
-  var option=document.getElementById('voice-cue'),key='wb-voice-cue',pending,timer;
-  // Some iOS browsers report an older OS version in the user agent.
-  var available=ios&&!!window.speechSynthesis&&!!window.SpeechSynthesisUtterance;
+  var option=document.getElementById('voice-cue'),key='wb-voice-prep-v1',pending;
+  var Audio=window.AudioContext||window.webkitAudioContext;
+  var synth=!!window.speechSynthesis&&!!window.SpeechSynthesisUtterance;
   function refresh(){
-    if(!available)return;
-    option.checked=!version||Number(version[1])>=27||/OS 18_7/.test(ua);
+    if(!ios)return;
+    var affected=!version||Number(version[1])>=27||/OS 18_7/.test(ua);
+    option.value=affected?(Audio?'tone':synth?'silent':'off'):'off';
     try{
       var pref=localStorage.getItem(key);
-      if(pref!==null)option.checked=pref==='1';
+      if(pref==='off'||(pref==='tone'&&Audio)||(pref==='silent'&&synth))option.value=pref;
     }catch(ignore){}
   }
-  if(available){
+  if(ios&&(Audio||synth)){
     refresh();
     option.parentNode.hidden=false;
+    option.querySelector('[value=tone]').disabled=!Audio;
+    option.querySelector('[value=silent]').disabled=!synth;
     option.onchange=function(){
-      try{localStorage.setItem(key,option.checked?'1':'0');}catch(ignore){}
+      try{localStorage.setItem(key,option.value);}catch(ignore){}
     };
     window.addEventListener('storage',function(e){if(e.key===key)refresh();});
   }
   function cancel(){
-    if(!pending)return;
-    pending=null;clearTimeout(timer);
-    try{window.speechSynthesis.cancel();}catch(ignore){}
+    var job=pending;
+    if(!job)return;
+    pending=null;clearTimeout(job.timer);
+    try{
+      if(job.ctx)job.ctx.close().catch(function(){});
+      if(job.utterance)window.speechSynthesis.cancel();
+    }catch(ignore){}
   }
   function play(lang,done,failed){
-    var cue;
+    var job=pending={};
+    function finish(){
+      if(pending!==job)return;
+      cancel();
+      if(document.hidden)failed();
+      else done();
+    }
+    job.timer=setTimeout(finish,600);
     try{
-      cue=new SpeechSynthesisUtterance(lang==='en-US'?'Go ahead':'Говорите');
-      cue.lang=lang;
-      pending=cue;
-      cue.onend=function(){
-        if(pending!==cue)return;
-        pending=null;clearTimeout(timer);
-        if(!document.hidden)done();
-        else failed();
-      };
-      cue.onerror=function(){
-        if(pending!==cue)return;
-        pending=null;clearTimeout(timer);failed();
-      };
-      timer=setTimeout(function(){if(pending===cue){cancel();failed();}},5000);
-      window.speechSynthesis.speak(cue);
-    }catch(ignore){cancel();failed();}
+      if(option.value==='tone'){
+        var ctx=job.ctx=new Audio();
+        var osc=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime;
+        osc.frequency.value=880;
+        gain.gain.setValueAtTime(0,t);
+        gain.gain.linearRampToValueAtTime(0.10,t+0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001,t+0.078);
+        osc.connect(gain);gain.connect(ctx.destination);
+        osc.onended=finish;
+        osc.start(t);osc.stop(t+0.080);
+        if(ctx.state==='suspended')ctx.resume().catch(finish);
+      }else{
+        var cue=job.utterance=new SpeechSynthesisUtterance(lang==='en-US'?'a':'а');
+        cue.lang=lang;cue.volume=0;cue.rate=3;
+        cue.onend=cue.onerror=function(){job.utterance=null;finish();};
+        window.speechSynthesis.speak(cue);
+      }
+    }catch(ignore){finish();}
   }
-  return {enabled:function(){return available&&option.checked;},
+  return {ios:ios,enabled:function(){return ios&&option.value!=='off';},
     busy:function(){return !!pending;},play:play,cancel:cancel};
 }());

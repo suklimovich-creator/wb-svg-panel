@@ -64,7 +64,18 @@
       synth.speak(utterance);spoken=true;
     }catch(ignore){}
   }
+  var dictate=el('dictate'),noWords;
+  function clearHint(){
+    clearTimeout(noWords);
+    dictate.hidden=true;
+  }
+  dictate.onclick=function(){
+    input.oninput();
+    input.focus();input.select();
+    notice.textContent=english()?'Tap the keyboard microphone.':'Нажмите микрофон на клавиатуре.';
+  };
   function resetSpeech(ended){
+    clearHint();
     if(cue)cue.cancel();
     var session=active;
     active=null;clearTimeout(timer);listen.disabled=false;el('go').disabled=false;
@@ -112,7 +123,7 @@
   }
   function stop(){
     if(!active||listen.disabled)return;
-    listen.disabled=true;
+    clearHint();listen.disabled=true;
     var session=active;
     clearTimeout(timer);
     timer=setTimeout(function(){if(session===active){trace('timeout');resetSpeech();notice.textContent='Нет результата. Повторите или введите текст.';}},3000);
@@ -125,15 +136,14 @@
     if(!data || listen.hidden)return;
     input.oninput();
     if(cue&&cue.enabled()){
-      trace('cue');
-      notice.textContent=english()?'Wait for “Listening…”':'Дождитесь надписи «Слушаю…»';
+      trace('preparing');
+      notice.textContent=english()?'Preparing…':'Подготовка…';
       listen.setAttribute('aria-pressed','true');
       listen.setAttribute('aria-label',english()?'Cancel':'Отменить');
       el('go').disabled=true;
       cue.play(language(),startListening,function(){
         resetSpeech();
-        trace('cue-error');
-        notice.textContent=english()?'Prompt failed. Disable the iOS prompt and retry.':'Подсказка не прозвучала. Отключите «Говорите» и повторите.';
+        notice.textContent='';
       });
       return;
     }
@@ -143,6 +153,7 @@
     var session,draft='',finalText='',settled=false;
     // Keep playback and the next recognition out of the current audio session.
     function awaitEnd(){
+      clearHint();
       settled=true;listen.disabled=true;
       clearTimeout(timer);
       timer=setTimeout(function(){
@@ -158,6 +169,15 @@
     try{
       session=active=new Speech();
       session.lang=language();session.continuous=false;session.interimResults=true;
+      if(cue&&cue.ios){
+        noWords=setTimeout(function(){
+          if(active!==session||listen.disabled)return;
+          trace('waiting-for-speech');
+          notice.textContent=english()?'No speech detected yet.':'Браузер пока не обнаружил речь.';
+          dictate.textContent=english()?'Open keyboard':'Открыть клавиатуру';
+          dictate.hidden=false;
+        },4000);
+      }
       session.onstart=function(){if(active===session&&!listen.disabled)trace('start');};
       session.onaudiostart=function(){
         if(active===session&&!listen.disabled){
@@ -167,7 +187,7 @@
       };
       session.onspeechstart=function(){
         if(active===session&&!listen.disabled){
-          trace('speech');notice.textContent=english()?'Speech detected…':'Слышу речь…';
+          clearHint();trace('speech');notice.textContent=english()?'Speech detected…':'Слышу речь…';
         }
       };
       session.onnomatch=function(){if(active===session&&!settled){awaitEnd();speechError('no-speech');}};
@@ -176,6 +196,7 @@
         var result=e.results[e.resultIndex||0];
         if(!result||!result[0])return;
         var phrase=result[0].transcript.trim();
+        if(phrase)clearHint();
         if(result.isFinal===false){
           draft=phrase.length<=200?phrase:'';
           notice.textContent=draft;
@@ -222,6 +243,7 @@
       session.start();
     }catch(e){resetSpeech(true);speechError(e.name==='NotAllowedError'?'not-allowed':e.name||'start-error');}
   }
+  el('voice-cue').addEventListener('change',function(){if(cue&&cue.busy()){resetSpeech();notice.textContent='';}});
   sound.onchange=silence;
   locale.onchange=function(){input.oninput();if(data)configure();};
   function dismiss(){resetSpeech();silence();serial++;out.textContent='';}

@@ -125,7 +125,7 @@ const assert = require('assert');
         abort(){window.aborts=(window.aborts||0)+1;}
       };
       window.speechSynthesis.speak=u=>{
-        if(u.text!=='Говорите')throw Error('unexpected spoken reply');
+        if(u.volume!==0||u.text==='Говорите')throw Error('unexpected spoken reply');
         window.nextCue=u;
       };
     });
@@ -133,11 +133,21 @@ const assert = require('assert');
     await ios.locator('#voice-mic').tap();
     const sheet=ios.frameLocator('#voice-sheet iframe');
     const listenAgain=sheet.locator('#listen');
-    assert(await sheet.locator('#voice-cue').isChecked());
+    const mode=sheet.locator('#voice-cue');
+    assert.strictEqual(await mode.inputValue(),'tone');
+    // Use real Web Audio and verify that no synthesized reply was queued.
+    await sheet.getByText('Уточните устройство').first().waitFor();
+    assert.strictEqual(await listenAgain.evaluate(()=>!!window.nextCue),false);
+    assert.strictEqual(await ios.evaluate(()=>window.starts),1);
+    await listenAgain.evaluate(()=>{window.parent.primed=true;});
+    await listenAgain.tap();
+    await ios.waitForFunction(()=>window.starts===2);
+    await sheet.getByText('Уточните устройство').first().waitFor();
+    await mode.selectOption('silent');
     assert(!(await sheet.locator('#speak').isChecked()));
-    for(let i=0;i<3;i++){
-      if(i)await listenAgain.tap();
-      await sheet.getByText('Дождитесь надписи «Слушаю…»').waitFor();
+    for(let i=2;i<5;i++){
+      await listenAgain.tap();
+      await sheet.getByText('Подготовка…').waitFor();
       assert.strictEqual(await ios.evaluate(()=>window.starts),i);
       await listenAgain.evaluate(()=>{
         window.parent.primed=true;
@@ -151,12 +161,20 @@ const assert = require('assert');
     await listenAgain.tap();
     await listenAgain.tap();
     await listenAgain.evaluate(()=>window.nextCue.onend());
-    assert.strictEqual(await ios.evaluate(()=>window.starts),3);
-    await sheet.locator('#voice-cue').uncheck();
+    assert.strictEqual(await ios.evaluate(()=>window.starts),5);
+    // A stalled speech engine must not block listening or trigger a second start.
     await listenAgain.tap();
     await sheet.getByText('Слушаю…',{exact:true}).waitFor();
-    assert.strictEqual(await ios.evaluate(()=>window.starts),4);
+    assert.strictEqual(await ios.evaluate(()=>window.starts),6);
+    await listenAgain.evaluate(()=>window.nextCue.onend());
+    assert.strictEqual(await ios.evaluate(()=>window.starts),6);
     assert.strictEqual(await ios.evaluate(()=>window.aborts||0),0);
+    await sheet.locator('#dictate').tap({timeout:7500});
+    assert.strictEqual(await ios.evaluate(()=>window.aborts),1);
+    assert(await sheet.locator('#phrase').evaluate(el=>el===document.activeElement));
+    await mode.selectOption('off');
+    await listenAgain.tap();
+    assert.strictEqual(await ios.evaluate(()=>window.starts),7);
     await ios.close();
     await p.addInitScript(()=>{window.SpeechRecognition=window.webkitSpeechRecognition=undefined;});
     await p.goto(base+'voice/home');

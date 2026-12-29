@@ -12,7 +12,8 @@
 <summary>Диагностика микрофона и речи</summary>
 <p id="voice-environment"></p><p id="voice-permission"></p>
 <p>Скажите «Включи свет» и помолчите несколько секунд. Дождитесь текста без нажатия «Стоп». Тест покажет текст без управления домом. Браузер может использовать облачное распознавание. При автоматическом выборе тест идёт на русском.</p>
-<label hidden class="choice"><input type="checkbox" id="voice-cue" style="width:auto"> «Говорите» перед записью на iOS</label>
+<label hidden>Перед записью на iOS
+<select id="voice-cue"><option value="off">Без подготовки</option><option value="tone">Короткий сигнал</option><option value="silent">Тихий запуск</option></select></label>
 <button type="button" class="minor" id="voice-probe">Проверить распознавание</button>
 <label id="dictation-test" hidden>Если текста нет, коснитесь поля и нажмите микрофон клавиатуры iPhone. Это отдельная проверка диктовки.
 <input type="text" maxlength="200" autocomplete="off" placeholder="Текст диктовки"></label>

@@ -598,9 +598,9 @@
       }
       var rec,lang=el('language').value==='en'?'en-US':'ru-RU';
       if(cue&&cue.enabled()){
-        step('Подсказка перед записью');
+        step('Подготовка микрофона');
         button.textContent='Отменить';
-        cue.play(lang,startProbe,function(){finish('Отключите «Говорите» и повторите проверку.');});
+        cue.play(lang,startProbe,function(){finish('Проверка отменена.');});
       }else startProbe();
       function startProbe(){
         try{

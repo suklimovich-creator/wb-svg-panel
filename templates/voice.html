@@ -25,13 +25,15 @@ details{margin-top:14px}summary{cursor:pointer}#result{margin-top:8px}
 <button id="go" aria-label="Проверить" disabled>Проверить</button>
 </div>
 <p id="notice" role="status"></p>
+<button type="button" class="option" id="dictate" hidden>Открыть клавиатуру</button>
 </form>
 <section id="result" aria-live="polite">Загрузка каталога…</section>
 <div class="row prefs">
 <select id="locale" aria-label="Язык команды"><option value="ru">Русский</option><option value="en">English</option></select>
 <label id="sound" hidden><input type="checkbox" id="speak"> Озвучить ответ</label>
 </div>
-<label hidden class="choice"><input type="checkbox" id="voice-cue" style="width:auto"> «Говорите» перед записью на iOS</label>
+<label hidden>Перед записью на iOS
+<select id="voice-cue"><option value="off">Без подготовки</option><option value="tone">Короткий сигнал</option><option value="silent">Тихий запуск</option></select></label>
 <details><summary>Примеры фраз</summary><div id="examples"></div></details>
 <details><summary id="count">Доступные устройства</summary><div id="devices"></div></details>
 <script src="../static/voice.js?v={{version}}"></script>

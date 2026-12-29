@@ -514,7 +514,7 @@
   };
   (function(){
     var box=el('voice-diagnostic'),button=el('voice-probe'),log=el('voice-events');
-    var Speech=window.SpeechRecognition||window.webkitSpeechRecognition, active, timer;
+    var Speech=window.SpeechRecognition||window.webkitSpeechRecognition, active, timer, closing=false;
     function info(){
       var last='Нет данных';
       try{last=localStorage.getItem('wb-voice-stage')||last;}catch(ignore){}
@@ -522,7 +522,7 @@
         ' · '+(Speech?'Распознавание поддерживается':'Нет SpeechRecognition')+
         ' · '+(navigator.standalone?'Ярлык iOS':'Браузер')+
         ' · Последняя попытка с панели здесь — '+last;
-      button.disabled=!Speech||!window.isSecureContext;
+      button.disabled=closing||!Speech||!window.isSecureContext;
       el('voice-permission').textContent='Браузер не сообщает статус разрешения.';
       try{
         navigator.permissions.query({name:'microphone'}).then(function(p){
@@ -532,10 +532,10 @@
         },function(){});
       }catch(ignore){}
     }
-    function finish(reason){
+    function finish(reason,ended){
       var rec=active;
-      active=null;clearTimeout(timer);
-      if(rec)try{rec.abort();}catch(ignore){}
+      active=null;closing=false;clearTimeout(timer);
+      if(rec&&!ended)try{rec.abort();}catch(ignore){}
       button.textContent='Проверить распознавание';
       if(reason)node(log,'div',reason);
       if(box.open)info();
@@ -553,9 +553,9 @@
       var rec=active;
       if(!rec||button.disabled)return;
       clearTimeout(timer);
-      button.disabled=true;
+      closing=true;button.disabled=true;
       button.textContent='Распознаю…';
-      node(log,'div','Запись остановлена. Жду текст…');
+      node(log,'div','Запрошена остановка. Жду текст…');
       timer=setTimeout(function(){
         if(active===rec)finish('Нет ответа службы речи. Повторите проверку.');
       },10000);
@@ -567,7 +567,17 @@
       log.textContent='';el('voice-heard').textContent='';
       var started=Date.now();
       function step(text){node(log,'div',((Date.now()-started)/1000).toFixed(1)+' с · '+text);}
-      function fail(code){
+      var settled=false;
+      function awaitEnd(){
+        settled=closing=true;
+        button.disabled=true;
+        button.textContent='Завершаю сеанс…';
+        clearTimeout(timer);
+        timer=setTimeout(function(){
+          if(active===rec)finish('Нет события end за 3 с. Сеанс сброшен.');
+        },3000);
+      }
+      function fail(code,startFailed){
         el('dictation-test').hidden=false;
         var tips={
           'not-allowed':'Проверьте разрешение на микрофон для сайта и браузера.',
@@ -578,7 +588,11 @@
           'language-not-supported':'Выберите другой язык.',
           'aborted':'Браузер прервал сеанс. Попробуйте диктовку с клавиатуры.'
         };
-        step(code);finish(Object.prototype.hasOwnProperty.call(tips,code)?tips[code]:'Повторите в обычной вкладке браузера.');
+        step(code);
+        var tip=Object.prototype.hasOwnProperty.call(tips,code)?tips[code]:'Повторите в обычной вкладке браузера.';
+        if(startFailed){finish(tip,true);return;}
+        node(log,'div',tip);
+        awaitEnd();
       }
       try{
         var rec=active=new Speech();
@@ -589,11 +603,17 @@
         rec.onstart=function(){if(active===rec)step('Распознавание началось');};
         rec.onaudiostart=function(){if(active===rec)step('Началась запись звука');};
         rec.onspeechstart=function(){if(active===rec)step('Обнаружена речь');};
-        rec.onerror=function(e){if(active===rec)fail(e.error);};
-        rec.onnomatch=function(){if(active===rec)fail('no-speech');};
-        rec.onend=function(){if(active===rec)finish('end · Сеанс завершён без текста.');};
-        rec.onresult=function(e){
+        rec.onaudioend=function(){if(active===rec)step('Запись звука завершена');};
+        rec.onerror=function(e){if(active===rec&&!settled)fail(e.error);};
+        rec.onnomatch=function(){if(active===rec&&!settled)fail('no-speech');};
+        rec.onend=function(){
           if(active!==rec)return;
+          step('end · Сеанс завершён');
+          if(!settled)el('dictation-test').hidden=false;
+          finish(settled?'':'Нет итогового текста.',true);
+        };
+        rec.onresult=function(e){
+          if(active!==rec||settled)return;
           var row=e.results[e.resultIndex||0];
           if(!row||!row[0])return;
           var text=row[0].transcript.trim();
@@ -603,11 +623,11 @@
           }
           if(!text){fail('no-speech');return;}
           el('voice-heard').textContent='Распознано «'+text+'»';
-          step('Получен текст');finish('Команда не отправлена.');
+          step('Получен текст. Команда не отправлена.');awaitEnd();
         };
         timer=setTimeout(stopRecording,30000);
         rec.start();
-      }catch(e){fail(e.name==='NotAllowedError'?'not-allowed':e.name);}
+      }catch(e){fail(e.name==='NotAllowedError'?'not-allowed':e.name,true);}
     };
     function cancel(){
       if(active)finish('Проверка остановлена.');

@@ -26,7 +26,11 @@ const base='http://127.0.0.1:8878/';
       start(){window.probe=this;}
       stop(){
         this.stopped=true;
-        setTimeout(()=>{if(!this.aborted)this.onresult({results:[[{transcript:'Проверка речи'}]]});},150);
+        setTimeout(()=>{
+          if(this.aborted)return;
+          this.onresult({results:[[{transcript:'Проверка речи'}]]});
+          setTimeout(()=>this.onend(),100);
+        },150);
       }
       abort(){this.aborted=true;}
     };});
@@ -41,14 +45,39 @@ const base='http://127.0.0.1:8878/';
     assert(await p.evaluate(()=>window.probe.stopped),'stop() missing');
     await p.getByText('Распознано «Проверка речи»').waitFor();
     assert((await p.innerText('#voice-events')).includes('Команда не отправлена'));
+    await p.waitForSelector('#voice-probe:enabled');
+    assert.strictEqual(await p.evaluate(()=>!!window.probe.aborted),false,'abort after success');
+    for(let i=0;i<3;i++){
+      if(i===2){await p.reload();await p.waitForSelector('#voice-probe');}
+      await p.tap('#voice-probe');
+      await p.evaluate(()=>{
+        const rec=window.probe;
+        rec.onstart();rec.onaudiostart();rec.onspeechstart();
+        rec.onresult({results:[[{transcript:'Повтор'}]]});
+        if(rec.aborted||!document.querySelector('#voice-probe').disabled)throw Error('session not draining');
+        rec.onaudioend();rec.onend();
+        if(rec.aborted)throw Error('abort on end');
+      });
+      assert.strictEqual(await p.innerText('#voice-heard'),'Распознано «Повтор»');
+      assert(await p.isEnabled('#voice-probe'));
+    }
+    await p.tap('#voice-probe');
+    await p.evaluate(()=>{
+      window.oldProbe=window.probe;
+      window.probe.onresult({results:[[{transcript:'Нет end'}]]});
+    });
+    await p.waitForSelector('#voice-probe:enabled');
+    assert(await p.evaluate(()=>window.oldProbe.aborted));
+    assert((await p.innerText('#voice-events')).includes('Нет события end'));
     for(const text of ['','Включи']){
       await p.tap('#voice-probe');
       await p.evaluate(text=>{
         const rec=window.probe;
+        window.oldProbe.onend();
         if(!rec.interimResults)throw Error('interim disabled');
         rec.onstart();rec.onaudiostart();
         if(text)rec.onresult({results:[Object.assign([{transcript:text}],{isFinal:false})]});
-        rec.stop=()=>rec.onerror({error:'aborted'});
+        rec.stop=()=>{rec.onerror({error:'aborted'});rec.onend();};
       },text);
       await p.tap('#voice-probe');
       assert(await p.isVisible('#dictation-test input'));
@@ -63,10 +92,10 @@ const base='http://127.0.0.1:8878/';
     await p.tap('#voice-toggle');
     await p.tap('#voice a[href="#voice-diagnostic"]');
     await p.tap('#voice-probe');
-    await p.evaluate(()=>{window.probe.onstart();window.probe.onaudiostart();window.probe.onerror({error:'network'});});
+    await p.evaluate(()=>{window.probe.onstart();window.probe.onaudiostart();window.probe.onerror({error:'network'});window.probe.onend();});
     assert((await p.innerText('#voice-events')).includes('network'));
     await p.tap('#voice-probe');
-    await p.evaluate(()=>window.probe.onresult({results:[[{transcript:'Включи свет'}]]}));
+    await p.evaluate(()=>{window.probe.onresult({results:[[{transcript:'Включи свет'}]]});window.probe.onend();});
     assert((await p.innerText('#voice-heard')).includes('Включи свет'));
     assert((await p.innerText('#voice-events')).includes('Команда не отправлена'));
     await p.tap('#voice-diagnostic summary');

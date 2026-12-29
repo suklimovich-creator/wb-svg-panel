@@ -64,12 +64,12 @@
       synth.speak(utterance);spoken=true;
     }catch(ignore){}
   }
-  function resetSpeech(){
+  function resetSpeech(ended){
     var session=active;
-    active=null;clearTimeout(timer);el('go').disabled=false;
+    active=null;clearTimeout(timer);listen.disabled=false;el('go').disabled=false;
     listen.setAttribute('aria-pressed','false');
     listen.setAttribute('aria-label',english()?'Start listening':'Начать запись');
-    if(session)try{session.abort();}catch(ignore){}
+    if(session&&!ended)try{session.abort();}catch(ignore){}
   }
   function configure(){
     if(!initialized){
@@ -110,7 +110,8 @@
     notice.textContent=english()?pair[1]+' Type a command.':pair[0]+' Введите текст.';
   }
   function stop(){
-    if(!active)return;
+    if(!active||listen.disabled)return;
+    listen.disabled=true;
     var session=active;
     clearTimeout(timer);
     timer=setTimeout(function(){if(session===active){trace('timeout');resetSpeech();notice.textContent='Нет результата. Повторите или введите текст.';}},3000);
@@ -121,21 +122,35 @@
     if(active){stop();return;}
     if(!data || listen.hidden)return;
     input.oninput();
-    var session,draft='';
+    var session,draft='',finalText='',settled=false;
+    // Keep playback and the next recognition out of the current audio session.
+    function awaitEnd(){
+      settled=true;listen.disabled=true;
+      clearTimeout(timer);
+      timer=setTimeout(function(){
+        if(active!==session)return;
+        resetSpeech();
+        trace('end-timeout');
+        if(finalText){
+          input.value=finalText;
+          notice.textContent=english()?'Check text before submitting.':'Проверьте текст перед отправкой.';
+        }
+      },3000);
+    }
     try{
       session=active=new Speech();
       session.lang=language();session.continuous=false;session.interimResults=true;
-      session.onstart=function(){if(active===session){trace('start');notice.textContent=english()?'Listening…':'Слушаю…';}};
+      session.onstart=function(){if(active===session&&!listen.disabled){trace('start');notice.textContent=english()?'Listening…':'Слушаю…';}};
       session.onaudiostart=function(){
-        if(active===session){
+        if(active===session&&!listen.disabled){
           trace('audio');clearTimeout(timer);timer=setTimeout(stop,15000);
           notice.textContent=english()?'Listening…':'Слушаю…';
         }
       };
       session.onspeechstart=function(){if(active===session)trace('speech');};
-      session.onnomatch=function(){if(active===session){resetSpeech();speechError('no-speech');}};
+      session.onnomatch=function(){if(active===session&&!settled){awaitEnd();speechError('no-speech');}};
       session.onresult=function(e){
-        if(active!==session)return;
+        if(active!==session||settled)return;
         var result=e.results[e.resultIndex||0];
         if(!result||!result[0])return;
         var phrase=result[0].transcript.trim();
@@ -144,15 +159,22 @@
           notice.textContent=draft;
           return;
         }
-        resetSpeech();
+        awaitEnd();
         if(!phrase||phrase.length>200){notice.textContent='Скажите одну короткую команду.';return;}
-        trace('result');input.value=phrase;
-        tell('voice-active');
-        load(true);
+        trace('result');finalText=phrase;
+        notice.textContent=phrase;
       };
       session.onerror=function(e){
         if(active!==session)return;
-        resetSpeech();
+        if(settled){
+          if(finalText){
+            input.value=finalText;finalText='';
+            trace(e.error);
+            notice.textContent=english()?'Check text before submitting.':'Проверьте текст перед отправкой.';
+          }
+          return;
+        }
+        awaitEnd();
         speechError(e.error);
         if(draft){
           input.value=draft;
@@ -160,14 +182,23 @@
         }
       };
       session.onend=function(){
-        if(active===session){trace('end-without-result');resetSpeech();notice.textContent='Не расслышал. Повторите или введите текст.';}
+        if(active!==session)return;
+        resetSpeech(true);
+        if(finalText){
+          trace('end');input.value=finalText;
+          tell('voice-active');load(true);
+        }else if(!settled){
+          trace('end-without-result');
+          if(draft)input.value=draft;
+          notice.textContent=draft?'Черновик. Проверьте текст перед отправкой.':'Не расслышал. Повторите или введите текст.';
+        }
       };
       listen.setAttribute('aria-pressed','true');listen.setAttribute('aria-label','Остановить запись');
       notice.textContent=english()?'Opening microphone…':'Включаю микрофон…';
       el('go').disabled=true;
       trace('request');timer=setTimeout(stop,30000);
       session.start();
-    }catch(e){resetSpeech();speechError(e.name==='NotAllowedError'?'not-allowed':e.name||'start-error');}
+    }catch(e){resetSpeech(true);speechError(e.name==='NotAllowedError'?'not-allowed':e.name||'start-error');}
   };
   sound.onchange=silence;
   locale.onchange=function(){input.oninput();if(data)configure();};

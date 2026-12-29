@@ -27,6 +27,21 @@ details{margin-top:14px}summary{cursor:pointer}#result{margin-top:8px}
 <p id="notice" role="status"></p>
 <button type="button" class="option" id="dictate" hidden>Открыть клавиатуру</button>
 </form>
+{% if bundle %}
+<details id="local-settings" hidden data-base="../vosk-assets/{{bundle}}/" data-worklet="../static/vosk-input.js?v={{version}}">
+<summary>Распознавание · <span id="local-label"></span></summary>
+<label>Режим<select id="local-mode"><option value="hybrid">Vosk · гибридный</option><option value="commands">Vosk · команды</option><option value="free">Vosk · свободная речь</option><option value="browser">Браузер</option></select></label>
+<div id="local-options">
+<small>Если нет однозначной команды, гибридный режим проверит ту же запись свободной речью. Настройки сохраняются в этом браузере для всех панелей сайта.</small>
+<label>После распознавания<select id="local-send"><option value="no">Проверить текст перед отправкой</option><option value="yes">Сразу передать в Voice по правилам панели</option></select></label>
+<label>Пауза до остановки<select id="local-pause"><option value="0.6">0,6 с</option><option value="1.1" selected>1,1 с</option><option value="1.8">1,8 с</option><option value="60">Только кнопка или лимит</option></select></label>
+<label>Максимальная запись<select id="local-limit"><option>5</option><option selected>10</option><option>15</option></select> секунд</label>
+<label>Чувствительность<select id="local-threshold"><option value="-36">Низкая · шумно</option><option value="-45" selected>Обычная</option><option value="-55">Высокая · тихая речь</option></select></label>
+<label>Дополнительные фразы для словаря<textarea id="local-extra" style="width:100%;font:inherit" rows="3" maxlength="1200" placeholder="Включи свет в ванной"></textarea></label>
+<small>По одной на строку. Фразы помогают распознаванию, действия и имена берутся из каталога Voice.</small>
+</div></details>
+<script src="../static/voice-local.js?v={{version}}"></script>
+{% endif %}
 <details><summary>Журнал микрофона</summary>
 <small>Последние 4 запуска с панели. Время в мс от нажатия.</small>
 <div id="voice-timing" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px"></div></details>

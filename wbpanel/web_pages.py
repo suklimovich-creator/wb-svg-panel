@@ -712,7 +712,9 @@ def voice_page(name):
     with web.config._lock:
         if not enabled(web.config, name):
             return Response(status=404)
-    return Response(web._template("voice.html").render(version=__version__),
+    from . import vosk_lab
+    return Response(web._template("voice.html").render(
+        version=__version__, bundle=vosk_lab.BUNDLE if vosk_lab.ready(web.config) else None),
                     headers={"Cache-Control": "private, no-store"})
 
 

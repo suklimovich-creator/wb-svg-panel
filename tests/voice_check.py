@@ -86,6 +86,17 @@ with tempfile.TemporaryDirectory() as root:
     assert not sent
     if "--serve" in sys.argv:
         config(DATA.replace("  home:\n", "  home:\n    voice_button: true\n") + OPT.replace("mode: preview", "mode: preview, recognition: browser"))
+        if "--vosk" in sys.argv:
+            from wbpanel import vosk_lab
+            import os
+            import shutil
+            bundle = Path(root) / "data" / vosk_lab.BUNDLE
+            bundle.mkdir(parents=True)
+            for filename in vosk_lab.FILES:
+                if os.environ.get("TEST_VOSK_DIR"):
+                    shutil.copyfile(Path(os.environ["TEST_VOSK_DIR"]) / filename, bundle / filename)
+                else:
+                    (bundle / filename).touch()
         web.app.run(host="127.0.0.1", port=8876, use_reloader=False)
     config(DATA)
     assert client.get(url).status_code == 404

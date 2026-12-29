@@ -505,7 +505,7 @@ setInterval(function(){
     idleTouch();
   }
   var warm = CONTROLS.voiceSpeech && window.isSecureContext &&
-    (window.SpeechRecognition || window.webkitSpeechRecognition);
+    (window.SpeechRecognition || window.webkitSpeechRecognition || (window.AudioWorkletNode && navigator.mediaDevices));
   function prepare(){
     var sheet, frame;
     sheet = document.createElement('div');

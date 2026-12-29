@@ -100,6 +100,9 @@
     listen.setAttribute('aria-label',english()?'Start listening':'Начать запись');
     if(session&&!ended)try{trace('abort');session.abort();}catch(ignore){}
   }
+  var local=window.panelVoiceLocal;
+  function offline(){return local&&!local.settings.hidden&&local.mode.value!=='browser';}
+  if(local)local.mode.onchange=function(){input.oninput();if(data)configure();};
   function configure(){
     if(!initialized){
       locale.value=data.voice_language || (/[?&]lang=en(&|$)/.test(location.search)?'en':
@@ -109,7 +112,13 @@
     }
     el('sound').hidden=!synth || !window.SpeechSynthesisUtterance;
     document.querySelector('h1').textContent=english()?'Voice control':'Голосовое управление';
-    listen.hidden=data.recognition!=='browser'||!Speech||!window.isSecureContext;
+    if(local){
+      local.settings.hidden=!!(english()||data.recognition!=='browser'||!window.isSecureContext||
+        !window.AudioWorkletNode||!window.WebAssembly||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia);
+      el('local-label').textContent=local.mode.options[local.mode.selectedIndex].text;
+      el('local-options').hidden=!offline();
+    }
+    listen.hidden=data.recognition!=='browser'||(!Speech&&!offline())||!window.isSecureContext;
     resetSpeech();
     notice.textContent=data.recognition!=='browser'?
       (english()?'Text only in Voice settings.':'В настройках Voice выбран только текст.'):
@@ -117,6 +126,7 @@
       (english()?'Microphone needs HTTPS. Type or use keyboard dictation.':'На HTTP микрофон панели отключён. Введите текст или используйте диктовку клавиатуры. Для микрофона панели нужен HTTPS.'):
       !Speech?(english()?'Speech recognition is unavailable in this browser.':'Браузер не поддерживает распознавание речи. Введите текст.'):
       (english()?'Speech recognition may need internet.':'Браузер может отправлять звук в облако. Для распознавания может потребоваться интернет.');
+    if(offline())notice.textContent='Vosk · запись остаётся на устройстве.';
     input.placeholder=english()?'Turn on the light':'Включи свет';
     el('go').textContent=data.panel_access?(english()?'Send':'Отправить'):(english()?'Check':'Проверить');
     el('go').setAttribute('aria-label',el('go').textContent);
@@ -142,6 +152,7 @@
     if(!active||listen.disabled)return;
     trace('stop');clearHint();listen.disabled=true;
     var session=active;
+    if(session.local){session.stop();return;}
     clearTimeout(timer);
     timer=setTimeout(function(){if(session===active){trace('timeout');resetSpeech();notice.textContent='Нет результата. Повторите или введите текст.';}},3000);
     notice.textContent='Завершаю распознавание…';
@@ -153,9 +164,26 @@
     if(!data || listen.hidden)return;
     input.oninput();
     started=Date.now();
-    attempts.unshift(new Date(started).toLocaleTimeString()+' '+language()+' '+el('voice-cue').value);
+    attempts.unshift(new Date(started).toLocaleTimeString()+' '+language()+' '+(offline()?'vosk-'+local.mode.value:el('voice-cue').value));
     attempts.length=Math.min(4,attempts.length);
     trace('tap');
+    if(offline()){
+      input.value='';
+      listen.setAttribute('aria-pressed','true');listen.setAttribute('aria-label','Остановить запись');
+      el('go').disabled=true;
+      var job=active=local.record(data,function(stage){
+        notice.textContent=stage;trace(stage);
+      },function(reason,text,send){
+        if(active!==job)return;
+        resetSpeech(true);trace(reason);notice.textContent=reason;
+        if(!text)return;
+        input.value=text;tell('voice-active');
+        if(send)load(true);
+        else notice.textContent+=' · Проверьте текст и нажмите «'+el('go').textContent+'».';
+      });
+      job.local=true;
+      return;
+    }
     if(cue&&cue.enabled()){
       trace('preparing');
       notice.textContent=english()?'Preparing…':'Подготовка…';

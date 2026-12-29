@@ -50,3 +50,9 @@ assert.strictEqual(parse('Turn off all lights',catalog,'en').items.length,2);
 assert.strictEqual(parse('Turn off the light and open curtains',catalog,'en').items.length,0);
 catalog.room_lights.kitchen=[];
 assert.strictEqual(run('Включи свет на кухне').items.length,0);
+
+const bath=JSON.parse(JSON.stringify(catalog));
+bath.rooms.living='Ванна';
+for(const room of ['ванной','ванне','ванную','ванну']) {
+  assert.strictEqual(parse('включи подсветку в '+room,bath).status,'ready');
+}

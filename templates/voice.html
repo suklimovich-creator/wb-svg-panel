@@ -27,6 +27,9 @@ details{margin-top:14px}summary{cursor:pointer}#result{margin-top:8px}
 <p id="notice" role="status"></p>
 <button type="button" class="option" id="dictate" hidden>Открыть клавиатуру</button>
 </form>
+<details><summary>Журнал микрофона</summary>
+<small>Последние 4 запуска с панели. Время в мс от нажатия.</small>
+<div id="voice-timing" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px"></div></details>
 <section id="result" aria-live="polite">Загрузка каталога…</section>
 <div class="row prefs">
 <select id="locale" aria-label="Язык команды"><option value="ru">Русский</option><option value="en">English</option></select>

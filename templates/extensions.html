@@ -11,6 +11,14 @@
 <details id="voice-diagnostic">
 <summary>Диагностика микрофона и речи</summary>
 <p id="voice-environment"></p><p id="voice-permission"></p>
+<details><summary>Журнал микрофона</summary>
+<small>Последние 4 запуска с панели. Время в мс от нажатия.</small>
+<div id="voice-timing" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px"></div></details>
+<div id="level-test" hidden>
+<button type="button" class="minor" id="level-check">Проверить уровень · 3 с</button>
+<meter id="level-meter" min="-90" max="0" value="-90" aria-label="Уровень микрофона" style="width:100%"></meter>
+<p role="status" id="level-note">Во время проверки скажите пару слов. Звук не сохраняется и не отправляется на сервер.</p>
+</div>
 <p>Скажите «Включи свет» и помолчите несколько секунд. Дождитесь текста без нажатия «Стоп». Тест покажет текст без управления домом. Браузер может использовать облачное распознавание. При автоматическом выборе тест идёт на русском.</p>
 <label hidden>Перед записью на iOS
 <select id="voice-cue"><option value="off">Без подготовки</option><option value="tone">Короткий сигнал</option><option value="silent">Тихий запуск</option></select></label>

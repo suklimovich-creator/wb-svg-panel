@@ -515,14 +515,79 @@
   (function(){
     var cue=window.wbVoiceCue,box=el('voice-diagnostic'),button=el('voice-probe'),log=el('voice-events');
     var Speech=window.SpeechRecognition||window.webkitSpeechRecognition, active, timer, closing=false;
+    var Audio=window.AudioContext||window.webkitAudioContext,level;
+    var check=el('level-check'),meter=el('level-meter'),status=el('level-note');
+    el('level-test').hidden=!(Audio&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+    function stopTracks(stream){
+      stream.getTracks().forEach(function(track){track.stop();});
+    }
+    function finishLevel(message){
+      if(!level)return;
+      var job=level;
+      level=null;
+      clearTimeout(job.timeout);clearInterval(job.interval);
+      if(job.stream)stopTracks(job.stream);
+      if(job.ctx)try{job.ctx.close().catch(function(){});}catch(ignore){}
+      check.textContent='Проверить уровень · 3 с';
+      status.textContent=message;
+      info();
+    }
+    check.onclick=function(){
+      if(level){finishLevel('Проверка отменена.');return;}
+      if(active||(cue&&cue.busy()))return;
+      if(cue)cue.dispose();
+      var job=level={},peak=-90;
+      button.disabled=true;
+      check.textContent='Отменить проверку';
+      status.textContent='Запрашиваю доступ к микрофону…';
+      meter.value=-90;
+      function error(e){
+        if(level===job)finishLevel('Не удалось измерить уровень · '+e.name);
+      }
+      job.timeout=setTimeout(function(){
+        if(level===job)finishLevel('Нет ответа от аудиосистемы.');
+      },15000);
+      try{
+        var ctx=job.ctx=new Audio();
+        ctx.resume().catch(error);
+        navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+          if(level!==job){stopTracks(stream);return;}
+          job.stream=stream;
+          var analyser=ctx.createAnalyser();
+          ctx.createMediaStreamSource(stream).connect(analyser);
+          var samples=new Float32Array(analyser.fftSize),start=ctx.currentTime;
+          status.textContent='Говорите · проверка уровня без распознавания';
+          job.interval=setInterval(function(){
+            if(level!==job)return;
+            analyser.getFloatTimeDomainData(samples);
+            var max=0;
+            for(var i=0;i<samples.length;i++)max=Math.max(max,Math.abs(samples[i]));
+            meter.value=Math.max(-90,Math.round(20*Math.log(max||0.000001)/Math.LN10));
+            peak=Math.max(peak,meter.value);
+          },60);
+          clearTimeout(job.timeout);
+          job.timeout=setTimeout(function(){
+            if(level!==job)return;
+            var track=stream.getAudioTracks()[0];
+            finishLevel('Пик '+(peak===-90?'≤ ':'')+peak+' dBFS · '+ctx.state+
+              ' · '+(track?(track.muted?'muted':track.readyState):'нет дорожки')+
+              (ctx.currentTime===start?' · аудиочасы стоят':peak===-90?' · сигнал не обнаружен':''));
+          },3000);
+        }).catch(error);
+      }catch(e){error(e);}
+    };
     function info(){
       var last='Нет данных';
-      try{last=localStorage.getItem('wb-voice-stage')||last;}catch(ignore){}
+      try{
+        last=localStorage.getItem('wb-voice-stage')||last;
+        var rows=JSON.parse(localStorage.getItem('wb-voice-timing'));
+        el('voice-timing').textContent=Array.isArray(rows)?rows.slice(0,4).join('\n\n'):'Нет попыток';
+      }catch(ignore){}
       el('voice-environment').textContent=(window.isSecureContext?'Защищённый контекст':'Нет защищённого контекста')+
         ' · '+(Speech?'Распознавание поддерживается':'Нет SpeechRecognition')+
         ' · '+(navigator.standalone?'Ярлык iOS':'Браузер')+
         ' · Последняя попытка с панели здесь — '+last;
-      button.disabled=closing||!Speech||!window.isSecureContext;
+      button.disabled=!!level||closing||!Speech||!window.isSecureContext;
       el('voice-permission').textContent='Браузер не сообщает статус разрешения.';
       try{
         navigator.permissions.query({name:'microphone'}).then(function(p){
@@ -537,11 +602,12 @@
       var rec=active;
       active=null;closing=false;clearTimeout(timer);
       if(rec&&!ended)try{rec.abort();}catch(ignore){}
+      check.disabled=false;
       button.textContent='Проверить распознавание';
       if(reason)node(log,'div',reason);
       if(box.open)info();
     }
-    box.ontoggle=function(){if(box.open)info();else finish();};
+    box.ontoggle=function(){if(box.open)info();else{finishLevel('Проверка отменена.');finish();if(cue)cue.dispose();}};
     function openDiagnostic(){
       if(location.hash!=='#voice-diagnostic')return;
       box.open=true;
@@ -565,6 +631,8 @@
     button.onclick=function(){
       if(cue&&cue.busy()){finish('Проверка отменена.');return;}
       if(active){stopRecording();return;}
+      if(level)return;
+      check.disabled=true;
       el('dictation-test').hidden=true;
       log.textContent='';el('voice-heard').textContent='';
       var started=Date.now();
@@ -600,7 +668,7 @@
       if(cue&&cue.enabled()){
         step('Подготовка микрофона');
         button.textContent='Отменить';
-        cue.play(lang,startProbe,function(){finish('Проверка отменена.');});
+        cue.play(lang,startProbe,function(){finish('Не удалось освободить звук. Повторите запуск.');},step);
       }else startProbe();
       function startProbe(){
         try{
@@ -611,6 +679,7 @@
           button.textContent='Остановить и распознать';
           rec.onstart=function(){if(active===rec)step('Распознавание началось');};
           rec.onaudiostart=function(){if(active===rec)step('Началась запись звука');};
+          rec.onsoundstart=function(){if(active===rec)step('Обнаружен звук');};
           rec.onspeechstart=function(){if(active===rec)step('Обнаружена речь');};
           rec.onaudioend=function(){if(active===rec)step('Запись звука завершена');};
           rec.onerror=function(e){if(active===rec&&!settled)fail(e.error);};
@@ -640,7 +709,9 @@
       }
     };
     function cancel(){
+      finishLevel('Проверка отменена.');
       if(active||(cue&&cue.busy()))finish('Проверка остановлена.');
+      if(cue)cue.dispose();
       el('dictation-test').querySelector('input').value='';
       el('dictation-test').hidden=true;
       el('voice-heard').textContent='';

@@ -38,6 +38,24 @@ const base='http://127.0.0.1:8878/';
     await p.getByText('Проверить микрофон',{exact:true}).tap();
     await p.waitForSelector('#voice-probe');
     assert(await p.evaluate(()=>!window.probe));
+    await p.evaluate(()=>{
+      navigator.mediaDevices.getUserMedia=async()=>{
+        const ctx=window.generator=new AudioContext(),osc=ctx.createOscillator();
+        const dest=ctx.createMediaStreamDestination();
+        osc.connect(dest);osc.start();
+        window.track=dest.stream.getAudioTracks()[0];
+        return dest.stream;
+      };
+    });
+    await p.tap('#level-check');
+    assert(await p.isDisabled('#voice-probe'));
+    await p.waitForFunction(()=>document.querySelector('#level-note').textContent.includes('dBFS'));
+    assert(await p.evaluate(()=>window.track.readyState==='ended'&&document.querySelector('#level-meter').value>-30));
+    await p.evaluate(()=>window.generator.close());
+    await p.tap('#level-check');
+    await p.tap('#level-check');
+    assert(await p.evaluate(()=>window.track.readyState==='ended'&&!window.probe));
+    await p.evaluate(()=>window.generator.close());
     await p.tap('#voice-probe');
     await p.evaluate(()=>window.probe.onstart());
     assert.strictEqual(await p.innerText('#voice-probe'),'Остановить и распознать');

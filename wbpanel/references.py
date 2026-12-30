@@ -259,6 +259,7 @@ def dependencies(data, key):
         for chip in container.get("chips", []):
             if chip.get("element", chip.get("ref", "").rpartition(".")[0]) in users:
                 panels.add(path[1])
+    from .command_groups import references
     rooms = [k for k, r in data.get("rooms", {}).items() if isinstance(r, dict)
-             and (key in r.get("lights", []) or key in r.get("sensors", {}).values())]
+             and (key in references(r) or key in r.get("lights", []) or key in r.get("sensors", {}).values())]
     return panels, sorted(users - {key}), rooms

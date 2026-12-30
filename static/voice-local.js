@@ -30,6 +30,12 @@
     }
     field('extra').value.split(/[\n,]/).forEach(add);
     data.dictionary.examples.forEach(add);
+    add('во всем доме');
+    (data.groups||[]).forEach(function(g){
+      [g.name].concat(g.aliases).forEach(function(label){
+        add(label);add('включи '+label);add('выключи '+label);
+      });
+    });
     data.dictionary.rules.forEach(function(r){r[0].split(' ').forEach(add);});
     data.dictionary.numbers.forEach(function(row){row.forEach(add);});
     data.dictionary.forms.forEach(function(row){row.split(' ').forEach(add);});

@@ -200,13 +200,13 @@ const base='http://127.0.0.1:8878/';
     await f.getByText('На HTTP микрофон',{exact:false}).waitFor();
     await f.locator('#phrase').fill('Включи свет на кухне');
     await f.locator('#go').tap();
-    await f.getByText('Команда отправлена.',{exact:false}).waitFor();
+    await f.locator('#result').getByText('Команда отправлена.',{exact:false}).waitFor();
     assert.strictEqual(await f.locator('#result input').count(),0);
     assert.strictEqual((await (await fetch(base+'_sent')).json()).count,1);
     for(const level of [10,0]){
       await f.locator('#phrase').fill('Включи подсветку на кухне на '+level+' процентов');
       await f.locator('#go').tap();
-      await f.getByText('Команда отправлена.',{exact:false}).waitFor();
+      await f.locator('#result').getByText('Команда отправлена.',{exact:false}).waitFor();
     }
     const log=(await (await fetch(base+'_sent')).json()).sent;
     assert.deepStrictEqual(log.slice(1).map(row=>row[1]),['10','1','0']);

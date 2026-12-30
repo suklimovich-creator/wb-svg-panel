@@ -25,7 +25,7 @@ def _text(value):
 def _check_rooms(rooms, elements):
     if not isinstance(rooms, dict):
         raise DocumentError("rooms должен быть словарём")
-    fields = {"title", "aliases", "icon", "floor", "order", "sensors", "lights"}
+    fields = {"title", "aliases", "icon", "floor", "order", "sensors", "lights", "groups"}
     for key, spec in rooms.items():
         if not isinstance(key, str) or not re.fullmatch(r"[\w.-]{1,96}", key):
             raise DocumentError("Некорректный ID комнаты в rooms")
@@ -40,6 +40,8 @@ def _check_rooms(rooms, elements):
                 "floor" in spec and type(spec["floor"]) is not int and not _text(spec["floor"]) or
                 type(spec.get("order", 0)) is not int):
             raise DocumentError("Проверьте icon, floor и order в rooms")
+        from .command_groups import validate
+        validate(spec, elements)
         sensors, lights = spec.get("sensors", {}), spec.get("lights", [])
         if not isinstance(sensors, dict) or not all(map(_text, sensors)) or not isinstance(lights, list):
             raise DocumentError("rooms.sensors должен быть словарём, rooms.lights — списком")

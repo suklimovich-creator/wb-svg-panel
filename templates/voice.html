@@ -13,27 +13,55 @@ details{margin-top:14px}summary{cursor:pointer}#result{margin-top:8px}
 #phrase{min-width:0}#speak{width:auto}#explain,#notice,.prefs{font-size:13px}.prefs{justify-content:space-between}
 #listen[aria-pressed=true]{background:#ffbb98}#listen svg{vertical-align:middle}
 #notice{color:#fcd5a5}#result:empty{margin:0}
+[hidden]{display:none!important}
+body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding:12px 14px max(10px,env(safe-area-inset-bottom))}
+h1{font-size:17px;line-height:32px;margin:2px 0 7px}
+#thread{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 6px}
+.mine,.reply{max-width:91%;width:fit-content;padding:9px 13px;margin:9px 0;font-size:15px;line-height:1.4}
+.mine{margin-left:auto;background:#88e2d5;color:#092c32;border-radius:17px 17px 4px 17px}
+.reply{margin-right:auto;background:#203349;color:#edf4fd;border-radius:17px 17px 17px 4px}
+.mine:empty,.reply:empty,#notice:empty{display:none}
+.reply article{padding:3px 0;margin:3px 0 0;background:none;color:#c5dcea;font-size:14px}
+.reply .option{margin:7px 0 0;color:#9aefe2;border:1px solid #47777e;padding:10px;background:#172a3d}
+.reply p{font-size:14px;margin:6px 0 0;color:#adede5}
+#test{flex:none;padding-top:6px;border-top:1px solid #304155}
+#phrase{flex:1;height:44px;background:#1c3045;color:white;outline-offset:1px}
+#phrase::placeholder{color:#abc2d7}
+#test button{min-height:44px}#listen{width:44px;border-radius:50%}#go{font-size:14px}
+#notice{margin:3px 0;max-height:4em;overflow:auto}
+#diagnostics{overflow:auto;max-height:40%;border-top:1px solid #304155;flex:none;padding:6px 0}
+#diagnostics details{margin-top:9px}
+body.debug{overflow:auto;display:block}
+body.debug #thread{max-height:48vh}
+body.debug #diagnostics{max-height:none;overflow:visible}
+@media(max-height:270px){h1{display:none}.sheet #thread{padding-right:40px}}
 </style>
 <body>
 <a id="back" href="../">← К панели</a>
 <h1>Голосовое управление</h1>
-<p id="explain">Загрузка настроек…</p>
+<div id="thread" aria-label="История команд">
+<div id="past"></div>
+<div id="mine" class="mine"></div>
+<section id="result" class="reply" aria-live="polite">Загрузка каталога…</section>
+</div>
 <form id="test">
 <div class="row">
-<input id="phrase" aria-label="Фраза" required maxlength="200" autocomplete="off" placeholder="Включи свет">
+<input id="phrase" aria-label="Фраза" required maxlength="200" autocomplete="off" placeholder="Команда">
 <button id="listen" aria-label="Начать запись" type="button" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button>
 <button id="go" aria-label="Проверить" disabled>Проверить</button>
 </div>
 <p id="notice" role="status"></p>
 <button type="button" class="option" id="dictate" hidden>Открыть клавиатуру</button>
 </form>
+<div id="diagnostics" hidden>
+<p id="explain">Загрузка настроек…</p>
 {% if bundle %}
 <details id="local-settings" hidden data-base="../vosk-assets/{{bundle}}/" data-worklet="../static/vosk-input.js?v={{version}}">
 <summary>Распознавание · <span id="local-label"></span></summary>
 <label>Режим<select id="local-mode"><option value="hybrid">Vosk · гибридный</option><option value="commands">Vosk · команды</option><option value="free">Vosk · свободная речь</option><option value="browser">Браузер</option></select></label>
 <div id="local-options">
 <small>Если нет однозначной команды, гибридный режим проверит ту же запись свободной речью. Настройки сохраняются в этом браузере для всех панелей сайта.</small>
-<label>После распознавания<select id="local-send"><option value="no">Проверить текст перед отправкой</option><option value="yes">Сразу передать в Voice по правилам панели</option></select></label>
+<label>После распознавания<select id="local-send"><option value="no">Подтвердить действие в чате</option><option value="yes">Выполнить по правилам панели</option></select></label>
 <label>Пауза до остановки<select id="local-pause"><option value="0.6">0,6 с</option><option value="1.1" selected>1,1 с</option><option value="1.8">1,8 с</option><option value="60">Только кнопка или лимит</option></select></label>
 <label>Максимальная запись<select id="local-limit"><option>5</option><option selected>10</option><option>15</option></select> секунд</label>
 <label>Чувствительность<select id="local-threshold"><option value="-36">Низкая · шумно</option><option value="-45" selected>Обычная</option><option value="-55">Высокая · тихая речь</option></select></label>
@@ -45,7 +73,7 @@ details{margin-top:14px}summary{cursor:pointer}#result{margin-top:8px}
 <details><summary>Журнал микрофона</summary>
 <small>Последние 4 запуска с панели. Время в мс от нажатия.</small>
 <div id="voice-timing" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px"></div></details>
-<section id="result" aria-live="polite">Загрузка каталога…</section>
+
 <div class="row prefs">
 <select id="locale" aria-label="Язык команды"><option value="ru">Русский</option><option value="en">English</option></select>
 <label id="sound" hidden><input type="checkbox" id="speak"> Озвучить ответ</label>
@@ -54,6 +82,7 @@ details{margin-top:14px}summary{cursor:pointer}#result{margin-top:8px}
 <select id="voice-cue"><option value="off">Без подготовки</option><option value="tone">Короткий сигнал</option><option value="silent">Тихий запуск</option></select></label>
 <details><summary>Примеры фраз</summary><div id="examples"></div></details>
 <details><summary id="count">Доступные устройства</summary><div id="devices"></div></details>
+</div>
 <script src="../static/voice.js?v={{version}}"></script>
 <script src="../static/voice-cue.js?v={{version}}"></script>
 <script src="../static/voice-ui.js?v={{version}}"></script>

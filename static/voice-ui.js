@@ -36,6 +36,37 @@
       document.addEventListener(event,function(){tell('voice-active');},true);
     });
   }
+  var thread=el('thread'), past=el('past'), mine=el('mine'), debug=false;
+  function showDebug(){
+    debug=!embedded;
+    try{if(embedded)debug=localStorage.getItem('wb-voice-debug')==='1';}catch(ignore){}
+    el('diagnostics').hidden=!debug;
+    document.body.classList.toggle('debug',debug);
+  }
+  showDebug();
+  window.addEventListener('storage',function(e){if(e.key==='wb-voice-debug')showDebug();});
+  function latest(){
+    thread.scrollTop=thread.scrollHeight;
+  }
+  // Old turns are inert. Never carry credentials or executable controls into history.
+  function archive(){
+    if(mine.textContent){
+      var turn=document.createElement('div'), reply=document.createElement('div');
+      turn.appendChild(mine.cloneNode(true)).removeAttribute('id');
+      reply.className='reply';
+      var pending=out.querySelector('button:not([hidden]):not(.option),input')||out.textContent==='Проверяю каталог…';
+      for(var i=0;i<out.childNodes.length;i++){
+        var n=out.childNodes[i];
+        if(n.nodeType===3||n.nodeName==='ARTICLE'||(!pending&&n.nodeName==='P'))
+          reply.appendChild(n.cloneNode(true));
+      }
+      if(out.querySelector('.choices'))reply.textContent=english()?'No device selected':'Устройство не выбрано';
+      else if(pending)reply.textContent=english()?'Not sent':'Команда не отправлена';
+      turn.appendChild(reply);past.appendChild(turn);
+      if(past.children.length>40)past.removeChild(past.firstChild);
+    }
+    mine.textContent='';out.textContent='';
+  }
   var listen=el('listen'), locale=el('locale'), sound=el('speak'), notice=el('notice');
   var Speech=window.SpeechRecognition||window.webkitSpeechRecognition, active=null, timer, initialized=false;
   if(embedded && window.frameElement)Speech=window.parent.SpeechRecognition||window.parent.webkitSpeechRecognition;
@@ -62,6 +93,7 @@
   function begin(){
     var frame=embedded&&window.frameElement;
     if(!frame||!frame.hasAttribute('data-listen')||!data)return;
+    showDebug();
     frame.removeAttribute('data-listen');
     if(!document.hidden&&!listen.hidden&&!active&&data.elements.length)listen.onclick();
   }
@@ -95,7 +127,7 @@
     clearHint();
     if(cue)cue.cancel();
     var session=active;
-    active=null;clearTimeout(timer);listen.disabled=false;el('go').disabled=false;
+    active=null;input.readOnly=false;clearTimeout(timer);listen.disabled=false;el('go').disabled=false;
     listen.setAttribute('aria-pressed','false');
     listen.setAttribute('aria-label',english()?'Start listening':'Начать запись');
     if(session&&!ended)try{trace('abort');session.abort();}catch(ignore){}
@@ -126,8 +158,10 @@
       (english()?'Microphone needs HTTPS. Type or use keyboard dictation.':'На HTTP микрофон панели отключён. Введите текст или используйте диктовку клавиатуры. Для микрофона панели нужен HTTPS.'):
       !Speech?(english()?'Speech recognition is unavailable in this browser.':'Браузер не поддерживает распознавание речи. Введите текст.'):
       (english()?'Speech recognition may need internet.':'Браузер может отправлять звук в облако. Для распознавания может потребоваться интернет.');
-    if(offline())notice.textContent='Vosk · запись остаётся на устройстве.';
-    input.placeholder=english()?'Turn on the light':'Включи свет';
+    if(offline())notice.textContent=debug?'Vosk · запись остаётся на устройстве.':'';
+    else if(!debug&&data.recognition!=='browser')notice.textContent='';
+    else if(!debug&&Speech&&window.isSecureContext)notice.textContent=english()?'Browser may use cloud recognition.':'Браузер может распознавать речь в облаке.';
+    input.placeholder=english()?'Message':'Команда';
     el('go').textContent=data.panel_access?(english()?'Send':'Отправить'):(english()?'Check':'Проверить');
     el('go').setAttribute('aria-label',el('go').textContent);
     el('examples').textContent='';
@@ -178,8 +212,7 @@
         resetSpeech(true);trace(reason);notice.textContent=reason;
         if(!text)return;
         input.value=text;tell('voice-active');
-        if(send)load(true);
-        else notice.textContent+=' · Проверьте текст и нажмите «'+el('go').textContent+'».';
+        load(true,!send);
       });
       job.local=true;
       return;
@@ -300,13 +333,13 @@
   el('voice-cue').addEventListener('change',function(){if(cue&&cue.busy()){resetSpeech();notice.textContent='';}});
   sound.onchange=silence;
   locale.onchange=function(){input.oninput();if(data)configure();};
-  function dismiss(){resetSpeech();if(cue)cue.dispose();silence();serial++;out.textContent='';}
+  function dismiss(){resetSpeech();if(cue)cue.dispose();silence();serial++;archive();past.textContent='';}
   document.addEventListener('keydown',function(e){if(e.key==='Escape'){dismiss();tell('voice-close');}});
   window.addEventListener('pagehide',dismiss);
   document.addEventListener('visibilitychange',function(){
     if(document.hidden)dismiss();else load(false);
   });
-  function controls(items){
+  function controls(items,confirmGroup){
     if(data.mode!=='control'||!items.length)return;
     var panel=!!data.panel_access, manual=!panel&&!data.trusted;
     if(!window.fetch||(!panel&&!window.isSecureContext)){
@@ -328,7 +361,7 @@
     })};
     if(screen)body.screen=screen;
     var single=items.length===1&&data.elements.filter(function(d){return d.id===items[0].id;})[0];
-    var direct=single&&(
+    var direct=!confirmGroup&&single&&(
       (panel&&(['light','dimmer'].indexOf(single.type)>=0||
         (single.type==='switch'&&(data.room_lights[single.room]||[]).indexOf(single.id)>=0)))||
       (data.trusted&&data.quick&&single.type==='switch'&&items[0].action==='set_power'));
@@ -345,7 +378,7 @@
     }
     function failed(err){
       if(ticket!==serial)return;
-      serial++;key.value='';button.hidden=true;el('go').disabled=false;
+      serial++;input.readOnly=false;listen.disabled=false;key.value='';button.hidden=true;el('go').disabled=false;
       note.textContent=err.message==='403'?(manual?'Проверьте ключ Voice и права устройства.':'Нет разрешения. Проверьте режим и выбранные устройства.'):
         err.message==='409'?'План устарел. Введите команду заново.':
         err.message==='503'?'Нет связи с MQTT. Проверьте контроллер.':
@@ -368,12 +401,14 @@
         function send(){
           if(ticket!==serial||sending||document.hidden)return;
           sending=true;clearTimeout(timer);button.hidden=true;
+          input.readOnly=true;listen.disabled=true;
+          if(key.parentNode)key.parentNode.removeChild(key);
           note.textContent='Отправка…';
           timer=setTimeout(function(){failed(Error('timeout'));},15000);
           post('execute',{plan_id:plan.plan_id,request_id:nonce()}).then(function(result){
             clearTimeout(timer);key.value='';
             if(ticket!==serial)return;
-            el('go').disabled=false;
+            input.readOnly=false;listen.disabled=false;el('go').disabled=false;
             note.textContent=result.status==='sent'?
               (english()?'Sent. State unconfirmed':'Команда отправлена. Состояние ещё не подтверждено.'):
               (english()?'Check devices. No automatic retry.':'Не все команды отправлены. Проверьте устройства. Автоповтора нет.');
@@ -391,26 +426,44 @@
     if(manual)button.onclick=prepare;
     else prepare();
   }
-  function check() {
-    var r = parseVoice(input.value, data, locale.value), choose = r.status === 'ambiguous';
+  function check(review) {
+    var r = parseVoice(mine.textContent, data, locale.value), choose = r.status === 'ambiguous';
     out.textContent = english()?(choose?'Which device?':r.reason?'No match. Check the command and room.':'Check command'):
       r.reason || (choose ? 'Уточните устройство' : data.mode==='control'?'Выбрано · '+r.items.length:'Результат проверки · '+r.items.length);
+    if(review&&r.status==='ready'&&data.mode==='control')out.textContent='Проверьте команду';
+    if(r.house)out.textContent+=' · Только доступные устройства этой панели';
+    var choices=out, labels=Object.create(null);
+    function label(item){return [item.room,item.title].filter(Boolean).join(' · ');}
+    if(choose){
+      choices=document.createElement('div');choices.className='choices';out.appendChild(choices);
+      r.items.forEach(function(item){var text=label(item);labels[text]=(labels[text]||0)+1;});
+    }
     r.items.forEach(function(item) {
-      card(out, display(item)+(choose?' · '+item.id:''), choose ? function(){
-        out.textContent = 'Выбрано для проверки';
+      var text=choose&&!debug?label(item):display(item);
+      if(choose&&(debug||labels[text]>1))text+=' · '+item.id;
+      card(choices, text, choose ? function(){
+        out.textContent = english()?'Selected device':'Выбрано устройство';
         card(out, display(item));
-        controls([item]);
+        controls([item],review);
       } : null);
     });
-    if(r.status==='ready'){controls(r.items);if(data.mode==='control')return;}
+    if(review&&r.reason){
+      card(out,english()?'Edit phrase':'Исправить фразу',function(){
+        input.value=mine.textContent;input.oninput();input.focus();
+      });
+    }
+    if(r.status==='ready'){controls(r.items,r.house||review);if(data.mode==='control')return;}
     say(english()?(choose?'Which device?':r.items.length?'Check the command':'Please rephrase'):
       choose?'Уточните устройство':r.reason||'Проверьте команду. Устройств '+r.items.length);
   }
-  function load(test) {
+  function load(test,review) {
     var request = new XMLHttpRequest(), ticket = ++serial, previous=data&&data.panel_access;
+    if(test){
+      archive();mine.textContent=input.value.trim();input.value='';
+    }
     el('go').disabled=true;
     listen.hidden=true;
-    out.textContent = 'Проверяю каталог…';
+    out.textContent = 'Проверяю каталог…';latest();
     request.open('GET','../api/voice/panels/'+name+'/catalog'+(screen?'?screen='+encodeURIComponent(screen):''));
     request.timeout = 10000;
     request.onloadend = function(){
@@ -442,13 +495,18 @@
       if(data.trusted)el('explain').textContent=english()?'Authorized screen':'Экран авторизован';
       if(data.context)el('explain').textContent+=' · '+(scope||(english()?'Specify a room':'Укажите комнату'));
       out.textContent = data.elements.length ? '' : 'Нет доступных устройств. Проверьте ID, названия и каналы управления.';
-      if(test&&data.panel_access&&!previous){out.textContent='Режим изменился. Проверьте текст и нажмите «Отправить».';return;}
-      if(test&&data.elements.length)check();
+      if(test&&data.panel_access&&!previous){input.value=mine.textContent;out.textContent='Режим изменился. Проверьте текст и нажмите «Отправить».';return;}
+      if(test&&data.elements.length){
+        check(review);latest();
+      }else if(!test&&data.elements.length&&!debug){
+        out.textContent=data.mode==='preview'?'Проверка без отправки команд':english()?'What should I do?':'Что сделать?';
+      }
       if(!test)begin();
     };
     request.send();
   }
-  input.oninput = function(){resetSpeech();silence();serial++;if(data && listen.hidden && data.recognition==='browser' && Speech && window.isSecureContext)configure();out.textContent='';el('go').disabled=false;};
+  input.oninput = function(){resetSpeech();silence();serial++;if(data && listen.hidden && data.recognition==='browser' && Speech && window.isSecureContext)configure();archive();el('go').disabled=false;};
+  if(window.MutationObserver)new MutationObserver(latest).observe(out,{childList:true,subtree:true});
   el('test').onsubmit = function(e){e.preventDefault();if(!active&&!el('go').disabled){silence();input.blur();load(true);}};
   window.onpageshow = function(e){if(e.persisted) load(false);};
   load(false);

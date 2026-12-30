@@ -42,7 +42,8 @@ def dependencies(data):
                 usage[ref.rpartition(".")[0]]["refs"] += 1
     for room in (data.get("rooms") or {}).values():
         if isinstance(room, dict):
-            for key in list(room.get("sensors", {}).values()) + room.get("lights", []):
+            from .command_groups import references
+            for key in list(room.get("sensors", {}).values()) + room.get("lights", []) + references(room):
                 usage[key]["rooms"] += 1
     return usage
 

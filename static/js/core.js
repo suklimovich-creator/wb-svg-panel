@@ -666,6 +666,8 @@ function drawMenu(){
   }
   var cols = [['', v2Text('auto','авто')]].concat(['2','3','4','5','6','7','8','9'].map(function(v){ return [v, v]; }));
   var voiceLink = CONTROLS.voice ? '<a class="mlink" href="voice/' + encodeURIComponent(NAME) + '">' + v2Text('voice_check','Голос и текст') + '</a>' : '';
+  if (CONTROLS.voice) voiceLink += '<div class="mh">' + (LANG==='en'?'Voice diagnostics':'Отладка голосового управления') + '</div>' +
+    row('', [['', LANG==='en'?'Off':'Выкл'],['1', LANG==='en'?'On':'Вкл']],readOpt('wb-voice-debug'),'data-voice-debug');
   var html = voiceLink + '<div class="mh">' + v2Text('menu_cols','Плиток в ряд') + '</div>' + row('num', cols, COLS, 'data-v')
            + '<div class="mh">' + v2Text('theme','Тема') + '</div>' + row('', THEMES.map(function(t){ return [t[0], t[0] === '' ? v2Text('as_config','как в конфиге') : t[1]]; }), THEME, 'data-t');
   if (CONTROLS.v2) html += '<div class="mh">' + v2Text('renderer','Отображение панели') + '</div>' +
@@ -697,9 +699,12 @@ function drawMenu(){
            : '');
   html += '<a class="mlink" data-go="themes">' + v2Text('all_themes_page','все темы на витрине…') + '</a>';
   m.innerHTML = html;
-  var btns = m.querySelectorAll('[data-renderer],[data-v],[data-t],[data-m],[data-go],[data-lite],[data-live],[data-drag],[data-padclose],[data-saver],[data-lang]');
+  var btns = m.querySelectorAll('[data-voice-debug],[data-renderer],[data-v],[data-t],[data-m],[data-go],[data-lite],[data-live],[data-drag],[data-padclose],[data-saver],[data-lang]');
   for (var i = 0; i < btns.length; i++) btns[i].onclick = function(e){
     e.stopPropagation();
+    if (this.hasAttribute('data-voice-debug')) {
+      saveOpt('wb-voice-debug',this.getAttribute('data-voice-debug'));drawMenu();return;
+    }
     if (this.hasAttribute('data-renderer')) return changeRenderer(this.getAttribute('data-renderer'));
     if (this.hasAttribute('data-go')) { location.href = 'themes' + (THEME ? '?theme=' + THEME : ''); return; }
     if (this.hasAttribute('data-t')) saveTheme(this.getAttribute('data-t'));

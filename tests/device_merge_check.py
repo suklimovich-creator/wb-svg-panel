@@ -131,7 +131,7 @@ print("OK device migration")
 with TemporaryDirectory() as tmp:
     path = Path(tmp) / 'config.yaml'
     path.write_text("""schema: 4
-rooms: {a: {title: A, lights: [x,y]}}
+rooms: {a: {title: A, lights: [x,y], groups: {вечер: {include: [x,y]}, свет: {exclude: [y]}}}}
 voice: {mode: preview, panels: [home], switches: ['library:y']}
 elements:
   x: {type: switch, channel: sw/K1}
@@ -153,6 +153,7 @@ panels:
         assert "id:" not in path.read_text()
         data = runtime.documents.data
         assert data["rooms"]["a"]["lights"] == ["x"]
+        assert data["rooms"]["a"]["groups"] == {"вечер": {"include": ["x"]}, "свет": {"exclude": ["x"]}}
         assert data["voice"]["switches"] == ["library:x"]
         assert data["panels"]["home"]["chips"][1]["ref"] == "x.power"
         assert data["panels"]["home"]["chips"][0]["element"] == "x"

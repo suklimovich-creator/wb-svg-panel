@@ -63,6 +63,7 @@ with listener(cfg) as srv:
     def find(**filters):
         return rpc("tools/call", dict(name="find_elements", arguments=filters))["structuredContent"]
     assert find(room="гостиная", kind="light", query="sofa")["selection"] == "unique"
+    assert rpc("tools/call", {"name":"list_groups", "arguments":{}})["structuredContent"] == {"groups":[]}
     assert find(room="Зал")["selection"] == "ambiguous_room"
     assert find(room="living", action="set_power")["selection"] == "none"
     assert find(kind="missing")["selection"] == "none"

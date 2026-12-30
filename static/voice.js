@@ -74,6 +74,11 @@ function parseVoice(text, catalog, lang) {
     return r[0].split(' ').indexOf(verb) >= 0 && (unit ? r[2] === unit : r[3] !== null);
   });
   if (!rules.length) return fail('Неизвестное действие или не хватает единиц измерения.');
+  var house=false;
+  if (catalog.groups && /(^| )во всем доме( |$)/.test(words.join(' '))) {
+    house=true;
+    words=words.join(' ').replace(/(^| )во всем доме( |$)/,' ').trim().split(' ');
+  }
   // Match complete room names at either edge. Never discard unknown words.
   var rooms=Object.create(null), candidates=[], results=[], ids=Object.create(null);
   Object.keys(catalog.rooms).forEach(function(k){
@@ -95,6 +100,7 @@ function parseVoice(text, catalog, lang) {
     if (i<words.length && !/^(в|во|на)$/.test(words[words.length-i-1]))
       candidate(suffix.join(' '),words.slice(0,words.length-i));
   }
+  if (house && candidates.length) return fail('Укажите комнату или весь дом.', 'invalid');
   if (candidates.some(function(c){return c.keys.length>1;}))
     return fail('Несколько комнат с таким названием. Укажите ID комнаты.', 'invalid');
   // A full device name may itself end in a room name.
@@ -115,15 +121,39 @@ function parseVoice(text, catalog, lang) {
     var group=/^(все|весь|всю)$/.test(parts[0]);
     var target=parts.slice(group?1:0).join(' ');
     var context = !room && catalog.context || [];
-    if (!room && Array.isArray(catalog.context) && !context.length)
+    var selected=null;
+    if (catalog.groups) {
+      var scope=room ? roomKeys[0] : catalog.panel_room || catalog.screen_room;
+      var matches=catalog.groups.filter(function(g){
+        return [g.name].concat(g.aliases).some(function(label){return norm(label)===target;});
+      });
+      if (house && !matches.length) return fail('Назовите группу устройств.', 'invalid');
+      if (matches.length) {
+        if (!scope && !house) return fail('Уточните комнату, например «включи свет в ванной».', 'invalid');
+        selected=[];
+        var names=Object.create(null), byRoom=Object.create(null);
+        matches.forEach(function(g){
+          if (!house && g.room!==scope) return;
+          names[g.name]=true;
+          byRoom[g.room]=(byRoom[g.room]||0)+1;
+          selected=selected.concat(g.ids);
+        });
+        if (Object.keys(names).length>1 || Object.keys(byRoom).some(function(k){return byRoom[k]>1;}))
+          return fail('Уточните название группы.', 'invalid');
+        if (!selected.length) return fail('В этой группе нет доступных устройств.');
+        group=true;
+        context=house?[]:[scope];
+      }
+    }
+    if (!selected && !room && Array.isArray(catalog.context) && !context.length)
       return fail("Уточните комнату.", "invalid");
     var groups = catalog.room_lights || {};
     var lights = room ? groups[roomKeys[0]] : catalog.lights;
     var configured = room ? Array.isArray(lights) : context.some(function(k){return Array.isArray(groups[k]);});
-    var localLights = target === 'свет' && !unit && (configured || (lights||[]).length);
+    var localLights = !catalog.groups && target === 'свет' && !unit && (configured || (lights||[]).length);
     if(localLights && !(lights||[]).length)return fail('Нет доступных устройств в группе света.');
     if (localLights) group=true;
-    if (room === '' || (group && ((!room && !context.length) || !target)) || (!target && !(room && unit === 'temperature')))
+    if (room === '' || (group && ((!house && !room && !context.length) || !target)) || (!target && !(room && unit === 'temperature')))
       return fail('Уточните устройство и комнату.', 'invalid');
     var byType = {'кондиционер':'ac','термостат':'thermostat','диммер':'dimmer','фанкойл':'fancoil',
                   'thermostat':'thermostat','air conditioner':'ac','dimmer':'dimmer'};
@@ -131,12 +161,13 @@ function parseVoice(text, catalog, lang) {
     catalog.elements.forEach(function(e) {
       if (seen[e.id] || (room && roomKeys[0] !== e.room)) return;
       if (context.length && context.indexOf(e.room)<0) return;
+      if (selected && selected.indexOf(e.id)<0) return;
       if (localLights && lights.indexOf(e.id)<0) return;
       var light = e.type === 'light' || e.type === 'dimmer';
       var cover = e.type === 'curtain' || e.type === 'roller';
       var named = [e.title].concat(e.aliases).some(function(s) {return norm(s) === target;});
-      if (target === 'свет' && group && !light && !localLights) return;
-      if (target && byType[target] !== e.type && !localLights && !named && !(light && target === 'свет') && !(cover && target === 'штора')) return;
+      if (!selected && target === 'свет' && group && !light && !localLights) return;
+      if (!selected && target && byType[target] !== e.type && !localLights && !named && !(light && target === 'свет') && !(cover && target === 'штора')) return;
       rules.some(function(r) {
         var schema = e.actions[r[1]];
         if (!schema) return false;
@@ -160,7 +191,8 @@ function parseVoice(text, catalog, lang) {
     });
     if (invalid && (group || !found.length)) return fail('Значение вне диапазона или не соответствует шагу.', 'invalid');
     if (!found.length) return fail('Нет совпадения. Проверьте комнату, название и доступные действия.');
-    return {status:found.length > 1 && !group ? 'ambiguous' : 'ready', items:found, group:group};
+    if (found.length>32 && group) return fail('В группе больше 32 устройств. Укажите комнату.', 'invalid');
+    return {house:house,status:found.length > 1 && !group ? 'ambiguous' : 'ready', items:found, group:group};
   }
 }
 if (typeof module !== 'undefined') module.exports = parseVoice;

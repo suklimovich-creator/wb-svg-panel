@@ -19,7 +19,8 @@ with tempfile.TemporaryDirectory() as tmp:
             fields.update(panel="home", section=None)
         model = service.operation(key, model["draft_version"], dict(op=kind, **fields))
 
-    change("room_edit", room="kitchen", fields=dict(title="Kitchen", lights=["lamp"]))
+    change("room_edit", room="kitchen", fields=dict(title="Kitchen", lights=["lamp"],
+           groups={"вечер": {"include": ["lamp"], "aliases": ["уют"]}}))
     change("room_panel", room="kitchen")
     assert model["panels"][0]["room"] == "kitchen"
     try:
@@ -40,6 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
     rev = service.publish(key, model["draft_version"])
     from wbpanel.config import Config
     data = Config(path).documents.data
+    assert data["rooms"]["kitchen"]["groups"]["вечер"]["aliases"] == ["уют"]
     assert data["elements"]["mirror"]["ref"] == "air.value"
     assert data["panels"]["home"]["tiles"][0] == {"element":"lamp"}
     service.rollback(model["base_revision"], rev["id"])

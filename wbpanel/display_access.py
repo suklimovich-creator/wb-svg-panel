@@ -187,6 +187,8 @@ def restrict(cfg, screen, name, projection):
         projection["elements"] = [e for e in projection["elements"]
                                   if e["id"] in ids and e["room"] in spec["rooms"]]
         ids = {e["id"] for e in projection["elements"]}
+        for group in projection.get("groups", []):
+            group["ids"] = [uid for uid in group["ids"] if uid in ids]
         projection["lights"] = [u for u in projection.get("lights", []) if u in ids]
         for room, values in projection.get("room_lights", {}).items():
             projection["room_lights"][room] = [u for u in values if u in ids]

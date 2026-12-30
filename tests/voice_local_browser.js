@@ -46,10 +46,12 @@ const assert=require('assert');
       assert((await p.textContent('#voice-timing')).includes('Vosk · свободная речь'));
       assert((await p.textContent('#notice')).includes('разобрать фразу'));
     }else{
-      assert.equal(await p.inputValue('#phrase'),'включи подсветку в гостиной');
+      assert.equal(await p.innerText('#mine'),'включи подсветку в гостиной');
       const [a,c]=await p.evaluate(()=>passes);
       assert(a[0].includes('лампа у дивана')&&a[0].includes('ванна')&&a[0].includes('люстра'));
       assert(!c[0]);assert.deepStrictEqual(a.slice(1),c.slice(1));
+      assert.equal(await p.inputValue('#phrase'),'');
+      await p.waitForSelector('#result article');
       await p.click('#local-settings summary');
       await p.selectOption('#local-send','yes');
       await record();

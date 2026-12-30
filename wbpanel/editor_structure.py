@@ -111,7 +111,7 @@ def apply_structure(config, changeset, op, originals):
             fields["room"] = key or None
         else:
             values = op["fields"]
-            if not key or not isinstance(values, dict) or set(values) - {"title", "aliases", "floor", "icon", "order", "lights", "sensors"}:
+            if not key or not isinstance(values, dict) or set(values) - {"title", "aliases", "floor", "icon", "order", "lights", "sensors", "groups"}:
                 raise OperationError("Проверьте поля комнаты")
             if not isinstance(values.get("title", ""), str):
                 raise OperationError("Укажите название комнаты")

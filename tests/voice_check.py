@@ -21,6 +21,7 @@ elements:
   lamp: {type: light, title: Лента, channel_switch: led/K, channel_brightness: led/B, room: living, aliases: [Люстра]}
 panels:
   home:
+    title: Дом
     interactive: true
     tiles:
       - {element: lamp, title: Подсветка}

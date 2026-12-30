@@ -293,9 +293,9 @@
             byId('room-id').value=rooms.value;
             byId('room-id').readOnly=!!rooms.value;
             byId('room-delete').hidden=!rooms.value;
-            ['title','floor','icon','order','aliases','lights','sensors'].forEach(function(k){
+            ['title','floor','icon','order','aliases','lights','sensors','groups'].forEach(function(k){
                 var v=f[k];
-                byId('room-'+k).value=v==null?'':Array.isArray(v)?v.join(', '):k==='sensors'?JSON.stringify(v):v;
+                byId('room-'+k).value=v==null?'':Array.isArray(v)?v.join(', '):(k==='sensors'||k==='groups')?JSON.stringify(v):v;
             });
         };
         rooms.onchange();
@@ -306,12 +306,16 @@
         byId('room-form').onsubmit=function(e){
             e.preventDefault();
             var fields={title:byId('room-title').value.trim()};
-            ['floor','icon','order','aliases','lights','sensors'].forEach(function(k){
+            ['floor','icon','order','aliases','lights','sensors','groups'].forEach(function(k){
                 var v=byId('room-'+k).value.trim();
                 var original=lookup(model.rooms,rooms.value)[k];
                 if(v) fields[k]=String(original)===v && typeof original==='number'?original:
                     k==='order'?Number(v):k==='aliases'||k==='lights'?list(v):v;
             });
+            if(fields.groups){
+                try{fields.groups=JSON.parse(fields.groups);}
+                catch(err){byId('structure-status').textContent='Проверьте JSON групп';return;}
+            }
             if(fields.sensors){
                 try{fields.sensors=JSON.parse(fields.sensors);}
                 catch(err){byId('structure-status').textContent='Проверьте JSON датчиков';return;}

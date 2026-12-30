@@ -42,6 +42,12 @@ def application(token, writable=False, port=8099):
         return invoke(mcp_catalog)["rooms"]
 
     @server.tool()
+    def list_groups(room: str = "") -> dict[str, Any]:
+        """Группы устройств по ID комнаты. Для действий проверьте доступность через find_elements."""
+        groups = invoke(mcp_catalog).get("groups", [])
+        return {"groups": [g for g in groups if not room or g["room"] == room]}
+
+    @server.tool()
     def find_elements(query: str = "", room: str = "", kind: str = "", action: str = "") -> dict[str, Any]:
         """Поиск по ID, имени, типу и псевдониму. room — ID или полное название комнаты.
         kind и action — точные фильтры типа и действия. При нескольких совпадениях уточните выбор."""
@@ -147,7 +153,7 @@ def application(token, writable=False, port=8099):
             server.tool()(action)
             return action
 
-    functions = [list_rooms, find_elements, get_states, get_forecast, get_agenda, get_list, get_snapshot]
+    functions = [list_rooms, list_groups, find_elements, get_states, get_forecast, get_agenda, get_list, get_snapshot]
     if writable:
         functions += [add_item, complete_item, reopen_item]
         functions.extend(register(name, fields) for name, fields in device_parameters())

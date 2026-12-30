@@ -170,7 +170,7 @@ class Catalog:
             return Capability(conf, self.state, panel.get("stale_after",
                               self.cfg.get("stale_after", STALE_AFTER)), self.source.get(id(conf), ((),))[-1])
 
-    def export(self):
+    def export(self, *, with_groups=True):
         rooms = {}
         for key, value in (self.cfg.get("rooms") or {}).items():
             path = ("rooms", key)
@@ -179,8 +179,12 @@ class Catalog:
                 value = value.get("title")
             if public(key) and field(self.cfg.documents, path, value):
                 rooms[key] = value
-        return dict(version=1, rooms=rooms, elements=list(self.items.values()),
+        data = dict(version=1, rooms=rooms, elements=list(self.items.values()),
                     diagnostics=self.diagnostics)
+        if with_groups and self.cfg.get("schema") == 4:
+            from .command_groups import directory
+            data["groups"] = directory(self.cfg, rooms, self.items)
+        return data
 
     def panel(self, name, columns=None, language=None):
         panel = self.cfg.panels[name]

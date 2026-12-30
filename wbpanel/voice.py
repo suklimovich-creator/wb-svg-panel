@@ -38,7 +38,7 @@ def preview(cfg, name, state, allowed, *, catalog=None, screen=None):
     catalog = catalog or Catalog(cfg, state, allowed)
     opt = cfg.get("voice")
     mode = "control" if opt["mode"] == "panel" else opt["mode"]
-    rooms = catalog.export()["rooms"]
+    rooms = catalog.export(with_groups=False)["rooms"]
     elements, bindings = available(cfg, name, catalog, opt)
     used = {e["room"] for e in elements.values()}
     body = dict(schema=1, mode=mode, panel=name, elements=list(elements.values()),
@@ -69,6 +69,15 @@ def preview(cfg, name, state, allowed, *, catalog=None, screen=None):
                 body["lights"] = list(dict.fromkeys(uid for r in body["context"] for uid in groups.get(r, [])))
             elif isinstance(profile, dict) and not profile.get("rooms"):
                 body.pop("context", None)
+        if body["elements"]:
+            from .command_groups import directory
+            body["groups"] = directory(cfg, body["rooms"], elements)
+            panel_room = cfg.panels[name].get("room")
+            if panel_room in body["rooms"]:
+                body["panel_room"] = panel_room
+            if screen and isinstance(profile, dict) and profile.get("panel") == name and len(profile.get("rooms", [])) == 1:
+                if profile["rooms"][0] in body["rooms"]:
+                    body["screen_room"] = profile["rooms"][0]
     if opt.get("language") in ("ru", "en"):
         body["voice_language"] = opt["language"]
     # Привязки участвуют только в подписи. Телеметрия в ответ и подпись не входит.

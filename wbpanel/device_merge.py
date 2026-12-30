@@ -30,7 +30,7 @@ def transform(doc, plan):
                 raise DocumentError("Закрытая комната")
             room = rooms[key]
             if title is None:
-                if isinstance(room, dict) and (room.get("sensors") or room.get("lights")):
+                if isinstance(room, dict) and (room.get("sensors") or room.get("lights") or room.get("groups")):
                     raise DocumentError("Есть привязки")
                 # Schema validation also checks panels, elements and screen profiles.
                 del rooms[key]
@@ -101,6 +101,10 @@ def transform(doc, plan):
         if isinstance(room, dict):
             for prop, key in room.get("sensors", {}).items():
                 room["sensors"][prop] = remap.get(key, key)
+            for group in room.get("groups", {}).values():
+                for field in ("include", "exclude"):
+                    if field in group:
+                        group[field] = list(dict.fromkeys(remap.get(k, k) for k in group[field]))
             if "lights" in room:
                 room["lights"] = list(dict.fromkeys(remap.get(k,k) for k in room["lights"]))
     for field in ("switches", "devices"):

@@ -60,6 +60,8 @@ python3 -m wbpanel.editor_cli migrate</code></pre>
             <label>Порядок<input id="room-order" type="number"></label>
             <label>Другие имена через запятую<input id="room-aliases"></label>
             <label>ID основного света через запятую<input id="room-lights"></label>
+            <label>Группы Voice и MCP · JSON<textarea id="room-groups" rows="4" placeholder='{"свет":{"exclude":["night"]},"вечер":{"include":["bra"],"aliases":["уют"]}}'></textarea></label>
+            <small>include добавляет ID из библиотеки, exclude исключает их. В aliases укажите другие названия группы.</small>
             <label>Датчики · JSON<textarea id="room-sensors" placeholder='{"temperature":"sensor-1"}'></textarea></label></details>
             <button>Сохранить комнату в черновике</button><button type="button" id="room-delete">Удалить комнату</button>
           </form>

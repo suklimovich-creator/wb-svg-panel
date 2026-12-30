@@ -25,6 +25,8 @@ const assert=require('assert');
   await p.tap('#create-room');
   await p.fill('#room-id','kitchen');
   await p.fill('#room-title','Kitchen');
+  await p.tap('#room-form details summary');
+  await p.fill('#room-groups',JSON.stringify({вечер:{include:['lamp'],aliases:['уют']}}));
   await p.tap('#room-form button:first-of-type');
   await p.waitForFunction(()=>document.querySelector('#room-menu option[value=kitchen]'));
   assert((await p.innerText('#room-list')).includes('Kitchen'));

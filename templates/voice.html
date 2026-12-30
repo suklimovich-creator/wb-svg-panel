@@ -64,6 +64,8 @@ body.debug #diagnostics{max-height:none;overflow:visible}
 <label>Режим<select id="local-mode"><option value="hybrid">Vosk · гибридный</option><option value="commands">Vosk · команды</option><option value="free">Vosk · свободная речь</option><option value="browser">Браузер</option></select></label>
 <div id="local-options">
 <small>Если нет однозначной команды, гибридный режим проверит ту же запись свободной речью. Настройки сохраняются в этом браузере для всех панелей сайта.</small>
+<label>Микрофон после записи<select id="local-reuse"><option value="off">Освободить сразу</option><option value="minute">Оставить выключенным на минуту</option></select></label>
+<small>Во втором режиме в окне панели браузер может реже запрашивать доступ. Индикатор микрофона может оставаться видимым.</small>
 <label>Пауза до остановки<select id="local-pause"><option value="0.6">0,6 с</option><option value="1.1" selected>1,1 с</option><option value="1.8">1,8 с</option><option value="60">Только кнопка или лимит</option></select></label>
 <label>Максимальная запись<select id="local-limit"><option>5</option><option selected>10</option><option>15</option></select> секунд</label>
 <label>Чувствительность<select id="local-threshold"><option value="-36">Низкая · шумно</option><option value="-45" selected>Обычная</option><option value="-55">Высокая · тихая речь</option></select></label>

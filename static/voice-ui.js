@@ -13,6 +13,8 @@
   function display(item) {
     if(item.action==='run_scene')return [item.room,english()?'Run scene':'Запустить сцену',item.title].filter(Boolean).join(' · ');
     var key = Object.keys(item.args)[0], v = item.args[key];
+    if(item.action==='close_valve')return [item.room,item.title,english()?'Close valve':'Закрыть кран'].filter(Boolean).join(' · ');
+    if(item.option)v=item.option;
     if(item.turnOn)return [item.room,item.title,(english()?'Turn on at ':'Включить на ')+v+'%'].filter(Boolean).join(' · ');
     var words = {true:'включить',false:'выключить',open:'открыть',close:'закрыть',stop:'остановить'};
     if(english()){
@@ -366,12 +368,12 @@
     button.hidden=!manual;out.appendChild(button);
     if(!client)client=nonce();
     var body={revision:data.revision,actions:items.map(function(item){
-      return {uid:item.id,name:item.turnOn?'turn_on_at':item.action,args:item.args};
+      return {uid:item.id,name:item.turnOn?'turn_on_at':item.action,args:item.args,expected:item.expected};
     })};
     if(screen)body.screen=screen;
     var single=items.length===1&&data.elements.filter(function(d){return d.id===items[0].id;})[0];
     var quick=data.trusted&&data.quick&&single&&single.type==='switch'&&items[0].action==='set_power';
-    var direct=!forceConfirm&&(panel||quick)&&immediate(items.length);
+    var direct=!items.some(function(it){return it.action==='close_valve';})&&!forceConfirm&&(panel||quick)&&immediate(items.length);
     function post(path,payload){
       var headers={'X-WB-Editor':'1','X-Voice-Client':client,'Content-Type':'application/json'};
       if(data.trusted)headers['X-Voice-Browser']='1';

@@ -6,7 +6,7 @@
   var host=window.frameElement?window.parent:window, modelTask;
   var key='voice-local-v1:'+settings.dataset.base;
   function field(id){return document.getElementById('local-'+id);}
-  var ids=['mode','pause','limit','threshold','extra'];
+  var ids=['mode','pause','limit','threshold','extra','reuse'];
   try{
     var saved=JSON.parse(localStorage.getItem(key)||'{}');
     ids.forEach(function(id){
@@ -20,7 +20,10 @@
     ids.forEach(function(id){prefs[id]=field(id).value;});
     try{localStorage.setItem(key,JSON.stringify(prefs));}catch(ignore){}
   }
-  settings.onchange=save;
+  settings.onchange=function(){
+    if(host.panelVoiceMic&&(field('reuse').value!=='minute'||field('mode').value==='browser'))host.panelVoiceMic.clear();
+    save();
+  };
   field('extra').oninput=save;
   function grammar(data){
     var phrases=Object.create(null),count=0;
@@ -36,6 +39,16 @@
       if(e.type==='scene')[e.title].concat(e.aliases||[]).forEach(function(s){add('сцена '+s);});
       (e.scenes||[]).forEach(function(s){add('сцена '+s.title);add('запусти сцену '+s.title);});
     });
+    ['ярче','темнее','теплее','холоднее'].forEach(function(word){add('сделай свет '+word);add(word+' на десять процентов');});
+    Object.keys(data.dictionary.keys||{}).forEach(function(k){add('телевизор '+data.dictionary.keys[k]);});
+    add('закрой кран');add('перекрой кран');add('телевизор переключи звук');
+    ['кондиционер','фанкойл'].forEach(function(dev){
+      ['нагрев','охлаждение','осушение','авто','вентиляция'].forEach(function(m){add(dev+' режим '+m);});
+      ['один','два','три','авто'].forEach(function(v){add(dev+' скорость '+v);});
+    });
+    add('сцена выключи все');add('сцена выключить все');add('сцена отключи все');
+    add('теплый свет');add('нейтральный свет');add('холодный свет');add('полностью холодный свет');
+    add('максимально теплый свет');add('белый цвет');add('кельвинов');
     add('во всем доме');
     (data.groups||[]).forEach(function(g){
       [g.name].concat(g.aliases).forEach(function(label){
@@ -115,7 +128,7 @@
       if(source){source.disconnect();source=null;}
       if(stream){
         stream.getAudioTracks()[0].onended=null;
-        if(started&&host.panelVoiceMic&&!document.hidden)host.panelVoiceMic.park(stream);
+        if(started&&field('reuse').value==='minute'&&host.panelVoiceMic&&!document.hidden)host.panelVoiceMic.park(stream);
         else tracks(stream);
         stream=null;
       }
@@ -143,7 +156,7 @@
           var text=(e.result.text||'').trim();
           var valid=text&&text.length<=200&&text.indexOf('[unk]')<0;
           var match=valid&&parseVoice(text,data,'ru');
-          if(restricted&&mode==='hybrid'&&(!match||match.status!=='ready')){
+          if(restricted&&mode==='hybrid'&&(!match||(match.status!=='ready'&&!match.suggestion))){
             decode(m,false);return;
           }
           if(!valid){end('Не удалось разобрать фразу. Повторите запись.');return;}

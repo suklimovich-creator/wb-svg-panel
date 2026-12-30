@@ -571,6 +571,7 @@ def menu_entry(n):
     return {"name": n, "title": get(n)["title"], "dark": page_dark(n),
             "bg": page, "own": not get(n)["builtin"],
             "acc": _hex(acc), "acc2": _hex(_mix(acc, _WHITE, 0.28)),
+            "micInk": _hex(_readable_on(acc, _WHITE, _BLACK)),
             "accInk": _hex(_readable_on(acc, (255, 250, 242), (42, 26, 8))),
             "heat": _hex(heat), "cool": _hex(cool),
             # форма (с 1.35): пульты рисуют ручки, колёса и кнопки так же,

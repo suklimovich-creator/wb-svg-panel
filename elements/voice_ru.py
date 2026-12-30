@@ -2,11 +2,12 @@
 POWER = ("set_power",)
 LIGHT = POWER + ("set_brightness",)
 COVER = ("move_cover", "set_position")
-CLIMATE = POWER + ("set_target",)
+CLIMATE = POWER + ("set_target", "set_mode", "set_fan")
 ACTIONS = {
     "switch": POWER, "dimmer": LIGHT, "light": LIGHT + ("set_color_temperature",),
     "curtain": COVER, "roller": COVER, "thermostat": ("set_target",),
     "scene": ("run_scene",), "scenes": ("run_scene",),
+    "tv": POWER + ("press_key",), "valve": ("close_valve",),
     "ac": CLIMATE, "fancoil": CLIMATE,
 }
 
@@ -24,7 +25,12 @@ RULES = [
 ]
 RU = dict(
     rules=RULES,
-    labels={"run_scene": "Сцена", "set_power": "Питание", "set_brightness": "Яркость",
+    keys={"vol_up": "громче", "vol_down": "тише", "mute": "звук", "play_pause": "пауза",
+          "up": "вверх", "down": "вниз", "left": "влево", "right": "вправо", "ok": "окей",
+          "back": "назад", "home": "домой", "source": "источник", "rewind": "перемотка назад",
+          "forward": "перемотка вперед"},
+    labels={"press_key": "Кнопка", "close_valve": "Закрыть кран", "set_mode": "Режим",
+            "set_fan": "Скорость", "run_scene": "Сцена", "set_power": "Питание", "set_brightness": "Яркость",
             "set_position": "Открытие", "move_cover": "Шторы",
             "set_target": "Температура", "set_color_temperature": "Цветовая температура"},
     examples=["Сделай подсветку в гостиной на сорок процентов", "Закрой шторы в спальне",

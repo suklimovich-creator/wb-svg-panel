@@ -41,6 +41,11 @@ const assert = require('assert');
       await frame.locator('#go').tap();
     };
     const done=()=>frame.locator('#result').filter({hasText:'Команда отправлена'}).waitFor();
+    await chat.waitForSelector('#host svg');
+    assert(await chat.locator('#voice-mic').evaluate(b=>{
+      const ink=getComputedStyle(b).color;
+      return getComputedStyle(b.querySelector('rect')).fill===ink&&getComputedStyle(b.querySelector('path')).stroke===ink;
+    }));
     await chat.tap('#voice-mic');
     await frame.locator('#go:enabled').waitFor();
     const rect=await chat.locator('#voice-sheet').boundingBox();

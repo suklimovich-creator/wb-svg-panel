@@ -797,8 +797,8 @@ html.tdrag #host{touch-action:none}
 body.with-voice #host {padding-bottom:80px;padding-bottom:calc(80px + env(safe-area-inset-bottom))}
 #voice-mic,#voice-sheet button {border:0;cursor:pointer;touch-action:manipulation;color:#fff;border-radius:50%;padding:0}
 #voice-mic {position:fixed;z-index:16;right:16px;bottom:16px;right:calc(16px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:52px;height:52px;background:#075f66;box-shadow:0 3px 14px #0005}
-#voice-mic{background:var(--voice-accent,#075f66);color:var(--voice-ink,#fff);border:1px solid #ffffff70}
-#voice-mic svg{vertical-align:middle;stroke:currentColor;stroke-width:2.5;opacity:1}
+#voice-mic{background:var(--voice-accent,#075f66);color:var(--voice-ink,#fff);border:2px solid var(--voice-edge,#fff)}
+#voice-mic svg{color:inherit;vertical-align:middle;stroke:currentColor;stroke-width:2.5;opacity:1}
 #voice-mic svg rect{fill:currentColor}
 #voice-mic:active {transform:scale(.94)}
 html.dock-bottom #voice-mic {bottom:82px;bottom:calc(82px + env(safe-area-inset-bottom))}

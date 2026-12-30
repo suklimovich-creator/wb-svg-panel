@@ -486,6 +486,7 @@ setInterval(function(){
     cachedMic=null;
   }
   window.panelVoiceMic={
+    clear:forgetMic,
     take:function(){
       var s=cachedMic, t=s&&s.getAudioTracks()[0];
       if(!t||t.readyState!=='live'||t.muted){forgetMic();return null;}

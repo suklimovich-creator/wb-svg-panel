@@ -87,7 +87,8 @@ function pageBg(root){
   var voiceTheme=THEME_INFO[name]||{};
   if(CONTROLS.voice&&document.documentElement.style.setProperty){
     document.documentElement.style.setProperty('--voice-accent',voiceTheme.acc||'#075f66');
-    document.documentElement.style.setProperty('--voice-ink',voiceTheme.accInk||'#fff');
+    document.documentElement.style.setProperty('--voice-ink',voiceTheme.micInk||voiceTheme.accInk||'#fff');
+    document.documentElement.style.setProperty('--voice-edge',voiceTheme.dark?'#fff':'#111');
   }
   var bg = PAGE_BG[name], wall = wallCss(root, name);
   pageWallNow = wall;

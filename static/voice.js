@@ -41,25 +41,49 @@ function parseVoice(text, catalog, lang) {
   var phrase = norm(clean(text).replace(/[.!?]$/, ''));
   if (!phrase || phrase.length > 200) return fail('Введите одну короткую команду.', 'invalid');
   if (/(^| )(не|ни|нет|нельзя|без|отмени)( |$)/.test(phrase)) return fail('Команда содержит отрицание.');
-  if (/(^| )(и|или|через|потом|затем|больше|меньше|прибавь|убавь|таймер|ярче|темнее|воду|охрану)( |$)|[,;:+]/.test(phrase))
-    return fail('Нужна одна команда без таймера и относительных изменений.');
+  if (/(^| )(и|или|через|потом|затем|больше|меньше|прибавь|убавь|таймер|воду|охрану)( |$)|[,;:+]/.test(phrase))
+    return fail('Нужна одна команда без таймера.');
   var scene=/^(?:(?:запусти|включи|активируй) )?сцен[ау] (.+)$/.exec(phrase);
   if(scene){
-    var choices=[];
+    var choices=[],suggest=scene[1]==='выкуп все';
+    function sceneName(s){
+      var label=norm(s).replace(/^сцена /,'');
+      return /^(выкл\.?|выключи|выключить|отключи|отключить) все$/.test(label)?'выключи все':label;
+    }
+    var wanted=suggest?'выключи все':sceneName(scene[1]);
     catalog.elements.forEach(function(e){
       if(!e.actions.run_scene || (catalog.context && catalog.context.indexOf(e.room)<0))return;
       function offer(title,args){
         choices.push({id:e.id,title:title,room:catalog.rooms[e.room]||e.room,action:'run_scene',args:args});
       }
       if(e.type==='scene' && [e.title].concat(e.aliases||[]).some(function(s){
-        return norm(s).replace(/^сцена /,'')===scene[1];
+        return sceneName(s)===wanted;
       }))offer(e.title,{});
       if(e.type==='scenes')(e.scenes||[]).forEach(function(item){
-        if(norm(item.title)===scene[1]||clean(item.key)===scene[1])offer(item.title,{scene:item.key});
+        if(sceneName(item.title)===wanted||clean(item.key)===wanted)offer(item.title,{scene:item.key});
       });
     });
     if(!choices.length)return fail('Сцена не найдена. Проверьте название и доступ в настройках Voice.');
-    return {status:choices.length===1?'ready':'ambiguous',items:choices,group:false};
+    return {status:!suggest&&choices.length===1?'ready':'ambiguous',items:choices,group:false,
+            suggestion:suggest,reason:suggest?'Вы имели в виду сцену «Выкл. всё»?':''};
+  }
+  // Explicit device intents keep valve operations separate from covers.
+  var special=null, option='', match;
+  if (/^(закрой|закрыть|перекрой) кран( |$)/.test(phrase)) {
+    special=['','close_valve','',null];
+    phrase=phrase.slice(phrase.indexOf(' ')+1);
+  } else if (/(^| )телевизор( |$)/.test(phrase)) {
+    phrase=phrase.replace(/(^| )(переключи звук)(?= |$)/,'$1звук');
+    Object.keys(d.keys||{}).sort(function(a,b){return d.keys[b].length-d.keys[a].length;}).some(function(key){
+      var padded=' '+phrase+' ', part=' '+d.keys[key]+' ';
+      if(padded.indexOf(part)<0)return false;
+      special=['','press_key','key',key];option=d.keys[key];
+      phrase=padded.replace(part,' ').trim();return true;
+    });
+  } else if ((match=/(^| )(режим|скорость) ([а-я0-9]+)(?= |$)/.exec(phrase))) {
+    special=match[2]==='режим'?['','set_mode','mode',null]:['','set_fan','fan',null];
+    option=({'один':'1','два':'2','три':'3','обогрев':'нагрев'})[match[3]]||match[3];
+    phrase=phrase.replace(match[0],' ').replace(/ +/g,' ').trim();
   }
   var words = phrase.split(' '), verb, unit = '', value = null;
   var verbs = Object.create(null);
@@ -70,6 +94,17 @@ function parseVoice(text, catalog, lang) {
     if (!verbs[words[i]]) continue;
     if (verb) return fail('Укажите одно действие.', 'invalid');
     verb=words.splice(i,1)[0];
+  }
+  // A white preset is resolved per lamp, using its advertised Kelvin range.
+  var preset=null, rest=words.join(' ');
+  var white=/(^| )(?:полностью |максимально )?(теплый|холодный|нейтральный) (?:белый )?(свет|цвет)(?= |$)/.exec(rest);
+  if(white){
+    if(verb&&['сделай','установи','поставь','выставь'].indexOf(verb)<0)
+      return fail('Скажите «Установи холодный свет» и назовите комнату.');
+    verb='установи';unit='kelvin';preset=white[2];
+    rest=rest.replace(white[0],' ').replace(/ +/g,' ').trim();
+    if(!rest||/^(в|во|на) /.test(rest))rest=('свет '+rest).trim();
+    words=rest.split(' ');
   }
   // Remove just the measured value, keeping numbers in names such as «Свет 2».
   for (i=0;i<words.length;i++) {
@@ -90,9 +125,23 @@ function parseVoice(text, catalog, lang) {
     words.splice(from,i-from+1);
     i=from-1;
   }
+  var relative=words.filter(function(w){return /^(ярче|темнее|теплее|холоднее)$/.test(w);});
+  var delta=0;
+  if(relative.length){
+    if(relative.length!==1||special||preset||(verb&&verb!=='сделай')||(unit&&(unit!=='percent'||value<=0)))
+      return fail('Укажите одно изменение в процентах.', 'invalid');
+    var direction=relative[0];
+    words.splice(words.indexOf(direction),1);
+    unit=/^(ярче|темнее)$/.test(direction)?'percent':'kelvin';
+    delta=(/^(ярче|холоднее)$/.test(direction)?1:-1)*(value||10)/100;
+    verb='сделай';
+    if(!words.length||/^(в|во|на)$/.test(words[0]))words.unshift('свет');
+  }
+  if(special&&(unit||(verb&&!(special[1].indexOf('set_')===0&&/^(поставь|установи|включи|выставь)$/.test(verb)))))
+    return fail('Укажите одно действие.', 'invalid');
   // A named light and an absolute percentage imply a brightness command.
   if (!verb && unit==='percent' && words.length) verb='включи';
-  var rules = d.rules.filter(function(r) {
+  var rules = special ? [special] : d.rules.filter(function(r) {
     return r[0].split(' ').indexOf(verb) >= 0 && (unit ? r[2] === unit : r[3] !== null);
   });
   if (!rules.length) return fail('Неизвестное действие или не хватает единиц измерения.');
@@ -142,6 +191,7 @@ function parseVoice(text, catalog, lang) {
     var room=candidate.room, roomKeys=candidate.keys, parts=candidate.words;
     var group=/^(все|весь|всю)$/.test(parts[0]);
     var target=parts.slice(group?1:0).join(' ');
+    if((preset||delta)&&target==='подсветка телевизор')target='подсветка за телевизор';
     var context = !room && catalog.context || [];
     var selected=null;
     if (catalog.groups) {
@@ -177,9 +227,9 @@ function parseVoice(text, catalog, lang) {
     if (localLights) group=true;
     if (room === '' || (group && ((!house && !room && !context.length) || !target)) || (!target && !(room && unit === 'temperature')))
       return fail('Уточните устройство и комнату.', 'invalid');
-    var byType = {'кондиционер':'ac','термостат':'thermostat','диммер':'dimmer','фанкойл':'fancoil',
+    var byType = {'телевизор':'tv','кран':'valve','кондиционер':'ac','термостат':'thermostat','диммер':'dimmer','фанкойл':'fancoil',
                   'thermostat':'thermostat','air conditioner':'ac','dimmer':'dimmer'};
-    var found = [], invalid = false, seen = Object.create(null);
+    var missing=false, limit=false, found = [], invalid = false, seen = Object.create(null);
     catalog.elements.forEach(function(e) {
       if (seen[e.id] || (room && roomKeys[0] !== e.room)) return;
       if (context.length && context.indexOf(e.room)<0) return;
@@ -188,19 +238,42 @@ function parseVoice(text, catalog, lang) {
       var light = e.type === 'light' || e.type === 'dimmer';
       var cover = e.type === 'curtain' || e.type === 'roller';
       var named = [e.title].concat(e.aliases).some(function(s) {return norm(s) === target;});
+      if(special&&group)return;
+      if(target==='телевизор'&&e.type!=='tv')return;
       if (!selected && target === 'свет' && group && !light && !localLights) return;
       if (!selected && target && byType[target] !== e.type && !localLights && !named && !(light && target === 'свет') && !(cover && target === 'штора')) return;
       rules.some(function(r) {
         var schema = e.actions[r[1]];
         if (!schema) return false;
         var p = schema.properties[r[2]], v = unit ? value : r[3], args = {};
+        if(r[1]==='close_valve')p={};
+        if(e.options&&e.options[r[1]]){
+          var labels=e.options[r[1]];
+          var keys=Object.keys(labels).filter(function(k){return clean(labels[k])===option;});
+          if(keys.length!==1)return false;
+          v=keys[0];
+        }
         if (!p || (p.enum && p.enum.indexOf(v) < 0)) return false;
+        if(preset){
+          v=preset==='теплый'?p.minimum:preset==='холодный'?p.maximum:Math.max(p.minimum,Math.min(4000,p.maximum));
+          if(!isFinite(v)){invalid=true;return false;}
+        }
+        if(delta){
+          var current=(e.levels||{})[r[1].slice(4)];
+          if(typeof current!=='number'||!isFinite(current)||current<p.minimum||current>p.maximum){
+            missing=true;return false;
+          }
+          v=Math.max(p.minimum,Math.min(p.maximum,Math.round(current+delta*(p.maximum-p.minimum))));
+          if(v===current){limit=true;return false;}
+        }
         var steps = (v - p.minimum) / p.step;
         if (unit && (v < p.minimum || v > p.maximum || (p.step && Math.abs(steps - Math.round(steps)) > 1e-7))) {
           invalid = true; return false;
         }
-        args[r[2]] = v;
+        if(r[2])args[r[2]] = v;
         var item={id:e.id, room:catalog.rooms[e.room] || e.room, title:e.title, action:r[1], args:args, unit:p.unit || ''};
+        if(delta)item.expected=current;
+        if(option)item.option=option;
         if(r[1]==='set_brightness' && (v===0 || /^(включи|включить|зажги)$/.test(verb))){
           if(!e.actions.set_power){invalid=true;return false;}
           if(v===0){item.action='set_power';item.args={on:false};item.unit='';}
@@ -211,6 +284,8 @@ function parseVoice(text, catalog, lang) {
         return true;
       });
     });
+    if(missing)return fail('Нет свежих данных об уровне света. Повторите позже.', 'invalid');
+    if(limit&&!found.length)return fail('Свет уже на пределе диапазона.');
     if (invalid && (group || !found.length)) return fail('Значение вне диапазона или не соответствует шагу.', 'invalid');
     if (!found.length) return fail('Нет совпадения. Проверьте комнату, название и доступные действия.');
     if (found.length>32 && group) return fail('В группе больше 32 устройств. Укажите комнату.', 'invalid');

@@ -31,6 +31,7 @@ const assert=require('assert');
     await p.waitForSelector('#local-settings');
     await p.click('#local-settings summary');
     await p.fill('#local-extra','лампа у дивана');
+    assert.equal(await p.inputValue('#local-reuse'),'off');
     await p.reload();
     assert.equal(await p.inputValue('#local-extra'),'лампа у дивана');
     async function record(){
@@ -70,6 +71,17 @@ const assert=require('assert');
         };
       });
       await p.goto(base+'home.html?renderer=v2&lang=ru');
+      await p.evaluate(()=>localStorage.setItem('wb-voice-debug','1'));
+      await p.click('#voice-mic');
+      const first=p.frameLocator('#voice-sheet iframe');
+      await first.getByText(/Слушаю… Нажмите/).first().waitFor({timeout:8000});
+      await p.waitForTimeout(500);
+      await first.locator('#listen').click();
+      await p.waitForFunction(()=>window.track.readyState==='ended');
+      await first.locator('#local-settings summary').click();
+      await first.locator('#local-reuse').selectOption('minute');
+      await p.click('#voice-sheet > button');
+      await p.evaluate(()=>{window.calls=0;if(window.answers)window.answers.push('включи подсветку в гостиной');});
       for(let i=0;i<2;i++){
         await p.click('#voice-mic');
         const sheet=p.frameLocator('#voice-sheet iframe');

@@ -44,7 +44,17 @@ def commands(name, data, browser=False):
         raise ValueError
     # One Voice intent, two validated channels. Never change MCP semantics.
     levels, power = [], {}
+    readings = {e["id"]: e.get("levels", {}) for e in projection["elements"]}
     for item in actions:
+        if isinstance(item, dict) and "expected" in item:
+            item = item.copy()  # Keep the original constraint for execution after preview.
+            expected = item.pop("expected")
+            field = "color_temperature" if item.get("name") == "set_color_temperature" else "brightness"
+            if (not isinstance(item.get("uid"), str) or type(expected) not in (int, float)
+                    or item.get("name") not in ("set_brightness", "set_color_temperature", "set_power")):
+                raise ValueError
+            if readings.get(item["uid"], {}).get(field) != expected:
+                raise LookupError
         if isinstance(item, dict) and item.get("name") == "turn_on_at":
             uid = item.get("uid")
             if not isinstance(uid, str) or not isinstance(item.get("args"), dict):

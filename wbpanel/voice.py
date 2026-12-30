@@ -80,12 +80,20 @@ def preview(cfg, name, state, allowed, *, catalog=None, screen=None):
                     body["screen_room"] = profile["rooms"][0]
     if opt.get("language") in ("ru", "en"):
         body["voice_language"] = opt["language"]
-    # Привязки участвуют только в подписи. Телеметрия в ответ и подпись не входит.
+    # Привязки участвуют только в подписи. Уровни света не влияют на ревизию.
     if mode == "control":
         from .merge_plan import snapshot
         bindings.append(snapshot(cfg.documents))
     raw = json.dumps([body, bindings], default=str, ensure_ascii=False).encode()
     body["revision"] = hmac.new(_KEY, raw, hashlib.sha256).hexdigest()
+    for entry in body["elements"]:
+        if entry["type"] not in ("light", "dimmer"):
+            continue
+        readings = catalog.targets[entry["id"]].read()
+        for field in ("brightness", "color_temperature"):
+            sample = readings.get(field)
+            if "set_" + field in entry["actions"] and sample and not sample["reason"]:
+                entry.setdefault("levels", {})[field] = sample["value"]
     return body
 
 
@@ -104,7 +112,7 @@ def available(cfg, name, catalog, opt):
             if not cap or not (shown or title or aliases or cap.meta.KIND == "scenes"):
                 continue
             kind = cap.meta.KIND
-            if kind in ("scene", "scenes") and mode != "preview" and uid not in opt.get("devices", []):
+            if kind in ("scene", "scenes", "tv", "valve") and mode != "preview" and uid not in opt.get("devices", []):
                 continue
             if "devices" in opt and (not isinstance(opt["devices"], list) or uid not in opt["devices"]):
                 continue
@@ -115,6 +123,15 @@ def available(cfg, name, catalog, opt):
                 continue
             entry = elements.setdefault(uid, dict(id=uid, type=kind, title=shown or title or (aliases[0] if aliases else "Сцены"),
                                                  room=room, aliases=[], actions=actions))
+            for action in ("set_mode", "set_fan"):
+                if action in actions:
+                    role, param, _ = cap.meta.ACTIONS[action]
+                    options = cap.options[role]
+                    labels = {}
+                    for key in actions[action]["properties"][param]["enum"]:
+                        option = options[key]
+                        labels[key] = str(option.get("title", key) if isinstance(option, dict) else option)
+                    entry.setdefault("options", {})[action] = labels
             if kind == "scenes":
                 names = catalog.scene_titles.get(id(tile), {})
                 choices = actions["run_scene"]["properties"]["scene"]["enum"]

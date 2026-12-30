@@ -75,6 +75,9 @@ with tempfile.TemporaryDirectory() as root:
     for kind, actions in ACTIONS.items():
         meta = REGISTRY[kind].element.metadata
         for action in actions:
+            if action in ("set_mode", "set_fan", "press_key", "close_valve"):
+                assert action in RU["labels"] and meta.ACTIONS[action][2] in ("option", "key", "close")
+                continue
             if action == "run_scene":
                 assert kind in ("scene", "scenes") and action in RU["labels"]
                 continue

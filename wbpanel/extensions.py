@@ -246,7 +246,7 @@ def inventory(cfg):
             if policy.contains(uid):
                 continue
             switch = item["type"] == "switch"
-            selected = uid in opt.get("devices", []) if "devices" in opt else item["type"] not in ("switch", "scene", "scenes")
+            selected = uid in opt.get("devices", []) if "devices" in opt else item["type"] not in ("switch", "scene", "scenes", "tv", "valve")
             if switch:
                 selected = uid in opt.get("switches", []) and ("devices" not in opt or selected)
             entry = devices.setdefault(uid, dict(id=uid, title=policy.label(item["title"]), type=item["type"],

@@ -91,3 +91,22 @@ for(const phrase of ['подсветку для телевизорами пят�
 }
 for(const phrase of ['подсветка за телевизором 150%','не подсветка за телевизором 50%','подсветка за телевизором','подсветка за телевизором -50%'])
   assert.equal(parse(phrase,tv).items.length,0);
+
+const lamp=tv.elements.find(e=>e.id==='library:lamp');
+lamp.actions.set_color_temperature={properties:{kelvin:{minimum:2700,maximum:6500,unit:'K'}}};
+for(const k of [2700,4000,6500]){
+  const r=parse('Установи подсветку за телевизором на '+k+' кельвинов',tv);
+  assert.strictEqual(r.status,'ready',JSON.stringify(r));
+  assert.strictEqual(r.items[0].action,'set_color_temperature');
+  assert.deepStrictEqual(r.items[0].args,{kelvin:k});
+}
+assert.equal(parse('Установи подсветку за телевизором на 7000 кельвинов',tv).items.length,0);
+
+for(const [phrase,k] of [['подсветка телевизором полностью холодный свет',6500],
+  ['сделай теплый свет в гостиной',2700],['установи нейтральный свет в гостиной',4000]]){
+  const r=parse(phrase,tv);
+  assert.strictEqual(r.status,'ready',JSON.stringify(r));
+  assert.deepStrictEqual(r.items[0].args,{kelvin:k});
+}
+assert.equal(parse('не включи холодный свет в гостиной',tv).items.length,0);
+assert.equal(parse('установи теплый свет в гостиной на 30 процентов',tv).items.length,0);

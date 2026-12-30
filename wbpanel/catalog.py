@@ -26,7 +26,7 @@ def field(doc, path, value):
     return public(value)
 
 
-def sources(cfg, direct=None):
+def sources(cfg, direct=None, scene_titles=None):
     doc = cfg.documents
     for path, _, tiles in tile_lists(cfg.panels, legacy=True):
         for i, conf in enumerate(tiles):
@@ -63,6 +63,9 @@ def sources(cfg, direct=None):
                     label = field(doc, base + ("items", j, key), item.get(key))
                     if label:
                         scenes.append((label, item))
+                        if scene_titles is not None:
+                            caption = field(doc, base + ("items", j, "title"), item.get("title"))
+                            scene_titles.setdefault(id(conf), {})[label] = caption or label
             yield id(conf), (uid, title, shown, room, list(filter(None, aliases)), unit, scenes)
 
 
@@ -79,7 +82,8 @@ class Catalog:
     def __init__(self, cfg, state, allowed, *, local=False):
         self.cfg, self.state, self.allowed = cfg, state, allowed
         direct = {} if cfg.get("schema") == 4 and not local else None
-        self.source = dict(sources(cfg, direct))
+        self.scene_titles = {}
+        self.source = dict(sources(cfg, direct, self.scene_titles))
         self.writable = writable_placements(cfg)
         self.items, self.targets, self.diagnostics = {}, {}, []
         self.services = {}

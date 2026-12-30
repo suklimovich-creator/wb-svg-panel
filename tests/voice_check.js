@@ -81,3 +81,13 @@ spots.elements.find(e=>e.type==='dimmer').aliases.push('Споты ванна');
 assert.strictEqual(parse('Включи споты ванна',spots).status,'ambiguous');
 spots.rooms.kitchen='Ванная';
 assert.strictEqual(parse('Включи споты ванна',spots).status,'invalid');
+const tv=JSON.parse(JSON.stringify(catalog));
+tv.elements.find(e=>e.id==='library:lamp').title='LED Телевизор';
+for(const phrase of ['подсветку для телевизорами пятьдесят процентов','подсветка за телевизором на 50%', 'установи подсветку за телевизором на 50%']){
+  const r=parse(phrase,tv);
+  assert.equal(r.status,'ready',JSON.stringify(r));
+  assert.equal(r.items[0].id,'library:lamp');
+  assert.deepEqual(r.items[0].args,{percent:50});
+}
+for(const phrase of ['подсветка за телевизором 150%','не подсветка за телевизором 50%','подсветка за телевизором','подсветка за телевизором -50%'])
+  assert.equal(parse(phrase,tv).items.length,0);

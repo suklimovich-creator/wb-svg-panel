@@ -11,7 +11,9 @@ function parseVoice(text, catalog, lang) {
     words.forEach(function(w) { forms[w] = words[0]; });
   });
   function norm(s) {
-    return clean(s).split(' ').map(function(w) { return forms[w] || w; }).join(' ');
+    var result=clean(s).split(' ').map(function(w) { return forms[w] || w; }).join(' ');
+    return result.replace(/(^| )подсветка (?:для|за) телевизор(?= |$)/g,'$1подсветка за телевизор')
+      .replace(/^(?:led|лед) (?:тв|tv|телевизор)$/,'подсветка за телевизор');
   }
   function fail(reason, status) { return {status:status || 'unsupported', reason:reason, items:[]}; }
   function number(s) {
@@ -41,6 +43,24 @@ function parseVoice(text, catalog, lang) {
   if (/(^| )(не|ни|нет|нельзя|без|отмени)( |$)/.test(phrase)) return fail('Команда содержит отрицание.');
   if (/(^| )(и|или|через|потом|затем|больше|меньше|прибавь|убавь|таймер|ярче|темнее|воду|охрану)( |$)|[,;:+]/.test(phrase))
     return fail('Нужна одна команда без таймера и относительных изменений.');
+  var scene=/^(?:(?:запусти|включи|активируй) )?сцен[ау] (.+)$/.exec(phrase);
+  if(scene){
+    var choices=[];
+    catalog.elements.forEach(function(e){
+      if(!e.actions.run_scene || (catalog.context && catalog.context.indexOf(e.room)<0))return;
+      function offer(title,args){
+        choices.push({id:e.id,title:title,room:catalog.rooms[e.room]||e.room,action:'run_scene',args:args});
+      }
+      if(e.type==='scene' && [e.title].concat(e.aliases||[]).some(function(s){
+        return norm(s).replace(/^сцена /,'')===scene[1];
+      }))offer(e.title,{});
+      if(e.type==='scenes')(e.scenes||[]).forEach(function(item){
+        if(norm(item.title)===scene[1]||clean(item.key)===scene[1])offer(item.title,{scene:item.key});
+      });
+    });
+    if(!choices.length)return fail('Сцена не найдена. Проверьте название и доступ в настройках Voice.');
+    return {status:choices.length===1?'ready':'ambiguous',items:choices,group:false};
+  }
   var words = phrase.split(' '), verb, unit = '', value = null;
   var verbs = Object.create(null);
   d.rules.forEach(function(r){
@@ -70,6 +90,8 @@ function parseVoice(text, catalog, lang) {
     words.splice(from,i-from+1);
     i=from-1;
   }
+  // A named light and an absolute percentage imply a brightness command.
+  if (!verb && unit==='percent' && words.length) verb='включи';
   var rules = d.rules.filter(function(r) {
     return r[0].split(' ').indexOf(verb) >= 0 && (unit ? r[2] === unit : r[3] !== null);
   });

@@ -84,6 +84,11 @@ function wallCss(root, name){
 function pageBg(root){
   root = root || host.querySelector('svg');
   var name = rootTheme(root);
+  var voiceTheme=THEME_INFO[name]||{};
+  if(CONTROLS.voice&&document.documentElement.style.setProperty){
+    document.documentElement.style.setProperty('--voice-accent',voiceTheme.acc||'#075f66');
+    document.documentElement.style.setProperty('--voice-ink',voiceTheme.accInk||'#fff');
+  }
   var bg = PAGE_BG[name], wall = wallCss(root, name);
   pageWallNow = wall;
   if (!bg || bg + wall === pageBgNow) return;

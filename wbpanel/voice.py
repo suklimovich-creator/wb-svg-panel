@@ -101,9 +101,11 @@ def available(cfg, name, catalog, opt):
                 continue
             uid, title, shown, room, aliases, _, _ = catalog.source[id(tile)]
             cap = catalog.targets.get(uid)
-            if not cap or not (shown or title or aliases):
+            if not cap or not (shown or title or aliases or cap.meta.KIND == "scenes"):
                 continue
             kind = cap.meta.KIND
+            if kind in ("scene", "scenes") and mode != "preview" and uid not in opt.get("devices", []):
+                continue
             if "devices" in opt and (not isinstance(opt["devices"], list) or uid not in opt["devices"]):
                 continue
             if mode in ("control", "panel") and kind == "switch" and uid not in opt.get("switches", []):
@@ -111,8 +113,12 @@ def available(cfg, name, catalog, opt):
             actions = {k: v for k, v in catalog.items[uid]["actions"].items() if k in ACTIONS.get(kind, ())}
             if not actions:
                 continue
-            entry = elements.setdefault(uid, dict(id=uid, type=kind, title=shown or title or aliases[0],
+            entry = elements.setdefault(uid, dict(id=uid, type=kind, title=shown or title or (aliases[0] if aliases else "Сцены"),
                                                  room=room, aliases=[], actions=actions))
+            if kind == "scenes":
+                names = catalog.scene_titles.get(id(tile), {})
+                choices = actions["run_scene"]["properties"]["scene"]["enum"]
+                entry["scenes"] = [{"key": k, "title": names.get(k, k)} for k in choices]
             for alias in [shown, title] + aliases:
                 if alias and alias != entry["title"] and alias not in entry["aliases"]:
                     entry["aliases"].append(alias)

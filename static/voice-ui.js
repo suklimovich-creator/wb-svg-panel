@@ -11,6 +11,7 @@
     parent.appendChild(b);
   }
   function display(item) {
+    if(item.action==='run_scene')return [item.room,english()?'Run scene':'Запустить сцену',item.title].filter(Boolean).join(' · ');
     var key = Object.keys(item.args)[0], v = item.args[key];
     if(item.turnOn)return [item.room,item.title,(english()?'Turn on at ':'Включить на ')+v+'%'].filter(Boolean).join(' · ');
     var words = {true:'включить',false:'выключить',open:'открыть',close:'закрыть',stop:'остановить'};

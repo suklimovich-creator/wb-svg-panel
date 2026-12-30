@@ -478,6 +478,30 @@ setInterval(function(){
   if (!CONTROLS.voice || !CONTROLS.voiceButton) return;
   var mic = document.createElement('button'), sheet, frame, vp = window.visualViewport;
   var label = LANG === 'en' ? 'Voice control' : 'Голосовое управление';
+  // Own the muted track in the page, since each Voice sheet has a new iframe.
+  var cachedMic=null, micTimer;
+  function forgetMic(){
+    clearTimeout(micTimer);
+    if(cachedMic)cachedMic.getTracks().forEach(function(t){t.stop();});
+    cachedMic=null;
+  }
+  window.panelVoiceMic={
+    take:function(){
+      var s=cachedMic, t=s&&s.getAudioTracks()[0];
+      if(!t||t.readyState!=='live'||t.muted){forgetMic();return null;}
+      clearTimeout(micTimer);cachedMic=null;t.enabled=true;
+      return s;
+    },
+    park:function(s){
+      forgetMic();
+      cachedMic=s;
+      s.getTracks().forEach(function(t){t.enabled=false;});
+      if(document.hidden){forgetMic();return;}
+      micTimer=setTimeout(forgetMic,60000);
+    }
+  };
+  window.addEventListener('pagehide',forgetMic);
+  document.addEventListener('visibilitychange',function(){if(document.hidden)forgetMic();});
   mic.id = 'voice-mic';
   mic.setAttribute('aria-label', label);
   mic.setAttribute('aria-expanded', 'false');

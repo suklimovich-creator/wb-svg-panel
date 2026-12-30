@@ -58,18 +58,42 @@ const assert=require('assert');
       await p.click('#listen');await p.fill('#phrase','отмена');
       assert.equal(await p.getAttribute('#listen','aria-pressed'),'false');
     }
-    if(real){
+    {
+      await p.addInitScript(()=>{
+        const media=navigator.mediaDevices,get=media.getUserMedia.bind(media);
+        window.calls=0;
+        media.getUserMedia=async opts=>{
+          window.calls++;
+          const s=await get(opts);
+          window.track=s.getAudioTracks()[0];
+          return s;
+        };
+      });
       await p.goto(base+'home.html?renderer=v2&lang=ru');
       for(let i=0;i<2;i++){
         await p.click('#voice-mic');
         const sheet=p.frameLocator('#voice-sheet iframe');
         await sheet.getByText(/Слушаю… Нажмите/).first().waitFor({timeout:8000});
+        await sheet.locator('#listen').evaluate(button=>new Promise((resolve,reject)=>{
+          const until=Date.now()+2500;
+          function check(){
+            if(parseFloat(button.style.getPropertyValue('--level'))>0)return resolve();
+            if(Date.now()>until)return reject(new Error('no audio meter'));
+            requestAnimationFrame(check);
+          }
+          check();
+        }));
         await p.waitForTimeout(600);
         await sheet.locator('#listen').click();
-        await sheet.locator('#notice').filter({hasText:'разобрать фразу'}).waitFor({timeout:30000});
+        if(real)await sheet.locator('#notice').filter({hasText:'разобрать фразу'}).waitFor({timeout:30000});
+        else await sheet.locator('#result article').waitFor({timeout:5000});
+        assert.equal(await p.evaluate(()=>window.track.enabled),false);
         await p.click('#voice-sheet > button');
       }
     }
+    assert.equal(await p.evaluate(()=>window.calls),1);
+    await p.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+    assert.equal(await p.evaluate(()=>window.track.readyState),'ended');
     assert.deepStrictEqual(errors,[]);
     assert.deepStrictEqual(await(await fetch(base+'_log')).json(),[]);
     console.log('Local Voice OK');

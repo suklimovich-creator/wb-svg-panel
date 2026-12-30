@@ -11,7 +11,7 @@ import env
 web, _, _, sent = env.setup(freeze_time=False)
 from wbpanel.config import Config
 from wbpanel.state import state
-from elements.voice_ru import ACTIONS, RULES
+from elements.voice_ru import ACTIONS, RULES, RU
 from wbpanel.registry import REGISTRY
 
 DATA = """
@@ -75,6 +75,9 @@ with tempfile.TemporaryDirectory() as root:
     for kind, actions in ACTIONS.items():
         meta = REGISTRY[kind].element.metadata
         for action in actions:
+            if action == "run_scene":
+                assert kind in ("scene", "scenes") and action in RU["labels"]
+                continue
             assert any(r[1] == action and r[2] == meta.ACTIONS[action][1] for r in RULES)
     state.on_message("led/B", "45")
     assert client.get(url).get_json()["revision"] == body["revision"]

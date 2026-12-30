@@ -11,7 +11,10 @@ details{margin-top:14px}summary{cursor:pointer}#result{margin-top:8px}
 .sheet #back{display:none}.sheet{padding-top:8px}.sheet h1{padding-right:40px;font-size:17px}
 .row{display:flex;align-items:center}.row>*+*{margin-left:7px}.row button,select{width:auto;flex-shrink:0}
 #phrase{min-width:0}#speak{width:auto}#explain,#notice,.prefs{font-size:13px}.prefs{justify-content:space-between}
-#listen[aria-pressed=true]{background:#ffbb98}#listen svg{vertical-align:middle}
+#listen[aria-pressed=true]{background:#ffbb98}#listen svg{vertical-align:middle;stroke-width:2.5;opacity:1;color:#071b25}
+#listen svg rect{fill:currentColor}
+#listen[aria-pressed=true]{box-shadow:0 0 0 var(--level,0px) rgba(255,178,117,.55);transition:box-shadow 70ms linear}
+#listen[aria-pressed=true] svg{transform:scale(var(--gain,1));transition:transform 70ms linear}
 #notice{color:#fcd5a5}#result:empty{margin:0}
 [hidden]{display:none!important}
 body{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding:12px 14px max(10px,env(safe-area-inset-bottom))}

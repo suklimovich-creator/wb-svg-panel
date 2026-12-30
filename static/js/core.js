@@ -668,6 +668,15 @@ function drawMenu(){
   var voiceLink = CONTROLS.voice ? '<a class="mlink" href="voice/' + encodeURIComponent(NAME) + '">' + v2Text('voice_check','Голос и текст') + '</a>' : '';
   if (CONTROLS.voice) voiceLink += '<div class="mh">' + (LANG==='en'?'Voice diagnostics':'Отладка голосового управления') + '</div>' +
     row('', [['', LANG==='en'?'Off':'Выкл'],['1', LANG==='en'?'On':'Вкл']],readOpt('wb-voice-debug'),'data-voice-debug');
+  if (CONTROLS.voice) {
+    var choices=[['now',LANG==='en'?'Immediately':'Сразу'],['ask',LANG==='en'?'Confirm':'С подтверждением']];
+    ['single','group'].forEach(function(kind){
+      var title=kind==='single'?(LANG==='en'?'Voice · one device':'Голос · одно устройство'):
+        (LANG==='en'?'Voice · multiple devices':'Голос · несколько устройств');
+      var selected=readOpt('wb-voice-'+kind+':'+encodeURIComponent(NAME))||(kind==='single'?'now':'ask');
+      voiceLink+='<div class="mh">'+title+'</div>'+row('',choices,selected,'data-voice-'+kind);
+    });
+  }
   var html = voiceLink + '<div class="mh">' + v2Text('menu_cols','Плиток в ряд') + '</div>' + row('num', cols, COLS, 'data-v')
            + '<div class="mh">' + v2Text('theme','Тема') + '</div>' + row('', THEMES.map(function(t){ return [t[0], t[0] === '' ? v2Text('as_config','как в конфиге') : t[1]]; }), THEME, 'data-t');
   if (CONTROLS.v2) html += '<div class="mh">' + v2Text('renderer','Отображение панели') + '</div>' +
@@ -699,9 +708,14 @@ function drawMenu(){
            : '');
   html += '<a class="mlink" data-go="themes">' + v2Text('all_themes_page','все темы на витрине…') + '</a>';
   m.innerHTML = html;
-  var btns = m.querySelectorAll('[data-voice-debug],[data-renderer],[data-v],[data-t],[data-m],[data-go],[data-lite],[data-live],[data-drag],[data-padclose],[data-saver],[data-lang]');
+  var btns = m.querySelectorAll('[data-voice-single],[data-voice-group],[data-voice-debug],[data-renderer],[data-v],[data-t],[data-m],[data-go],[data-lite],[data-live],[data-drag],[data-padclose],[data-saver],[data-lang]');
   for (var i = 0; i < btns.length; i++) btns[i].onclick = function(e){
     e.stopPropagation();
+    if (this.hasAttribute('data-voice-single')||this.hasAttribute('data-voice-group')) {
+      var kind=this.hasAttribute('data-voice-single')?'single':'group';
+      saveOpt('wb-voice-'+kind+':'+encodeURIComponent(NAME),this.getAttribute('data-voice-'+kind));
+      drawMenu();return;
+    }
     if (this.hasAttribute('data-voice-debug')) {
       saveOpt('wb-voice-debug',this.getAttribute('data-voice-debug'));drawMenu();return;
     }

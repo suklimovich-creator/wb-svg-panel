@@ -10,6 +10,63 @@ const assert = require('assert');
       try {if((await fetch(base+'_log')).ok)break;} catch(e) {}
       await new Promise(r=>setTimeout(r,150));
     }
+    // Exercise the real panel menu and sheet with a synthetic control endpoint.
+    const chat=await b.newPage({viewport:{width:472,height:1024},hasTouch:true,isMobile:true});
+    chat.setDefaultTimeout(5500);
+    const plans=[],sent=[];
+    await chat.route('**/api/voice/panels/home/**',async route=>{
+      const req=route.request(),op=new URL(req.url()).pathname.split('/').pop();
+      if(op==='catalog'){
+        const data=await (await route.fetch()).json();
+        data.mode='control';data.panel_access=true;data.recognition='text';
+        data.groups=[{room:'living',name:'свет',aliases:[],ids:['library:lamp']},
+                     {room:'kitchen',name:'свет',aliases:[],ids:['inline:home:d']}];
+        data.panel_room='living';
+        data.groups.push({room:'living',name:'шторы',aliases:[],ids:[]});
+        data.elements.push({...data.elements.find(e=>e.id==='library:lamp'),id:'library:extra',title:'Второй'});
+        data.groups[0].ids.push('library:extra');
+        return route.fulfill({json:data});
+      }
+      if(op==='plan'){
+        plans.push(req.postDataJSON().actions);
+        return route.fulfill({json:{plan_id:String(plans.length),seconds:30}});
+      }
+      assert.equal(op,'execute');sent.push(req.postDataJSON().plan_id);
+      await route.fulfill({json:{status:'sent'}});
+    });
+    await chat.goto(base+'home.html?renderer=v2&lang=ru');
+    const frame=chat.frameLocator('#voice-sheet iframe');
+    const submit=async text=>{
+      await frame.locator('#phrase').fill(text);
+      await frame.locator('#go').tap();
+    };
+    const done=()=>frame.locator('#result').filter({hasText:'Команда отправлена'}).waitFor();
+    await chat.tap('#voice-mic');
+    await frame.locator('#go:enabled').waitFor();
+    const rect=await chat.locator('#voice-sheet').boundingBox();
+    assert.equal(rect.x,0);assert.equal(rect.width,472);
+    await submit('Включи подсветку в гостиной');await done();
+    await submit('Выключи свет');
+    const confirm=frame.locator('#result button:visible');
+    await confirm.waitFor();
+    assert.equal(await confirm.count(),1);
+    assert.deepEqual(sent,['1']);assert.equal(plans[1].length,2);
+    await confirm.tap();await done();
+    await chat.tap('#voice-sheet > button');
+    await chat.locator('[data-nav="menu"]').first().tap();
+    await chat.tap('[data-voice-single="ask"]');
+    await chat.tap('[data-voice-group="now"]');
+    await chat.reload();
+    await chat.tap('#voice-mic');
+    await frame.locator('#go:enabled').waitFor();
+    await submit('Включи подсветку в гостиной');await confirm.waitFor();
+    assert.deepEqual(sent,['1','2']);
+    await confirm.tap();await done();
+    await submit('Выключи свет');await done();
+    assert.equal(plans[3].length,2);
+    await submit('Выключи свет во всем доме');await confirm.waitFor();
+    assert.deepEqual(sent,['1','2','3','4']);
+    await chat.close();
     const p = await b.newPage({viewport:{width:390,height:844},hasTouch:true});
     p.setDefaultTimeout(4500);
     const errors = [], requests = [];

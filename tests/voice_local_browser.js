@@ -52,8 +52,6 @@ const assert=require('assert');
       assert(!c[0]);assert.deepStrictEqual(a.slice(1),c.slice(1));
       assert.equal(await p.inputValue('#phrase'),'');
       await p.waitForSelector('#result article');
-      await p.click('#local-settings summary');
-      await p.selectOption('#local-send','yes');
       await record();
       await p.waitForSelector('#result article');
       assert.equal(await p.evaluate(()=>passes.length),3);

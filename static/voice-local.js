@@ -6,7 +6,7 @@
   var host=window.frameElement?window.parent:window, modelTask;
   var key='voice-local-v1:'+settings.dataset.base;
   function field(id){return document.getElementById('local-'+id);}
-  var ids=['mode','pause','limit','threshold','extra','send'];
+  var ids=['mode','pause','limit','threshold','extra'];
   try{
     var saved=JSON.parse(localStorage.getItem(key)||'{}');
     ids.forEach(function(id){
@@ -92,7 +92,7 @@
   }
   function record(data,status,finish){
     var mode=field('mode').value,pause=+field('pause').value,limit=+field('limit').value;
-    var threshold=+field('threshold').value,send=field('send').value==='yes';
+    var threshold=+field('threshold').value;
     var ctx,stream,node,source,rec,rate,timer,closed=false,stopped=false,started=false;
     var chunks=[],size=0,loud=0,quiet=0,task;
     function tracks(s){s.getTracks().forEach(function(t){t.stop();});}
@@ -130,7 +130,7 @@
           }
           if(!valid){end('Не удалось разобрать фразу. Повторите запись.');return;}
           end(restricted?'Vosk · команды':'Vosk · свободная речь',text,
-            send&&(match.status==='ready'||match.status==='ambiguous'));
+            match.status==='ready'||match.status==='ambiguous');
         });
         var pcm=new host.Float32Array(size),offset=0;
         chunks.forEach(function(chunk){pcm.set(chunk,offset);offset+=chunk.length;});

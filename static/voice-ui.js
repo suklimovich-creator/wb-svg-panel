@@ -339,7 +339,15 @@
   document.addEventListener('visibilitychange',function(){
     if(document.hidden)dismiss();else load(false);
   });
-  function controls(items,confirmGroup){
+  function immediate(count){
+    var key='wb-voice-'+(count===1?'single':'group')+':'+name;
+    try{
+      var value=localStorage.getItem(key);
+      if(value)return value==='now';
+    }catch(ignore){}
+    return count===1;
+  }
+  function controls(items,forceConfirm){
     if(data.mode!=='control'||!items.length)return;
     var panel=!!data.panel_access, manual=!panel&&!data.trusted;
     if(!window.fetch||(!panel&&!window.isSecureContext)){
@@ -361,10 +369,8 @@
     })};
     if(screen)body.screen=screen;
     var single=items.length===1&&data.elements.filter(function(d){return d.id===items[0].id;})[0];
-    var direct=!confirmGroup&&single&&(
-      (panel&&(['light','dimmer'].indexOf(single.type)>=0||
-        (single.type==='switch'&&(data.room_lights[single.room]||[]).indexOf(single.id)>=0)))||
-      (data.trusted&&data.quick&&single.type==='switch'&&items[0].action==='set_power'));
+    var quick=data.trusted&&data.quick&&single&&single.type==='switch'&&items[0].action==='set_power';
+    var direct=!forceConfirm&&(panel||quick)&&immediate(items.length);
     function post(path,payload){
       var headers={'X-WB-Editor':'1','X-Voice-Client':client,'Content-Type':'application/json'};
       if(data.trusted)headers['X-Voice-Browser']='1';
@@ -416,8 +422,8 @@
           }).catch(function(err){clearTimeout(timer);failed(err);});
         }
         if(direct){send();return;}
-        note.textContent=english()?'Confirm the action':'Проверьте действие и подтвердите.';
-        button.textContent=english()?'Execute':'Выполнить';
+        note.textContent='';
+        button.textContent=(english()?'Execute':'Выполнить')+(items.length>1?' · '+items.length:'');
         button.onclick=send;button.disabled=false;button.hidden=false;
         timer=setTimeout(function(){failed(Error('409'));},plan.seconds*1000);
         button.scrollIntoView({block:'nearest'});
@@ -430,7 +436,8 @@
     var r = parseVoice(mine.textContent, data, locale.value), choose = r.status === 'ambiguous';
     out.textContent = english()?(choose?'Which device?':r.reason?'No match. Check the command and room.':'Check command'):
       r.reason || (choose ? 'Уточните устройство' : data.mode==='control'?'Выбрано · '+r.items.length:'Результат проверки · '+r.items.length);
-    if(review&&r.status==='ready'&&data.mode==='control')out.textContent='Проверьте команду';
+    if(r.status==='ready'&&data.mode==='control'&&r.items.length===1)
+      out.textContent=english()?'Device':'Устройство';
     if(r.house)out.textContent+=' · Только доступные устройства этой панели';
     var choices=out, labels=Object.create(null);
     function label(item){return [item.room,item.title].filter(Boolean).join(' · ');}
@@ -491,7 +498,7 @@
       var preview=data.mode==='preview';
       if(embedded || english())el('explain').textContent=english()?
         (preview?'Preview only':'Key and confirmation required'):(preview?'Проверка без отправки':'Нужны ключ и подтверждение');
-      if(data.panel_access)el('explain').textContent=english()?'Panel access · single lights execute immediately':'Как на панели · одиночный свет срабатывает сразу';
+      if(data.panel_access)el('explain').textContent=english()?'Panel access · confirmation in panel settings':'Как на панели · подтверждение настраивается в шестерёнке';
       if(data.trusted)el('explain').textContent=english()?'Authorized screen':'Экран авторизован';
       if(data.context)el('explain').textContent+=' · '+(scope||(english()?'Specify a room':'Укажите комнату'));
       out.textContent = data.elements.length ? '' : 'Нет доступных устройств. Проверьте ID, названия и каналы управления.';

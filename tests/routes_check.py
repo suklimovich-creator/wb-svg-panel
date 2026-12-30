@@ -156,6 +156,7 @@ COVERED.update({
     "/editor", "/editor/library", "/editor/<name>", "/api/editor/state", "/api/editor/drafts",
     "/api/editor/drafts/<draft_id>/switch-channels",
     "/api/editor/drafts/<draft_id>/yaml",
+    "/api/editor/drafts/<draft_id>/yaml/search",
     "/api/editor/drafts/<draft_id>/topics",
     "/api/editor/drafts/<draft_id>", "/api/editor/drafts/<draft_id>/operation",
     "/api/editor/drafts/<draft_id>/diff", "/api/editor/drafts/<draft_id>/preview/<name>.svg",
@@ -270,6 +271,7 @@ def main():
     assert not client.get("/api/editor/state").get_json()["managed"]
     assert client.get("/api/editor/drafts/unknown/switch-channels").status_code == 404
     assert client.get("/api/editor/drafts/unknown/topics").status_code == 404
+    assert client.post("/api/editor/drafts/unknown/yaml/search", json={}).status_code == 403
     assert client.post("/api/editor/drafts", json={}, headers={"X-WB-Editor": "1"}).status_code == 409
     check_editor()
     from editor_settings_check import run as check_settings

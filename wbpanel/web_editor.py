@@ -177,6 +177,7 @@ _CSS_TOKENS = re.compile(r"""("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\\.|/\*.*?\*/)
 
 def _svg(value, policy):
     if policy.contains(value):
+        verified = False
         # The active renderer also emits interaction metadata. An editor
         # image can omit private links and mask visible labels independently.
         try:
@@ -199,9 +200,10 @@ def _svg(value, policy):
                             if child.nodeType in (Node.TEXT_NODE, Node.CDATA_SECTION_NODE) and policy.contains(child.data):
                                 child.data = "•••"
                 value = root.toxml()
+                verified = True
         except ExpatError:
             pass
-        if policy.contains(value):
+        if policy.contains(value, svg_markup=verified):
             raise EditorError("protected_output",
                               "В изображении найден текст, совпадающий со значением из secrets.yaml. "
                               "Изображение скрыто. Черновик открыт, плитки можно редактировать.", 422)
@@ -419,3 +421,12 @@ def editor_yaml(draft_id):
     from .editor_yaml import edit
     body = _payload({"draft_version", "file", "text"}, limit=1024 * 1024)
     return edit(_service(), draft_id, _version(body["draft_version"]), body["file"], body["text"])
+
+
+@app.route("/api/editor/drafts/<draft_id>/yaml/search", methods=["POST"])
+@_route
+def editor_yaml_search(draft_id):
+    from .editor_yaml import search
+    body = _payload({"draft_version", "file", "query", "replacement", "apply"})
+    return search(_service(), draft_id, _version(body["draft_version"]), body["file"],
+                  body["query"], body["replacement"], body["apply"])

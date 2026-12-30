@@ -78,7 +78,10 @@ async function makePage(path, script, saved) {
       }).catch(err => { throw err; });
     }
   };
+  w.eval(fs.readFileSync(root + '/static/js/editor-api.js', 'utf8'));
+  w.eval(fs.readFileSync(root + '/static/js/editor-assist.js', 'utf8'));
   w.eval(fs.readFileSync(root + '/static/js/editor-yaml.js', 'utf8'));
+  if(script==='editor')w.eval(fs.readFileSync(root + '/static/js/editor-profiles.js', 'utf8'));
   w.eval(fs.readFileSync(root + '/static/js/topic-picker.js', 'utf8'));
   w.eval(fs.readFileSync(root + '/static/js/' + script + '.js', 'utf8'));
   await until(() => !w.document.getElementById('workspace').hidden);
@@ -203,7 +206,7 @@ function brightness(w) {
     assert.strictEqual(requests.filter(r => r.path === '/api/editor/drafts/' + first.id + '/publish').length, 1);
     d.getElementById('history').click();
     await until(() => d.getElementById('details').textContent.includes('История ревизий'));
-    assert(d.getElementById('details').textContent.includes('publish'));
+    assert(d.getElementById('details').textContent.includes('Публикация'));
     d.getElementById('new-element-id').value = 'new-switch';
     d.getElementById('new-element-type').value = 'switch';
     submit(w, 'create-element-form');

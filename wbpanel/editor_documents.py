@@ -57,6 +57,7 @@ class Documents:
         self._secret_cache = {}
         self.missing_secrets = []
         self.nodes = {}
+        self.private_paths = set()
         self._physical = {}
         self.includes = {}
         self.stack = []
@@ -170,6 +171,9 @@ class Documents:
 
         self.origins[logical] = origin
         self.nodes[logical] = node
+        # Logical paths survive includes, aliases and flattened YAML merges.
+        if node.tag == "!secret" or (isinstance(node.value, str) and "${" in node.value):
+            self.private_paths.add(logical)
         ancestors = ancestors | {node}
 
         def child(key, value):

@@ -319,3 +319,13 @@ body[data-view=screens] .sidebar>:not(#profiles):not(#structure-status):not(#dir
   .editor-nav a,#yaml-open {display:flex;align-items:center;justify-content:center;min-height:40px;padding:5px 1px;font-size:13px;overflow-wrap:anywhere}
   #profiles form {scroll-margin-top:150px}
 }
+
+.yaml-tools { flex-wrap:wrap }
+#yaml-sheet { overflow-y:auto }
+#yaml-assist { flex:none;max-height:34vh;overflow:auto;background:white;border-radius:10px;padding:6px }
+#yaml-assist input { flex:1;min-width:0;width:0;font-size:16px }
+#yaml-assist .yaml-bar { margin-bottom:5px }
+#yaml-hints button,#yaml-results button { display:block;width:100%;text-align:left;background:white;color:var(--ink);border:0;border-bottom:1px solid var(--line);border-radius:0;white-space:normal;overflow-wrap:anywhere;padding:8px;min-height:40px }
+#yaml-hints button:hover,#yaml-results button:hover { background:#e4f5f2 }
+#yaml-assist strong { display:block;color:#07695e }
+#yaml-assist small { display:block;font-size:13px }

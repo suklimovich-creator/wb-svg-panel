@@ -5,10 +5,33 @@
       <button id="yaml-close">Закрыть</button>
     </div>
     <div class="yaml-bar yaml-tools">
-      <button id="yaml-indent">Отступ →</button>
-      <button id="yaml-outdent">← Убрать</button>
+      <button id="yaml-indent" aria-label="Добавить отступ">→</button>
+      <button id="yaml-outdent" aria-label="Убрать отступ">←</button>
       <button id="yaml-compare">Сравнить</button>
+      <button id="yaml-find">Поиск</button>
+      <button id="yaml-help" title="Справка и автодополнение (Ctrl+Пробел)">Поля</button>
       <span id="yaml-pos"></span>
+    </div>
+    <div id="yaml-assist" hidden>
+      <div id="yaml-reference" hidden>
+        <div class="yaml-bar">
+          <select id="yaml-scope" aria-label="Раздел справки"></select>
+          <input id="yaml-filter" placeholder="Фильтр полей" aria-label="Фильтр полей">
+        </div>
+        <div id="yaml-hints"></div>
+      </div>
+      <div id="yaml-search" hidden>
+        <div class="yaml-bar">
+          <input id="yaml-query" placeholder="Найти" aria-label="Найти" maxlength="128">
+          <input id="yaml-replacement" placeholder="Заменить на" aria-label="Заменить на" maxlength="128">
+        </div>
+        <div class="yaml-bar">
+          <select id="yaml-range" aria-label="Область поиска"><option value="all">Все файлы</option><option value="one">Этот файл</option></select>
+          <button id="yaml-scan">Найти</button>
+          <button id="yaml-replace" disabled>Заменить</button>
+        </div>
+        <div id="yaml-results"></div>
+      </div>
     </div>
     <div id="yaml-view">
       <pre id="yaml-lines" aria-hidden="true"></pre>

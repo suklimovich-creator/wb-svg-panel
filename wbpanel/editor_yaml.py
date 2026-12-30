@@ -250,7 +250,69 @@ def mqtt_warnings(current, candidate):
     return warnings
 
 
-def edit(service, key, version, name, text):
+def _source(docs, path, policy, paths):
+    raw = docs.files[path]
+    if len(raw) > LIMIT:
+        raise EditorError("yaml_size", "Файл больше 256 КиБ.", 413)
+    original = raw.decode("utf-8")
+    visible, locks, refs = inspect(original, path == docs.root, policy=policy)
+    _check_visible(policy, visible, paths)
+    return original, visible, locks, refs
+
+
+def _restore(docs, path, policy, paths, source, text):
+    original, _, locks, refs = source
+    if not isinstance(text, str) or len(text.encode()) > LIMIT:
+        raise EditorError("yaml_size", "Ожидается текст до 256 КиБ.", 413)
+    if "\r\n" in original:
+        text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+    restored, _, links = inspect(text, path == docs.root, restore=locks)
+    _check_visible(policy, text, paths)
+    if refs != links:
+        reject("Сохраните исходные якоря, ссылки, !include, !secret и подстановки на своих местах.")
+    # A placeholder cannot change the structure of its protected subtree.
+    checked, same, _ = inspect(restored, path == docs.root, policy=policy)
+    if checked != text or same != locks or len(restored.encode()) > LIMIT:
+        reject("Проверьте служебные поля и размер файла.")
+    return restored.encode()
+
+
+def _matches(visible, query, replacement, name, rows):
+    # Literal matches inside one editable scalar. Leave tags, links, comments
+    # and masked subtrees alone, including symbolic references in flow YAML.
+    parts, offset, tagged = [], 0, False
+    for tok in yaml.scan(visible, Loader=_Loader):
+        if isinstance(tok, yaml.tokens.TagToken):
+            tagged = True
+        if not isinstance(tok, yaml.tokens.ScalarToken):
+            continue
+        skip, tagged = tagged, False
+        if skip or "${" in tok.value or "__WB_" in tok.value or tok.style in ("|", ">"):
+            continue
+        start = tok.start_mark.index + int(bool(tok.style))
+        end = tok.end_mark.index - int(bool(tok.style))
+        raw = visible[start:end]
+        if query not in raw or "\n" in raw or "\r" in raw:
+            continue
+        if len(rows) >= 500 or len(raw) > 1024 or len(raw) + raw.count(query)*(len(replacement)-len(query)) > 2048:
+            reject("Слишком много результатов или слишком длинное поле. Уточните поиск.")
+        after = raw.replace(query, replacement)
+        rows.append(dict(file=name, line=tok.start_mark.line+1, column=tok.start_mark.column+1,
+                         before=raw, after=after, count=raw.count(query)))
+        parts.extend((visible[offset:start], after))
+        offset = end
+    return "".join(parts) + visible[offset:]
+
+
+def search(service, key, version, name, query, replacement, apply):
+    if (type(apply) is not bool or not isinstance(query, str) or not query.strip()
+            or not isinstance(replacement, str) or max(len(query), len(replacement)) > 128
+            or any(c in query + replacement for c in "\n\r\x00")):
+        reject("Введите текст для поиска и замены в одну строку до 128 символов.")
+    return edit(service, key, version, name, None, batch=(query, replacement, apply))
+
+
+def edit(service, key, version, name, text, *, batch=None):
     session = service.get(key)
     with session.mutex:
         current, _ = service._candidate(session)
@@ -265,39 +327,49 @@ def edit(service, key, version, name, text):
                  if p in editable and p not in docs.secret_files and p.name.lower() != yamlx.SECRETS_NAME.lower()
                  and p.suffix.lower() in (".yaml", ".yml") and str(p.relative_to(directory)) not in policy.values
                  and not policy.contains(str(p.relative_to(directory).parent))}
-        if name is None:
+        if name is None and not batch:
             name = docs.root.name
-        if not isinstance(name, str) or name not in paths:
+        if name is not None and (not isinstance(name, str) or name not in paths):
             raise EditorError("yaml_file", "Файл недоступен.", 404)
-        path = paths[name]
-        raw = docs.files[path]
-        if len(raw) > LIMIT:
-            raise EditorError("yaml_size", "Файл больше 256 КиБ.", 413)
+        changes = dict(session.draft.changeset._files)
+        touched, rows = {}, []
         try:
-            original = raw.decode("utf-8")
-            visible, locks, refs = inspect(original, path == docs.root, policy=policy)
-            _check_visible(policy, visible, paths)
-            if text is None:
-                return dict(files=sorted(paths), file=name, text=visible, draft_version=version)
-            if not isinstance(text, str) or len(text.encode()) > LIMIT:
-                raise EditorError("yaml_size", "Ожидается текст до 256 КиБ.", 413)
-            if "\r\n" in original:
-                text = text.replace("\r\n", "\n").replace("\n", "\r\n")
-            restored, _, links = inspect(text, path == docs.root, restore=locks)
-            _check_visible(policy, text, paths)
-            if refs != links:
-                reject("Сохраните исходные якоря, ссылки, !include, !secret и подстановки на своих местах.")
-            # A placeholder cannot change the structure of its protected subtree.
-            checked, same, _ = inspect(restored, path == docs.root, policy=policy)
-            if checked != text or same != locks or len(restored.encode()) > LIMIT:
-                reject("Проверьте служебные поля и размер файла.")
-            changes = dict(session.draft.changeset._files)
-            relative = path.relative_to(directory)
-            base = session.baseline.documents.files.get(path)
-            if restored.encode() == base:
-                changes.pop(relative, None)
-            else:
-                changes[relative] = restored.encode()
+            targets = [name] if name is not None else sorted(paths)
+            if sum(len(docs.files[paths[n]]) for n in targets) > 4 * 1024 * 1024:
+                reject("Выберите отдельный файл для поиска.")
+            for filename in targets:
+                path = paths[filename]
+                source = _source(docs, path, policy, paths)
+                if batch:
+                    query, replacement, apply = batch
+                    if query not in source[1]:
+                        continue
+                    text = _matches(source[1], query, replacement, filename, rows)
+                    if not apply or text == source[1]:
+                        continue
+                elif text is None:
+                    from .editor_help import handbook
+                    contexts = {logical[-1] for logical in docs.includes if logical and docs.origins.get(logical)
+                                and docs.origins[logical].file == path}
+                    context = "root" if path == docs.root else ""
+                    if not context and len(contexts) == 1 and contexts <= {"elements", "panels", "tiles", "voice", "sections"}:
+                        context = next(iter(contexts))
+                    return dict(files=sorted(paths), file=filename, text=source[1], draft_version=version,
+                                context=context, handbook=handbook(docs))
+                data = _restore(docs, path, policy, paths, source, text)
+                if data == docs.files[path]:
+                    continue
+                relative = path.relative_to(directory)
+                base = session.baseline.documents.files.get(path)
+                touched[relative] = base
+                if data == base:
+                    changes.pop(relative, None)
+                else:
+                    changes[relative] = data
+            if batch and not batch[2]:
+                return dict(rows=rows, draft_version=version)
+            if not touched:
+                return service._model(key, session, current)
             draft = replace(session.draft, changeset=Changeset(changes))
             candidate = service._rebuild(session, draft.changeset)
             validate(candidate, current, path)
@@ -311,8 +383,6 @@ def edit(service, key, version, name, text):
                     if node:
                         exc.body["error"]["line"] = node.start_mark.line + 1
                 raise
-            if raw == restored.encode():
-                return service._model(key, session, current)
             staged = replace(session, draft=draft, version=version + 1)
             result = service._model(key, staged, candidate)
             try:
@@ -326,14 +396,15 @@ def edit(service, key, version, name, text):
             if detail.startswith(("Повторяющийся id", "Ссылка element", "Экземпляру нужен", "Экземпляр содержит")):
                 reject(detail)
             reject("Проверьте структуру конфигурации, ссылки, типы и обязательные поля.")
-        except (ValueError, KeyError, TypeError, RecursionError, AttributeError, IndexError, OverflowError):
+        except (yaml.YAMLError, ValueError, KeyError, TypeError, RecursionError, AttributeError, IndexError, OverflowError):
             reject("Неверное значение или структура YAML.")
         service._remember(session, result)
         session.candidate, session.draft, session.version = candidate, draft, staged.version
         session.preview_verified, session.summary = False, None
-        if relative in changes and base is not None:
-            session.originals[relative] = base
-        else:
-            session.originals.pop(relative, None)
-        session.events.append(dict(op="yaml", file=name))
+        for relative, base in touched.items():
+            if relative in changes and base is not None:
+                session.originals[relative] = base
+            else:
+                session.originals.pop(relative, None)
+            session.events.append(dict(op="yaml", file=relative.as_posix()))
         return result

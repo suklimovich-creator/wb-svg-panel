@@ -5,6 +5,11 @@ window.WBEditorYaml = function (host) {
         var sheet = byId('yaml-sheet'), input = byId('yaml-text'), files = byId('yaml-file');
         var paint = byId('yaml-paint'), gutter = byId('yaml-lines'), note = byId('yaml-note');
         var diff = byId('yaml-diff'), original = '', filename, version, bad, loading = false;
+        var assist=window.WBEditorAssist(host,{
+            dirty:dirty,resize:resize,change:change,say:say,
+            open:function(name,hit){send(name,null,null,null,hit);},
+            search:function(payload,done){if(!dirty())send(filename,null,payload,done);}
+        });
         function dirty() { return !sheet.hidden && input.value !== original; }
         function discard() { return !dirty() || window.confirm('Отбросить изменения текста вне черновика?'); }
         function say(message, error) {
@@ -42,29 +47,30 @@ window.WBEditorYaml = function (host) {
             byId('yaml-reset').disabled = byId('yaml-compare').disabled = !dirty();
         }
         function change() {
-            bad = null;diff.hidden = true;draw();
+            assist.hide();bad = null;diff.hidden = true;draw();
             say(dirty() ? 'Изменения только в этом окне. Проверка сохранит их в черновик.' :
                 'Метки __WB_LOCKED_… защищены. Не меняйте якоря, ссылки и !secret.');
         }
         function close() {
-            sheet.hidden = true;
+            sheet.hidden = true;assist.reset(null);
             document.body.classList.remove('yaml-open');
             input.value = original = paint.textContent = diff.textContent = '';
             byId('yaml-open').focus();
         }
-        function send(name, text) {
+        function send(name, text, search, done, hit) {
             if (loading || host.busy() || !host.model()) return;
             loading = true; host.lock(true);
             files.disabled = input.readOnly = true;
             say('Проверка…');
             var data = {draft_version:version,file:name,text:text};
-            host.request('POST',host.draftPath('/yaml'),data,function(error,r){
+            if(search){data=search;data.draft_version=version;}
+            host.request('POST',host.draftPath(search?'/yaml/search':'/yaml'),data,function(error,r){
                 loading = false; host.lock(false);
                 files.disabled = input.readOnly = false;
                 if (error) {
                     files.value = filename;
                     if (sheet.hidden) { status(error.message,true); return; }
-                    bad = error.line;
+                    bad = search ? null : error.line;
                     say((bad ? 'Строка '+bad+(error.column ? ', столбец '+error.column : '')+'. ' : '')+
                         error.message+(error.code==='draft_version' ? ' Скопируйте правки и перезагрузите страницу.' : ''),true);
                     draw();
@@ -75,7 +81,8 @@ window.WBEditorYaml = function (host) {
                     }
                     return;
                 }
-                if (text !== null) {
+                if(search&&!search.apply){done(r);return;}
+                if (text !== null || search) {
                     close();empty('details').hidden = true;host.accept(r);
                     var warnings = (r.yaml_warnings || []).join(' ');
                     status(r.undo_limited ? 'Сохранено в черновик. Лимит истории исчерпан.' :
@@ -89,7 +96,13 @@ window.WBEditorYaml = function (host) {
                 input.value = r.text;original = input.value;
                 sheet.hidden = false;document.body.classList.add('yaml-open');
                 input.scrollTop = input.scrollLeft = 0;
-                input.setSelectionRange(0,0);change();resize();files.focus();
+                input.setSelectionRange(0,0);assist.reset(r);change();resize();files.focus();
+                if(hit){
+                    var start=input.value.split('\n').slice(0,hit.line-1).join('\n').length+(hit.line>1?1:0);
+                    var col=input.value.slice(start).split('\n')[0].indexOf(hit.before,hit.column-1);
+                    start+=Math.max(0,col);input.focus();input.setSelectionRange(start,start+hit.before.length);
+                    input.scrollTop=Math.max(0,(hit.line-3)*24);scroll();
+                }
             });
         }
         byId('yaml-open').onclick = function(){
@@ -124,9 +137,16 @@ window.WBEditorYaml = function (host) {
         }
         byId('yaml-indent').onclick=function(){indent(false);};
         byId('yaml-outdent').onclick=function(){indent(true);};
-        input.oninput=change;input.onscroll=scroll;input.onclick=input.onkeyup=pos;
+        input.oninput=function(e){
+            change();if(!e.isComposing)assist.suggest(true);
+        };
+        input.onclick=function(){assist.hide();pos();};
+        input.onscroll=scroll;input.onkeyup=pos;
         sheet.onkeydown=function(e){
             e.stopPropagation();
+            if(e.key==='Escape'&&assist.visible()){assist.hide();input.focus();return;}
+            if((e.ctrlKey||e.metaKey)&&e.key===' '){e.preventDefault();assist.suggest(false);return;}
+            if(e.target===input&&/^(Arrow|Home|End|Tab|Enter)/.test(e.key))assist.hide();
             if(e.key==='Escape') byId('yaml-close').click();
             if(e.target!==input || loading) return;
             if(e.key==='Tab'){e.preventDefault();indent(e.shiftKey);}

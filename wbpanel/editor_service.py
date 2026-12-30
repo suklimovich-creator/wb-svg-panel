@@ -68,16 +68,19 @@ class SecretPolicy:
                 values.update(_secret_strings(document))
         self.values = sorted(values, key=lambda value: (-len(value), value))
 
-    def contains(self, value):
-        if not self.values:
+    def contains(self, value, *, svg_markup=False):
+        # Numeric SVG syntax (coordinates, viewBox, colours) inevitably contains
+        # individual digits. Only exempt these in verified markup after node checks.
+        values = self.values if not svg_markup else [s for s in self.values if not (len(s) == 1 and s.isdigit())]
+        if not values:
             return False
-        space_variant = any(" " in secret for secret in self.values)
+        space_variant = any(" " in secret for secret in values)
         while True:
-            if any(secret in value for secret in self.values):
+            if any(secret in value for secret in values):
                 return True
             if space_variant and "+" in value:
                 url_form = value.replace("+", " ")
-                if any(secret in url_form for secret in self.values):
+                if any(secret in url_form for secret in values):
                     return True
             decoded = _decode(value)
             if decoded == value:
@@ -100,6 +103,37 @@ class SecretPolicy:
         for scalar in _secret_strings(value):
             self.check(scalar)
 
+    def display_documents(self, docs):
+        """Mask before ID generation, template expansion, formatting or SVG truncation."""
+        if not docs.private_paths:
+            return docs
+        from copy import deepcopy
+        view = copy(docs)
+        view.data = deepcopy(docs.data)
+        for path in docs.private_paths:
+            if not path:
+                raise EditorError("protected_id", "Для структуры проекта нужен открытый YAML.", 422)
+            if path[0] not in ("elements", "panels", "screens", "rooms", "templates", "last_tile_ids"):
+                continue
+            # A placeholder cannot safely serve as a stable address or container.
+            if (len(path) < 3 or path[-1] in ("id", "element", "key", "from", "type", "ref",
+                                            "template", "system", "property", "panel")
+                    or "from" in path or "last_tile_ids" in path):
+                raise EditorError("protected_id", "Для идентификаторов и ссылок нужны открытые значения.", 422)
+            parent = view.data_at(path[:-1])
+            value = parent[path[-1]]
+            if isinstance(value, (list, dict)):
+                container = path[-2] if isinstance(path[-1], int) else path[-1]
+                if container in ("sections", "tiles", "chips"):
+                    raise EditorError("protected_id", "Размещения нельзя получать из секретов.", 422)
+                parent[path[-1]] = type(value)()
+            elif isinstance(value, str):
+                parent[path[-1]] = ("preview/hidden" if _BINDINGS.search(str(path[-1]))
+                                    else "Скрытое значение")
+            else:
+                parent[path[-1]] = None
+        return view
+
     def rendering_config(self, config):
         def walk(value, key=""):
             if isinstance(value, dict):
@@ -111,7 +145,13 @@ class SecretPolicy:
             return value
 
         safe = copy(config)
-        safe.data = walk(config.data)
+        safe.documents = self.display_documents(config.documents)
+        if safe.documents is not config.documents:
+            try:
+                safe.data, safe.origins = resolve(safe.documents)
+            except (ValueError, KeyError, TypeError, AttributeError):
+                raise EditorError("protected_output", "Нельзя построить безопасный предпросмотр.", 422) from None
+        safe.data = walk(safe.data)
         return safe
 
 
@@ -223,8 +263,8 @@ class EditorService:
     def _model(self, key, session, candidate, panel_id=None):
         from .state import state
 
-        docs = candidate.documents
         policy = session.policy
+        docs = policy.display_documents(candidate.documents)
         elements = docs.data.get("elements", {})
         inline = candidate.get("schema") in INLINE_SCHEMAS
         library = {}
@@ -259,15 +299,17 @@ class EditorService:
             def instances(tiles, section=None):
                 result = []
                 for i, tile in enumerate(tiles):
+                    item_id = address(docs, name, section, i, tile)
                     placement = {k: policy.label(tile[k], "") for k in sorted(PLACEMENT)
                                  if k in tile}
                     if candidate.get("schema") == 4 and "element" in tile:
                         for k in ("icon", "template"):
                             if isinstance(tile.get(k), str):
                                 placement[k] = policy.label(tile[k], "")
-                    if "title" in tile and placement["title"] != tile["title"]:
+                    if "title" in tile and (placement["title"] != tile["title"] or
+                            candidate.tile_origin(item_id).logical_path + ("title",) in docs.private_paths):
                         placement["title_protected"] = True
-                    item = {"id": address(docs, name, section, i, tile), **placement}
+                    item = {"id": item_id, **placement}
                     if "id" not in tile:
                         item["implicit_id"] = True
                     if "element" in tile:
@@ -307,7 +349,9 @@ class EditorService:
                 panels[-1]["cols"] = panel_cols
         def redact(value):
             if isinstance(value, dict):
-                return {k: redact(v) for k, v in value.items()}
+                return {k: redact(v) for k, v in value.items() if k in ("panel", "after") or not policy.contains(str(k))}
+            if isinstance(value, list):
+                return [redact(v) for v in value]
             return policy.label(value, None)
 
         for entry in panels:

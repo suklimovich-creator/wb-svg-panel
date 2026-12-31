@@ -49,7 +49,7 @@ window.WBEditorYaml = function (host) {
         function change() {
             assist.hide();bad = null;diff.hidden = true;draw();
             say(dirty() ? 'Изменения только в этом окне. Проверка сохранит их в черновик.' :
-                'Метки __WB_LOCKED_… защищены. Не меняйте якоря, ссылки и !secret.');
+                'Метки __WB_… защищены. Не меняйте якоря, ссылки и !secret.');
         }
         function close() {
             sheet.hidden = true;assist.reset(null);
@@ -69,7 +69,10 @@ window.WBEditorYaml = function (host) {
                 files.disabled = input.readOnly = false;
                 if (error) {
                     files.value = filename;
-                    if (sheet.hidden) { status(error.message,true); return; }
+                    if (sheet.hidden) {
+                        status((error.line ? 'YAML · строка '+error.line+'. ' : '')+error.message,true);
+                        return;
+                    }
                     bad = search ? null : error.line;
                     say((bad ? 'Строка '+bad+(error.column ? ', столбец '+error.column : '')+'. ' : '')+
                         error.message+(error.code==='draft_version' ? ' Скопируйте правки и перезагрузите страницу.' : ''),true);

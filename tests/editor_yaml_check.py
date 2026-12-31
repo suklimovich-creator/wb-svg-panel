@@ -15,6 +15,7 @@ def run():
         fp.write("defaults: &common\n  title: Дом\nrooms:\n  room:\n    <<: *common\n  a: &name Зал\n  b: *name\n")
         fp.write("screens:\n  display: &shared_panel {panel: room}\n  other: *shared_panel\n")
         fp.write("# panel example\n  third: {panel: room, title: wall-panel}\n")
+        fp.write("panel_defaults: {name: hidden}\n")
     initial = root.read_bytes()
     prefix = "/api/editor"
 
@@ -37,6 +38,9 @@ def run():
     source = doc["text"]
     assert "wall-panel" not in source and "# __WB_COMMENT_" in source
     assert sentinel not in source
+    assert "panel_defaults" not in source and "__WB_KEY_" in source
+    edit(source.replace("__WB_KEY_", "__BROKEN_"), status=422)
+    edit(source.replace("panel: room", 'panel: "pan\\x65l"'), status=422)
     assert "panel: room" in source and "*shared_panel" in source
     assert edit(source.replace("panel: room", "panel: panel"), status=422)["error"]["code"] == "protected_output"
     assert "&name Зал" in source and "*name" in source and "<<: *common" in source
@@ -76,6 +80,18 @@ def run():
     assert client.get("/voice/room").status_code == 200
     post("/rollback", dict(revision=draft["base_revision"], base_revision=pub["id"], confirm=True))
     assert root.read_bytes() == initial and not sent
+    # Short numeric credentials must not match the indices of generated locks.
+    from wbpanel.editor_yaml import _source, _restore
+    from wbpanel.editor_service import SecretPolicy
+    from types import SimpleNamespace
+    sample = b"schema: 4\nmqtt: {host: localhost}\nrooms: {floor1: {title: Hall}}\n# 1\n"
+    policy = SecretPolicy.__new__(SecretPolicy)
+    policy.values = ["1", "mqtt"]
+    docs = SimpleNamespace(files={root: sample}, root=root)
+    masked = _source(docs, root, policy, {})
+    assert "mqtt" not in masked[1] and "floor1" not in masked[1]
+    result = _restore(docs, root, policy, {}, masked, masked[1].replace("Hall", "Office"))
+    assert result == sample.replace(b"Hall", b"Office")
     print("YAML + GUI + publish + rollback OK")
 
 

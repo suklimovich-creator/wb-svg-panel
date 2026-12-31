@@ -85,10 +85,25 @@ def inspect(text, root, *, restore=None, policy=None):
             for k, v in node.value:
                 if not isinstance(k, yaml.ScalarNode) or k.tag.startswith("!") or getattr(k, "source_anchor", None):
                     reject("Нужен простой ключ YAML.", k)
-                if k.value in seen:
+                # A login can occur in a free-form key even when its value is
+                # already masked. Bind the key token to this mapping on restore.
+                name = k.value
+                start, end = k.start_mark.index, k.end_mark.index
+                identity = (None, path, name)
+                if restore is not None and identity in restore:
+                    marker, raw, name = restore[identity]
+                    if text[start:end] != marker:
+                        reject("Оставьте защищённое имя без изменений.", k)
+                    locks[identity] = restore[identity]
+                    spans.append((start, end, raw))
+                elif policy and name not in PUBLIC_KEYS and policy.contains(name):
+                    marker = "__WB_KEY_%d__" % len(locks)
+                    locks[None, path, marker] = (marker, text[start:end], name)
+                    spans.append((start, end, marker))
+                if name in seen:
                     reject("Ключ указан дважды.", k)
-                seen.add(k.value)
-                visit(v, path + (k.value,))
+                seen.add(name)
+                visit(v, path + (name,))
         elif isinstance(node, yaml.SequenceNode):
             for i, v in enumerate(node.value):
                 visit(v, path + (i,))
@@ -189,31 +204,44 @@ PUBLIC_KEYS = ROOT | {"panel", "saver_panel", "last_panel", "screensaver", "from
                       "tiles", "sections", "element", "id", "title", "type"}
 
 
-def _check_visible(policy, text, paths):
-    # Check values and comments, excluding syntax such as the fixed "panels"
-    # key when the installation also uses "panel" as a login.
+def _check_visible(policy, text, paths, locks):
+    """Check user tokens, without matching the editor's own marker numbers."""
     if not policy.contains(text):
         return
-    offset = 0
+    markers = {record[0] for record in locks.values() if record[0]}
+    offset = previous = 0
     key = include = False
+
+    def check(fragment, start):
+        if policy.contains(fragment):
+            raise EditorError("protected_output", "Защищённое совпадение в YAML. "
+                              "Оставьте ссылку или метку вместо значения.", 422,
+                              line=text.count("\n", 0, start) + 1)
+
     for token in yaml.scan(text, Loader=_Loader):
+        start, end = token.start_mark.index, token.end_mark.index
+        # Preserve the raw scan across tokens. Only skip verified placeholders
+        # and fixed syntax. Comments live in the gaps between scanner tokens.
+        for match in re.finditer(r"#[^\r\n]*", text[previous:start]):
+            if match[0] in markers:
+                check(text[offset:previous + match.start()], offset)
+                offset = previous + match.end()
+        previous = max(previous, end)
         if isinstance(token, (yaml.tokens.AnchorToken, yaml.tokens.AliasToken)):
-            # An anchor is a reference name, never its resolved payload.
-            policy.check(text[offset:token.start_mark.index])
-            if token.value in policy.values:
-                policy.check(token.value)
-            else:
-                policy.check(re.sub(r"(?<![A-Za-z0-9])panels?(?![A-Za-z0-9])", "", token.value))
-            offset = token.end_mark.index
+            check(text[offset:start], offset)
+            check(token.value if token.value in policy.values else
+                  re.sub(r"(?<![A-Za-z0-9])panels?(?![A-Za-z0-9])", "", token.value), start)
+            offset = end
         elif isinstance(token, yaml.tokens.ScalarToken):
-            if (key and token.value in PUBLIC_KEYS) or (include and token.value in paths):
-                policy.check(text[offset:token.start_mark.index])
-                offset = token.end_mark.index
+            if (text[start:end] in markers or (key and token.value in PUBLIC_KEYS)
+                    or (include and token.value in paths)):
+                check(text[offset:start], offset)
+                offset = end
             else:
-                policy.check(token.value)
+                check(token.value, start)
         key = isinstance(token, yaml.tokens.KeyToken)
         include = isinstance(token, yaml.tokens.TagToken) and token.value == ("!", "include")
-    policy.check(text[offset:])
+    check(text[offset:], offset)
 
 
 def mqtt_warnings(current, candidate):
@@ -256,7 +284,7 @@ def _source(docs, path, policy, paths):
         raise EditorError("yaml_size", "Файл больше 256 КиБ.", 413)
     original = raw.decode("utf-8")
     visible, locks, refs = inspect(original, path == docs.root, policy=policy)
-    _check_visible(policy, visible, paths)
+    _check_visible(policy, visible, paths, locks)
     return original, visible, locks, refs
 
 
@@ -267,7 +295,7 @@ def _restore(docs, path, policy, paths, source, text):
     if "\r\n" in original:
         text = text.replace("\r\n", "\n").replace("\n", "\r\n")
     restored, _, links = inspect(text, path == docs.root, restore=locks)
-    _check_visible(policy, text, paths)
+    _check_visible(policy, text, paths, locks)
     if refs != links:
         reject("Сохраните исходные якоря, ссылки, !include, !secret и подстановки на своих местах.")
     # A placeholder cannot change the structure of its protected subtree.

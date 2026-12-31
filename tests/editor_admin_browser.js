@@ -19,6 +19,20 @@ const key=require('crypto').randomBytes(32).toString('hex');
   let accept=false;
   p.on('dialog',d=>accept?d.accept():d.dismiss());
   await p.goto(base+'editor/summary');
+  const menu=p.locator('#yaml-menu summary');
+  for(const width of [320,390,768,1200]){
+   await p.setViewportSize({width,height:720});
+   assert.equal(await p.locator('.editor-nav > *').count(),6);
+   await menu.tap();
+   assert(await p.locator('.yaml-choices').evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.left>=0 && rect.right<=innerWidth && el.scrollWidth<=el.clientWidth;
+   }));
+   await p.keyboard.press('Escape');
+   assert(!await p.isVisible('.admin-link'));
+  }
+  await p.setViewportSize({width:320,height:720});
+  await menu.tap();
   await p.tap('.admin-link');
   await p.fill('#admin-key',key);
   await p.tap('#admin-login');

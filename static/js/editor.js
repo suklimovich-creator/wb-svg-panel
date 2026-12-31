@@ -162,6 +162,10 @@
 
     function showModel() {
         byId('yaml-open').disabled = false;
+        if (window.location.hash === '#yaml') {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            window.setTimeout(function(){byId('yaml-open').click();}, 0);
+        }
         libraryIndex = Object.create(null);
         model.library.forEach(function (item) { libraryIndex[item.id] = item; });
         var menu = empty('panels');

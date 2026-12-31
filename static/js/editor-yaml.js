@@ -56,7 +56,7 @@ window.WBEditorYaml = function (host) {
             sheet.hidden = true;assist.reset(null);
             document.body.classList.remove('yaml-open');
             input.value = original = paint.textContent = diff.textContent = '';
-            byId('yaml-open').focus();
+            (host.admin ? byId('yaml-open') : document.querySelector('#yaml-menu summary')).focus();
         }
         function showFile(r,hit){
             filename = r.file;

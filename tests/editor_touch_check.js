@@ -69,6 +69,7 @@ const assert=require('assert');
   await p.tap('#instances li:first-child button:first-child');
   assert(!await p.isVisible('#inspector'));
   await p.tap('#library-link');
+  await p.tap('#yaml-menu summary');
   await p.tap('#yaml-open');
   await p.waitForSelector('#yaml-text');
   await p.selectOption('#yaml-file','panels.yaml');

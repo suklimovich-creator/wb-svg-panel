@@ -1,15 +1,13 @@
+/* Only a logout notification crosses tabs, never credentials or source. */
 (function(){
     'use strict';
-    var menu=document.getElementById('yaml-menu'), trigger=menu.querySelector('summary');
-    document.addEventListener('click',function(e){
-        if(menu.open&&!trigger.contains(e.target))menu.open=false;
-    });
-    document.addEventListener('focusin',function(e){
-        if(menu.open&&!menu.contains(e.target))menu.open=false;
-    });
-    document.addEventListener('keydown',function(e){
-        if(menu.open&&e.key==='Escape'){
-            e.preventDefault();menu.open=false;trigger.focus();
+    window.addEventListener('storage',function(event){
+        if(event.key==='wb-admin-logout'){
+            document.body.hidden=true;
+            window.location.reload();
         }
+    });
+    window.addEventListener('pageshow',function(event){
+        if(event.persisted)window.location.reload();
     });
 }());

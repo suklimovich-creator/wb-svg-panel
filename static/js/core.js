@@ -672,7 +672,7 @@ function drawMenu(){
   }
   var cols = [['', v2Text('auto','авто')]].concat(['2','3','4','5','6','7','8','9'].map(function(v){ return [v, v]; }));
   var voiceLink = CONTROLS.voice ? '<a class="mlink" href="voice/' + encodeURIComponent(NAME) + '">' + v2Text('voice_check','Голос и текст') + '</a>' : '';
-  if (CONTROLS.voice) voiceLink += '<div class="mh">' + (LANG==='en'?'Voice diagnostics':'Отладка голосового управления') + '</div>' +
+  if (CONTROLS.voice && CONTROLS.tools!==false) voiceLink += '<div class="mh">' + (LANG==='en'?'Voice diagnostics':'Отладка голосового управления') + '</div>' +
     row('', [['', LANG==='en'?'Off':'Выкл'],['1', LANG==='en'?'On':'Вкл']],readOpt('wb-voice-debug'),'data-voice-debug');
   if (CONTROLS.voice) {
     var choices=[['now',LANG==='en'?'Immediately':'Сразу'],['ask',LANG==='en'?'Confirm':'С подтверждением']];
@@ -712,7 +712,12 @@ function drawMenu(){
                       ['60', '1' + v2Text('min_abbr',' мин')], ['300', '5' + v2Text('min_abbr',' мин')], ['900', '15' + v2Text('min_abbr',' мин')], ['now', v2Text('show_now','показать')]],
                  SAVER_MODE, 'data-saver')
            : '');
-  html += '<a class="mlink" data-go="themes">' + v2Text('all_themes_page','все темы на витрине…') + '</a>';
+  if (CONTROLS.account && CONTROLS.account !== 'open') {
+    html += '<a class="mlink" href="access">' + (CONTROLS.account==='admin'?
+      (LANG==='en'?'Administrator · Sign out':'Администратор · Выйти'):
+      (LANG==='en'?'Administrator login':'Войти как администратор')) + '</a>';
+  }
+  if (CONTROLS.tools!==false) html += '<a class="mlink" data-go="themes">' + v2Text('all_themes_page','все темы на витрине…') + '</a>';
   m.innerHTML = html;
   var btns = m.querySelectorAll('[data-voice-single],[data-voice-group],[data-voice-debug],[data-renderer],[data-v],[data-t],[data-m],[data-go],[data-lite],[data-live],[data-drag],[data-padclose],[data-saver],[data-lang]');
   for (var i = 0; i < btns.length; i++) btns[i].onclick = function(e){
@@ -765,7 +770,7 @@ function menuOutside(e){
    Для старого планшета: что браузер умеет, сколько весит обновление,
    сколько миллисекунд уходит на его разбор и вставку и как идёт прокрутка.
    Снимок экрана с этой плашкой - всё, что нужно для разбора. */
-var PERF = /[?&]perf=1(?:&|$)/.test(location.search);
+var PERF = CONTROLS.tools!==false && /[?&]perf=1(?:&|$)/.test(location.search);
 var perfS = {beforeTap: [], press: [], touchFrame: [], apply: [], patched: 0, full: 0, bytes: 0, lean: 0, frames: [], why: {},
              parse: [], dom: [], paint: [], decode: [], read: [], download: [], prepared: [], cached: [], cold: [],
              total: 0, peak: 0, packets: 0, background: 0, readyHits: 0, changes: [0,0,0],

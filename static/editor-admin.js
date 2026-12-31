@@ -28,13 +28,19 @@
     }
     function expire(message){
         clearTimeout(timer);deadline=0;clear();
+        if(message&&document.body.getAttribute('data-policy')==='protected'){location.replace('access');return;}
         el('admin-auth').hidden=false;el('admin-actions').hidden=true;
         status(message,true);
     }
     function session(seconds){
         clearTimeout(timer);
         deadline=Date.now()+seconds*1000;
-        timer=setTimeout(function(){expire('Сессия завершена. Войдите заново.');},seconds*1000);
+        function tick(){
+            var left=deadline-Date.now();
+            if(left<=0)expire('Сессия завершена. Войдите заново.');
+            else timer=setTimeout(tick,Math.min(left,86400000));
+        }
+        tick();
         el('admin-actions').hidden=false;el('admin-auth').hidden=true;
     }
     function send(op,done,file){
@@ -77,7 +83,10 @@
     }
     el('admin-login').onclick=login;
     key.onkeydown=function(e){if(e.key==='Enter')login();};
-    el('admin-logout').onclick=function(){send('logout',function(){expire('Вы вышли из админки.');});};
+    el('admin-logout').onclick=function(){send('logout',function(){
+        try{localStorage.setItem('wb-admin-logout',String(Date.now()));}catch(ignore){}
+        clear();location.replace('./');
+    });};
     el('yaml-open').onclick=function(){send('open',show);};
     files.onchange=function(){
         var next=files.value;files.value=name;
@@ -131,5 +140,6 @@
     if(location.protocol!=='https:'&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){
         status('Откройте редактор через HTTPS, чтобы войти с ключом.',true);return;
     }
-    send('session',function(){status('Сессия администратора активна.');});
+    if(document.body.getAttribute('data-direct')==='1')send('open',show);
+    else send('session',function(){status('Сессия администратора активна.');});
 }());

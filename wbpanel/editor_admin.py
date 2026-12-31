@@ -24,6 +24,12 @@ def invalid(message):
 
 
 def _settings(candidate):
+    if "security" in candidate.data:
+        from .access import validate as validate_security
+        try:
+            validate_security(candidate.get("security"))
+        except ValueError:
+            invalid("Проверьте security, срок сессии и хеш пароля.")
     for name in ("mqtt", "http"):
         if name not in candidate.data:
             continue

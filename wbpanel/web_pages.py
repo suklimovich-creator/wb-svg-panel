@@ -22,7 +22,7 @@ from .assemble import resolve_sections, section_mode
 from .const import BASE_DIR, TEMPLATE_DIRS
 from .state import state
 from .web import _json, app
-from . import diagnostics  # noqa: F401
+from . import diagnostics, access  # noqa: F401
 
 def panel_order(panels):
     """
@@ -157,6 +157,7 @@ def index():
 <h1>Панели</h1>
 <div class="sub">%(count)d шт. · каналов в памяти: %(chan)d · история: %(hist)s
  %(mqtt)s</div>
+%(account)s
 <nav class="links" aria-label="Инструменты панели">
  <a href="editor">Редактор панелей</a>
  <a href="editor/library">Библиотека</a>
@@ -227,12 +228,17 @@ def index():
  drawCols(); applyCols();
 </script>
 </body></html>""" % {
+        "account": "" if access.mode()=="open" else '<nav class="links"><a href="access">' + (
+            "Администратор · Выйти" if access.full() else "Войти как администратор") + "</a></nav>",
         "count": len(rows) - hidden_count, "chan": nchan,
         "hist": html.escape(str(web.history.mode if web.history and web.history.mode else "—")),
         "mqtt": "" if online else '· <span class="off">нет связи с MQTT</span>',
         "toggle": toggle,
         "rows": "".join(rows) or "<i>в config.yaml нет ни одной панели</i>",
     }
+    if not access.allowed():
+        start = page.index('<nav class="links" aria-label="Инструменты панели">')
+        page = page[:start] + page[page.index("</nav></details>", start)+len("</nav></details>"):]
     return Response(page, mimetype="text/html; charset=utf-8")
 
 
@@ -353,6 +359,8 @@ def panel_html(name):
             # Ручки (1.51): отклик сразу и жесты на плитках - у панели или
             # общие; устройство может выбрать своё в меню шестерёнки.
             ("__CONTROLS__", json.dumps({
+                "tools": access.allowed(), "account": ("open" if access.mode()=="open" else
+                        "admin" if access.full() else "user"),
                 "voice": voice_enabled(web.config, name),
                 "voiceSpeech": voice_enabled(web.config, name) and web.config.get("voice").get("recognition") == "browser",
                 "voiceButton": panel_conf.get("voice_button") is True,
@@ -638,6 +646,8 @@ def stats_page():
 
 @app.route("/healthz")
 def healthz():
+    if not access.allowed():
+        return _json({"app": __version__, "mqtt": state.connected})
     with state.lock:
         body = {"app": __version__,
                 "mqtt": state.connected, "channels": len(state.values),
@@ -700,7 +710,7 @@ def mcp_diagnostics():
     from .extension_keys import admin
     from .display_access import lan_scope
     body = web._template("mcp.html").render(lan=bool(lan_scope()), enabled=enabled, runtime=status(),
-        admin_ready=len(admin(web.config)) >= 32, local_admin="WB_MCP_ADMIN" not in os.environ,
+        shared=access.mode() != "legacy", admin_ready=access.full() or len(admin(web.config)) >= 32, local_admin="WB_MCP_ADMIN" not in os.environ,
         connected=state.connected, catalog=catalog, failed=failed, version=__version__)
     return Response(body, headers={"Cache-Control": "no-store"})
 
@@ -720,7 +730,7 @@ def voice_page(name):
 
 @app.route("/screen-start")
 def screen_start():
-    return Response("""<!doctype html><html lang="ru"><meta charset="utf-8">
+    page = """<!doctype html><html lang="ru"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Этот экран</title><style>body{font:17px/1.5 system-ui;margin:8vh auto;
 max-width:32em;padding:1em}button{font:inherit;padding:.6em}code{overflow-wrap:anywhere}</style>
@@ -728,7 +738,10 @@ max-width:32em;padding:1em}button{font:inherit;padding:.6em}code{overflow-wrap:a
 <p>На телефоне можно сразу открыть панель. Регистрация нужна для стартовой панели и комнат по умолчанию.</p>
 <p><a href="./">Все панели</a></p>
 <a href="extensions?register=1">Зарегистрировать это устройство</a>
-<script src="static/screen-start.js?v=""" + __version__ + """"></script></html>""", mimetype="text/html")
+<script src="static/screen-start.js?v=""" + __version__ + """"></script></html>"""
+    if not access.allowed():
+        page = page.replace('<a href="extensions?register=1">Зарегистрировать это устройство</a>', '')
+    return Response(page, mimetype="text/html")
 
 
 @app.route("/api/display/<name>")

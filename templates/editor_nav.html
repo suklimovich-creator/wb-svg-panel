@@ -3,20 +3,9 @@
   <a {% if key == 'panels' %}id="editor-link"{% elif key == 'library' %}id="library-link"{% endif %}
      {% if key == view %}class="on" aria-current="page"{% endif %} href="{{ root }}{{ url }}">{{ label }}</a>
   {% endfor %}
-  <details id="yaml-menu">
-    <summary>YAML</summary>
-    <div class="yaml-choices">
-      {% if view == 'merge' %}
-      <a href="{{ root }}editor#yaml">
-      {% else %}
-      <button id="yaml-open" type="button" disabled>
-      {% endif %}
-        <strong>Черновик</strong><small>Панели, устройства и комнаты</small>
-      {% if view == 'merge' %}</a>{% else %}</button>{% endif %}
-      <a class="admin-link" href="{{ root }}editor?view=admin">
-        <strong>Полный доступ</strong><small>MQTT, HTTP и секреты · для администратора</small>
-      </a>
-    </div>
-  </details>
+  {% if full or view == 'merge' %}
+  <a href="{{ root }}editor{{ '?view=admin' if full else '#yaml' }}">YAML</a>
+  {% endif %}
+  {% if view != 'merge' %}<button id="yaml-open" type="button" disabled {% if full %}hidden{% endif %}>YAML</button>{% endif %}
 </nav>
 <script src="{{ root }}static/editor-nav.js?v={{ version }}"></script>

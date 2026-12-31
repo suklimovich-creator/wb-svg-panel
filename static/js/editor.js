@@ -1278,6 +1278,10 @@
         remember();
     };
     Array.prototype.forEach.call(document.querySelectorAll('.editor-nav a'),function(a){
+        if (a.getAttribute('href').indexOf('?view=admin')>=0) {
+            a.onclick=function(e){if(model)byId('library-link').onclick(e);};
+            return;
+        }
         a.onclick=byId('library-link').onclick;
     });
     byId('esp-page').onchange = function () { refreshPreview(true); };

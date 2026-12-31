@@ -25,22 +25,22 @@ sh update.sh --enable-mcp</pre>
 <p>Для проверки с телефона оставайтесь на этой странице. Менеджер сам подключается к MCP на контроллере. Начните с режима чтения.</p>
 {% endif %}</section>
 <section><h2>Настройки и проверка</h2>
-<p>Для входа нужен ключ администратора. Используйте HTTPS или разрешённую на контроллере локальную сеть. <a href="../docs#lan">Настройка HTTP</a>.</p>
+{% if not shared %}<p>Для входа нужен ключ администратора. Используйте HTTPS или разрешённую на контроллере локальную сеть. <a href="../docs#lan">Настройка HTTP</a>.</p>
 <details{% if admin_ready %} open{% endif %}><summary>Где взять ключ администратора?</summary>
 <p>После стандартной установки выполните в терминале контроллера от root</p>
 {% if local_admin %}<pre>cat data/extensions-admin.key</pre>
 <p>Выполните из каталога основного YAML.</p>
 {% else %}<pre>sed -n 's/^WB_MCP_ADMIN=//p' /etc/wb-panel-mcp-admin.env</pre>{% endif %}
 <p>Вставьте полученную строку в поле ниже и нажмите «Войти». Не присылайте ключ в чат. При ручной настройке используйте значение WB_MCP_ADMIN из настроек службы.</p></details>
-<details><summary>Как подключить внешний клиент или Hermes?</summary>
+{% endif %}<details><summary>Как подключить внешний клиент или Hermes?</summary>
 <p>127.0.0.1 означает само устройство. На телефоне этот адрес ведёт на телефон. Для проверки через менеджер туннель не нужен.</p>
 <p>Для отдельного клиента на ПК с доступом по SSH запустите на ПК следующую команду. Замените user и wb-host на логин и адрес контроллера.</p>
 <pre>ssh -N -L 127.0.0.1:18099:127.0.0.1:{{runtime.port or 8099}} user@wb-host</pre>
 <p>Оставьте терминал открытым. На этом ПК укажите <code>http://127.0.0.1:18099/mcp</code>. Для Hermes в Docker туннель нужен в сети контейнера.</p>
 <p>Для клиента нужен отдельный Bearer-токен. При стандартной установке он хранится в поле key файла data/mcp-access.json рядом с конфигурацией. «Сменить токен» покажет новый ключ один раз и отключит прежний у всех клиентов.</p></details>
-<input data-lan="{{1 if lan else 0}}" type="password" id="admin" autocomplete="off" placeholder="Ключ администратора" aria-label="Ключ администратора">
+<input data-shared="{{ 1 if shared else 0 }}" {% if shared %}hidden{% endif %} data-lan="{{1 if lan else 0}}" type="password" id="admin" autocomplete="off" placeholder="Ключ администратора" aria-label="Ключ администратора">
 <p id="transport" role="status"></p>
-<button id="connect">Войти на 15 минут</button>
+<button id="connect" {% if shared %}hidden{% endif %}>Войти на 15 минут</button>
 <button id="logout" hidden>Выйти</button>
 <div id="controls" hidden>
 <select id="mode" aria-label="Доступ"><option value="off">Отключён</option><option value="read">Чтение</option><option value="write">Чтение и управление</option></select>
@@ -54,7 +54,7 @@ sh update.sh --enable-mcp</pre>
 <form id="send"><div id="args"></div><button>Выполнить</button></form>
 <small>Команды реальные. sent означает отправку. Для проверки выберите «Прочитать состояние».</small>
 </div></div><img id="shot" alt="Снимок камеры" hidden style="max-width:100%"><pre role="status" id="result"></pre></section>
-<script src="../static/mcp.js?v={{version}}" defer></script>
+<script src="../static/editor-nav.js?v={{version}}"></script><script src="../static/mcp.js?v={{version}}" defer></script>
 <section id="initial">Панель {{version}} · MQTT {{'подключён' if connected else 'отключён'}}<br>
 <strong>{% if runtime.error %}Ошибка запуска. Проверьте токен и порт в журнале службы.
 {% elif runtime.running %}Только на контроллере · http://127.0.0.1:{{runtime.port}}/mcp · {{'управление разрешено' if runtime.write and enabled else 'только чтение' if enabled else 'доступ отключён'}}

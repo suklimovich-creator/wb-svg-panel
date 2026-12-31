@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Расширения · WB</title>
 <link rel="stylesheet" href="static/extensions.css?v={{version}}">
-</head><body>
+</head><body data-policy="{{ policy }}">
 <header><a href="./">‹ Все панели</a><a href="docs#lan">Инструкция</a></header>
 <main>
 <h1>Расширения</h1>
@@ -29,7 +29,7 @@
 <div role="status"><p id="voice-heard"></p><div id="voice-events"></div></div>
 <p>Если доступ запрашивается каждый раз, проверьте настройки микрофона для этого сайта. Сравните с обычной вкладкой Safari на том же адресе. Для ввода без микрофона панели выберите «Текст».</p>
 </details>
-<section id="login">
+<section id="login" {% if policy != "legacy" %}hidden{% endif %}>
 <h2>Вход в управление</h2>
 <p id="login-note">Ключ администратора нужен для настройки. Для обычных команд на панели вход не требуется.</p>
 <form id="signin">
@@ -41,7 +41,7 @@
 <pre>{% if local_admin %}cat data/extensions-admin.key{% else %}sed -n 's/^WB_MCP_ADMIN=//p' /etc/wb-panel-mcp-admin.env{% endif %}</pre>
 <p>Скопируйте только значение. При ручной настройке используйте WB_MCP_ADMIN из окружения службы. Не отправляйте ключ в переписку.</p></details>
 </section>
-<div class="spread" id="session" hidden><span>Вход на 15 минут</span><button class="minor" id="exit">Выйти</button></div>
+<div class="spread" id="session" hidden><span>Администратор</span><button class="minor" id="exit" {% if policy=="open" %}hidden{% endif %}>Выйти</button></div>
 <p role="status" id="status"></p>
 <section id="vosk-setup">
 <h2>Vosk · русский язык</h2>
@@ -164,4 +164,4 @@
 <p id="ota-note" role="status"></p><div id="ota-list"></div></div></section>
 </main>
 <script src="static/voice-cue.js?v={{version}}"></script>
-<script src="static/extensions.js?v={{version}}"></script></body></html>
+<script src="static/editor-nav.js?v={{version}}"></script><script src="static/extensions.js?v={{version}}"></script></body></html>

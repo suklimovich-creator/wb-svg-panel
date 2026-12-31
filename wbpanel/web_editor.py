@@ -214,26 +214,28 @@ def _svg(value, policy):
 @app.route("/editor/library")
 @_route
 def library_page():
+    from .access import full
     return Response(web._template("library.html").render(
-        version=__version__, root="../", view="library"), mimetype="text/html")
+        version=__version__, root="../", view="library", full=full()), mimetype="text/html")
 
 
 @app.route("/editor")
 @app.route("/editor/<name>")
 @_route
 def editor_page(name=None):
+    from .access import full, mode
     view = request.args.get("view", "panels") if name is None else "panels"
     if view == "admin":
-        return Response(web._template("editor_admin.html").render(version=__version__, admin_yaml=True),
+        return Response(web._template("editor_admin.html").render(version=__version__, admin_yaml=True, direct=full(), policy=mode()),
                         mimetype="text/html", headers={"X-Frame-Options": "DENY",
                             "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"})
     if view == "merge":
         return Response(web._template("diagnostics.html").render(
-            merge=True, view=view, root="./", version=__version__),
+            merge=True, view=view, full=full(), root="./", version=__version__),
             mimetype="text/html", headers={"Cache-Control": "no-store"})
     return Response(web._template("editor.html").render(
         view=view if view in ("rooms", "screens") else "panels",
-        version=__version__, root="../" if name is not None else "./"),
+        version=__version__, full=full(), root="../" if name is not None else "./"),
         mimetype="text/html")
 
 

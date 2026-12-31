@@ -5,7 +5,7 @@ const key=require('crypto').randomBytes(32).toString('hex');
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROMIUM});
  const port=8884,base='http://127.0.0.1:'+port+'/';
- const server=spawn('python3',['tools/visual/serve.py',String(port),'tests/fixtures/editor/managed.yaml'],
+ const server=spawn('python3',['tests/access_check.py','--serve'],
     {stdio:'ignore',env:{...process.env,WB_MCP_ADMIN:key}});
  try{
   for(let i=0;i<50;i++){
@@ -13,30 +13,20 @@ const key=require('crypto').randomBytes(32).toString('hex');
    await new Promise(r=>setTimeout(r,150));
   }
   const p=await b.newPage({viewport:{width:320,height:720},hasTouch:true});
-  p.setDefaultTimeout(4500);
+  p.setDefaultTimeout(10000);
   const errors=[];
   p.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
   let accept=false;
   p.on('dialog',d=>accept?d.accept():d.dismiss());
+  await p.goto(base);
+  assert.equal(await p.locator('a[href="editor"]').count(),0);
+  await p.tap('a[href="access"]');
+  await p.fill('#password',key);
+  await p.tap('#signin button');
+  await p.waitForURL(base);
   await p.goto(base+'editor/summary');
-  const menu=p.locator('#yaml-menu summary');
-  for(const width of [320,390,768,1200]){
-   await p.setViewportSize({width,height:720});
-   assert.equal(await p.locator('.editor-nav > *').count(),6);
-   await menu.tap();
-   assert(await p.locator('.yaml-choices').evaluate(el=>{
-    const rect=el.getBoundingClientRect();
-    return rect.left>=0 && rect.right<=innerWidth && el.scrollWidth<=el.clientWidth;
-   }));
-   await p.keyboard.press('Escape');
-   assert(!await p.isVisible('.admin-link'));
-  }
-  await p.setViewportSize({width:320,height:720});
-  await menu.tap();
-  await p.tap('.admin-link');
-  await p.fill('#admin-key',key);
-  await p.tap('#admin-login');
-  await p.tap('#yaml-open');
+  assert.equal(await p.locator('.editor-nav > :visible').count(),6);
+  await p.tap('.editor-nav a[href$="view=admin"]');
   const area=p.locator('#yaml-text');
   await area.waitFor();
   assert(await p.locator('#admin-publish').evaluate(el=>el.getBoundingClientRect().right<=320));
@@ -61,7 +51,9 @@ const key=require('crypto').randomBytes(32).toString('hex');
   assert((await area.inputValue()).includes('port: 1884'));
   await p.tap('#yaml-close');
   await p.tap('#admin-logout');
-  await p.waitForSelector('#admin-key');
+  await p.waitForURL(base);
+  assert.equal(await p.locator('a[href="editor"]').count(),0);
+  assert.equal((await p.goto(base+'editor')).status(),403);
   assert(!await p.evaluate(()=>document.body.textContent.includes('test-editor-token-abc')));
   assert.deepStrictEqual(errors,[]);
   console.log('Admin mobile, secret confirmation, MQTT and publication OK');

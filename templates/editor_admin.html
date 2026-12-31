@@ -17,12 +17,12 @@
     #admin-status {font-weight:600;overflow-wrap:anywhere}
   </style>
 </head>
-<body>
+<body data-direct="{{ 1 if direct else 0 }}" data-policy="{{ policy }}">
   <main class="admin">
     <a href="editor">‹ Редактор панелей</a>
     <h1>YAML · Полный доступ</h1>
     <p>Здесь видны исходные настройки, включая MQTT и пароли, записанные прямо в YAML. Файл secrets.yaml открывается отдельно с подтверждением.</p>
-    <p>Вход через HTTPS на 15 минут, общий с «Расширениями». Правки хранятся только в этой вкладке до публикации, закрытия редактора или окончания сессии. Черновики панелей открываются отдельно.</p>
+    <p>Доступ через HTTPS. Правки хранятся только в этой вкладке до публикации, закрытия редактора или окончания сессии. Черновики панелей открываются отдельно.</p>
     <div id="admin-status" role="status"></div>
     <div id="admin-auth" hidden>
       <label for="admin-key">Ключ администратора</label>
@@ -31,10 +31,11 @@
     </div>
     <div id="admin-actions" hidden>
       <button id="yaml-open">Открыть конфигурацию</button>
-      <button id="admin-logout">Выйти из админки</button>
+      <button {% if policy=="open" %}hidden{% endif %} id="admin-logout">Выйти из админки</button>
     </div>
   </main>
   {% include 'editor_yaml.html' %}
+  <script src="static/editor-nav.js?v={{ version }}"></script>
   <script src="static/js/editor-assist.js?v={{ version }}"></script>
   <script src="static/js/editor-yaml.js?v={{ version }}"></script>
   <script src="static/editor-admin.js?v={{ version }}"></script>

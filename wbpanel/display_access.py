@@ -73,6 +73,12 @@ def cookie(name, value, age):
 
 
 def administrator(key, login=False, logout=False):
+    from . import access
+    if access.mode() != "legacy":
+        if logout:
+            access.revoke()
+            return 1
+        return access.g.admin_seconds
     scope = admin_scope()
     if not scope or len(key) < 32:
         return 0

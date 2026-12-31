@@ -145,7 +145,7 @@ def manage():
     from . import web
     from .display_access import administrator
     admin = admin_key(web.config)
-    if (len(admin) < 32 or not _origin_allowed() or not request.is_json
+    if (not _origin_allowed() or not request.is_json
             or not administrator(admin)):
         return {"error": "Проверьте WB_MCP_ADMIN и источник запроса"}, 403
     if not 0 < (request.content_length or 0) <= 16384:

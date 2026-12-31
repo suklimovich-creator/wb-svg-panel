@@ -95,7 +95,7 @@ def _publish(topic, value):
         showcase.publish(topic, value)
         return Response('{"ok":true}', mimetype="application/json")
     if topic not in allowed_topics():
-        log.warning("отклонена публикация в %s", topic)
+        log.warning("отклонена публикация вне списка разрешённых каналов")
         return Response('{"error":"топик не разрешён"}', status=403,
                         mimetype="application/json")
     if len(value) > 32:
@@ -106,7 +106,7 @@ def _publish(topic, value):
                         mimetype="application/json")
 
     web.mqtt_client.publish(topic, value)
-    log.info("публикация %s = %s", topic, value)
+    log.info("публикация в %s", topic)
     stats.inc("publish")
     return Response('{"ok":true}', mimetype="application/json")
 

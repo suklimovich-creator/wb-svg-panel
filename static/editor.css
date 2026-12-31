@@ -330,22 +330,8 @@ body[data-view=screens] .sidebar>:not(#profiles):not(#structure-status):not(#dir
 #yaml-assist strong { display:block;color:#07695e }
 #yaml-assist small { display:block;font-size:13px }
 
-/* YAML belongs to one navigation slot, even before a draft is ready. */
-#yaml-menu {position:relative;margin:0;padding:0;border:0;background:none}
-#yaml-menu summary {display:flex;align-items:center;justify-content:center;gap:8px;
-  list-style:none;padding:6px 14px;border-radius:8px;font-weight:600;color:var(--ink)}
-#yaml-menu summary::-webkit-details-marker {display:none}
-#yaml-menu summary::after {content:"";width:6px;height:6px;border:solid currentColor;
-  border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
-#yaml-menu[open] summary {background:var(--ink);color:var(--card)}
-#yaml-menu[open] summary::after {transform:translateY(2px) rotate(225deg)}
-.yaml-choices {position:absolute;right:0;top:calc(100% + 6px);z-index:100;
-  width:280px;max-width:calc(100vw - 48px);background:var(--card);border:1px solid var(--line);
-  padding:4px;border-radius:14px;box-shadow:0 8px 26px #0002}
-#yaml-menu .yaml-choices > * {display:block;width:100%;text-align:left;padding:11px 12px;
-  font:inherit;font-size:15px;line-height:1.35;color:var(--ink);border-radius:10px;white-space:normal}
-#yaml-menu .yaml-choices small {display:block;margin-top:3px;color:var(--dim);font-size:13px}
-#yaml-menu .yaml-choices > :hover {background:var(--field)}
-@media(max-width:760px){
-  #yaml-menu summary {padding:5px 1px;min-height:40px;font-size:13px}
-}
+#yaml-open[hidden] {display:none}
+.access-card {max-width:440px;margin:6vh auto;padding:20px;background:var(--card);border-radius:16px}
+.access-card h1 {font-size:22px}
+.access-card button,.access-card input {display:block;width:100%;margin:10px 0;font-size:16px;min-height:44px}
+.access-card button {background:var(--ink);color:var(--card)}

@@ -40,6 +40,13 @@ def diagnostics():
 
 @web.app.route("/api/diagnostics", methods=["GET", "POST"])
 def reports():
+    from .redaction import diagnostic_policy
+    from .service_journal import clean
+    policy = diagnostic_policy(web.config)
+
+    def scrub(text):
+        return "\n".join(clean(line, policy) if line else "" for line in text.splitlines())
+
     path = Path(web.config.path).resolve().parent / "data" / "diagnostics.json"
     if request.method == "POST":
         if not _origin_allowed():
@@ -55,6 +62,7 @@ def reports():
               and isinstance(item["text"], str) and 0 < len(item["text"]) <= 8000
               and isinstance(item["metrics"], list) and len(item["metrics"]) == 10
               and all(x is None or (type(x) is int and 0 <= x <= 10**12) for x in item["metrics"])):
+            item["text"] = scrub(item["text"])
             remove = None
         else:
             return web._json({"error": "Неверный отчёт"}, 400)
@@ -64,7 +72,7 @@ def reports():
             if not isinstance(rows, list) or not all(isinstance(r, dict) and "id" in r for r in rows):
                 raise ValueError
             if request.method == "GET":
-                return web._json(rows)
+                return web._json([dict(row, text=scrub(row.get("text", ""))) for row in rows])
             if remove is not None:
                 kept = [r for r in rows if r["id"] != remove]
                 if len(kept) == len(rows):

@@ -378,9 +378,10 @@ def save(body, model):
 
 @_route
 def page():
+    from .access import mode
     cfg = web.config
     if request.method == "GET":
-        return Response(web._template("extensions.html").render(version=__version__, vosk_ready=vosk_lab.ready(cfg), lan=bool(display_access.lan_scope()),
+        return Response(web._template("extensions.html").render(policy=mode(), version=__version__, vosk_ready=vosk_lab.ready(cfg), lan=bool(display_access.lan_scope()),
             local_admin="WB_MCP_ADMIN" not in os.environ, runtime=mcp_admin.status()),
             headers={"X-Frame-Options": "SAMEORIGIN", "Cache-Control":"no-store"})
     key = extension_keys.admin(cfg)
@@ -425,7 +426,8 @@ def page():
         return tls_operation(body["settings"])
     if op == "journal":
         try:
-            return service_journal.export(body["settings"], SecretPolicy(cfg))
+            from .redaction import diagnostic_policy
+            return service_journal.export(body["settings"], diagnostic_policy(cfg))
         except ValueError:
             reject("Выберите службу и период.")
         except (OSError, subprocess.SubprocessError):

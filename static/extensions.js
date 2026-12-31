@@ -310,6 +310,16 @@
         if(period!==select.value||!document.body.contains(details))return;
         if(!data.count){note(status.id,'За выбранный период записей нет.');return;}
         node(out,'p','Записей '+data.count+', скрыто '+data.hidden+'. Перед отправкой проверьте текст. В нём могут остаться адреса и названия устройств.');
+        var find=node(node(out,'label','Найти в журнале'),'input');
+        find.type='search';find.autocomplete='off';find.placeholder='Слово или фраза';
+        var total=node(out,'small',''),lines=data.text.split('\n');
+        find.oninput=function(){
+          var q=find.value.toLowerCase(), matches=lines.filter(function(line){
+            return line.toLowerCase().indexOf(q)>=0;
+          });
+          total.textContent=q?'Строк найдено · '+matches.length:'';
+          log.textContent=matches.join('\n');log.scrollTop=0;
+        };
         var download=node(out,'button','Скачать журнал');
         download.type='button';
         download.onclick=function(){
@@ -883,7 +893,7 @@
     admin=value;
     ext('session',null,function(r){
       admin='';el('admin').value='';
-      setTimeout(function(){location.reload();},r.seconds*1000+1000);
+      setTimeout(function(){location.reload();},Math.min(2147483000,r.seconds*1000+1000));
       el('login').hidden=true;
       el('session').hidden=false;
       if(window.isSecureContext){el('vosk-tools').hidden=false;voskState(null);}
@@ -914,7 +924,10 @@
     el('hide').click();el('hide-client').click();
     el('session').hidden=el('voice').hidden=el('mcp').hidden=true;
   }
-  el('exit').onclick=function(){ext('logout',null,function(){logout();location.reload();},'status');};
+  el('exit').onclick=function(){ext('logout',null,function(){
+    try{localStorage.setItem('wb-admin-logout',String(Date.now()));}catch(ignore){}
+    logout();if(document.body.getAttribute('data-policy')==='legacy')location.reload();else location.replace('./');
+  },'status');};
   window.addEventListener('pagehide',logout);
   window.addEventListener('pageshow',function(e){if(e.persisted)location.reload();});
 }());

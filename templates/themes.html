@@ -894,7 +894,7 @@ function changed(){
 function preview(now){
   var seq = ++edSeq;
   document.getElementById('ed').classList.add('busy');
-  return fetch('api/theme/draft', {method: 'POST', headers: {'Content-Type': 'application/json'},
+  return fetch('api/theme/draft', {method: 'POST', headers: {'X-WB-Editor':'1','Content-Type': 'application/json'},
                                    body: JSON.stringify(payload())})
     .then(function(r){ return r.json(); })
     .then(function(j){

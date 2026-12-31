@@ -35,7 +35,7 @@
      try{r=JSON.parse(xhr.responseText);}catch(e){r={error:'Нет ответа. Проверьте состояние перед повтором.'};}
      el('result').textContent=r.error||JSON.stringify(r.result||r.runtime,null,2);
      if(xhr.status===200&&!r.error){
-       if(r.seconds){el('logout').hidden=false;el('admin').value='';setTimeout(function(){location.reload();},r.seconds*1000+1000);}
+       if(r.seconds){el('logout').hidden=false;el('admin').value='';setTimeout(function(){location.reload();},Math.min(2147483000,r.seconds*1000+1000));}
        if(r.jpeg){el('shot').src='data:image/jpeg;base64,'+r.jpeg;el('shot').hidden=false;}
        done(r);
      }
@@ -54,7 +54,11 @@
    if(s.running)load();
  }
  el('admin').oninput=function(){el('controls').hidden=true;el('issued').textContent=el('result').textContent='';};
- el('logout').onclick=function(){request({op:'logout'},function(){location.reload();});};
+ el('logout').onclick=function(){request({op:'logout'},function(){
+   try{localStorage.setItem('wb-admin-logout',String(Date.now()));}catch(ignore){}
+   if(el('admin').getAttribute('data-shared')==='1')location.replace('../');else location.reload();
+ });};
+ if(el('admin').getAttribute('data-shared')==='1')request({op:'status'},runtime);
  el('connect').onclick=function(){request({op:'status'},runtime);};
  function save(rotate){
    var mode=el('mode').value;

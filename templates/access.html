@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Доступ к панели</title><link rel="stylesheet" href="static/editor.css">
+</head><body>
+<main class="access-card">
+<a href="./">‹ Все панели</a>
+{% if policy=='invalid' %}
+<h1>Проверьте security</h1><p>Управление закрыто до исправления конфигурации на контроллере.</p>
+{% elif policy=='open' %}
+<h1>Авторизация отключена</h1><p>Все, кто может открыть панель, могут изменять настройки.</p>
+{% elif active %}
+<h1>Администратор</h1>
+<p><a href="editor">Редактор панелей</a> · <a href="extensions">Расширения</a></p>
+<button id="logout">Выйти из режима администратора</button>
+{% else %}
+<h1>Вход администратора</h1>
+<form id="signin">
+<label for="password">{{ 'Пароль' if hashed else 'Ключ администратора' }}</label>
+<input id="password" type="password" required autocomplete="current-password">
+<button>Войти</button>
+</form>
+<p>После входа доступны все настройки, включая пароли в YAML. На общем устройстве завершите сеанс после работы.</p>
+{% endif %}
+<p id="note" role="status"></p></main>
+<script src="static/access.js"></script></body></html>

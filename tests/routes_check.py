@@ -134,7 +134,7 @@ CASES = [
 ]
 
 #: Адреса, которые проверяются выше (правила Flask).
-COVERED = {"/vosk", "/vosk-assets/<bundle>/<name>", "/extensions", "/api/voice/panels/<name>/plan", "/api/voice/panels/<name>/execute", "/voice/<name>", "/api/voice/panels/<name>/catalog", "/integrations/mcp", "/", "/healthz", "/manifest.webmanifest", "/icon.svg", "/docs",
+COVERED = {"/access", "/vosk", "/vosk-assets/<bundle>/<name>", "/extensions", "/api/voice/panels/<name>/plan", "/api/voice/panels/<name>/execute", "/voice/<name>", "/api/voice/panels/<name>/catalog", "/integrations/mcp", "/", "/healthz", "/manifest.webmanifest", "/icon.svg", "/docs",
            "/<name>.html", "/<name>.svg", "/tile/<name>/<int:index>.svg", "/chart.svg",
            "/themes", "/api/theme/draft", "/channels", "/check", "/stats",
            "/api/list/<name>", "/api/publish", "/cam/<name>.jpg", "/cam/<name>.mjpeg",

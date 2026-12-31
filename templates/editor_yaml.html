@@ -1,6 +1,6 @@
   <section id="yaml-sheet" role="dialog" aria-modal="true" aria-label="Редактор YAML" hidden>
     <div class="yaml-bar">
-      <strong>YAML</strong>
+      <strong>{% if admin_yaml|default(false) %}Админ{% else %}YAML{% endif %}</strong>
       <select id="yaml-file" aria-label="Файл конфигурации"></select>
       <button id="yaml-close">Закрыть</button>
     </div>
@@ -26,7 +26,7 @@
           <input id="yaml-replacement" placeholder="Заменить на" aria-label="Заменить на" maxlength="128">
         </div>
         <div class="yaml-bar">
-          <select id="yaml-range" aria-label="Область поиска"><option value="all">Все файлы</option><option value="one">Этот файл</option></select>
+          <select id="yaml-range" aria-label="Область поиска">{% if not admin_yaml|default(false) %}<option value="all">Все файлы</option>{% endif %}<option value="one">Этот файл</option></select>
           <button id="yaml-scan">Найти</button>
           <button id="yaml-replace" disabled>Заменить</button>
         </div>
@@ -45,6 +45,7 @@
     <div id="yaml-note" role="status" aria-live="polite"></div>
     <div class="yaml-bar">
       <button id="yaml-reset">Сбросить</button>
-      <button id="yaml-apply">Проверить и в черновик</button>
+      <button id="yaml-apply">{% if admin_yaml|default(false) %}Проверить{% else %}Проверить и в черновик{% endif %}</button>
+      {% if admin_yaml|default(false) %}<button id="admin-publish" disabled>Опубликовать</button>{% endif %}
     </div>
   </section>

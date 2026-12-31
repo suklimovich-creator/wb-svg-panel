@@ -6,9 +6,9 @@ window.WBEditorYaml = function (host) {
         var paint = byId('yaml-paint'), gutter = byId('yaml-lines'), note = byId('yaml-note');
         var diff = byId('yaml-diff'), original = '', filename, version, bad, loading = false;
         var assist=window.WBEditorAssist(host,{
-            dirty:dirty,resize:resize,change:change,say:say,
-            open:function(name,hit){send(name,null,null,null,hit);},
-            search:function(payload,done){if(!dirty())send(filename,null,payload,done);}
+            dirty:host.admin?function(){return false;}:dirty,resize:resize,change:change,say:say,
+            open:function(name,hit){if(host.admin)return host.hit(hit);send(name,null,null,null,hit);},
+            search:function(payload,done){if(host.admin)return host.search(payload,done);if(!dirty())send(filename,null,payload,done);}
         });
         function dirty() { return !sheet.hidden && input.value !== original; }
         function discard() { return !dirty() || window.confirm('Отбросить изменения текста вне черновика?'); }
@@ -48,6 +48,7 @@ window.WBEditorYaml = function (host) {
         }
         function change() {
             assist.hide();bad = null;diff.hidden = true;draw();
+            if(host.admin){host.changed();return;}
             say(dirty() ? 'Изменения только в этом окне. Проверка сохранит их в черновик.' :
                 'Метки __WB_… защищены. Не меняйте якоря, ссылки и !secret.');
         }
@@ -56,6 +57,22 @@ window.WBEditorYaml = function (host) {
             document.body.classList.remove('yaml-open');
             input.value = original = paint.textContent = diff.textContent = '';
             byId('yaml-open').focus();
+        }
+        function showFile(r,hit){
+            filename = r.file;
+            empty('yaml-file');
+            r.files.forEach(function(f){option(files,f,f);});
+            files.value = filename;
+            input.value = r.text;original = host.admin?r.original:input.value;
+            sheet.hidden = false;document.body.classList.add('yaml-open');
+            input.scrollTop = input.scrollLeft = 0;
+            input.setSelectionRange(0,0);assist.reset(r);change();resize();files.focus();
+            if(hit){
+                var start=input.value.split('\n').slice(0,hit.line-1).join('\n').length+(hit.line>1?1:0);
+                var col=input.value.slice(start).split('\n')[0].indexOf(hit.before,hit.column-1);
+                start+=Math.max(0,col);input.focus();input.setSelectionRange(start,start+hit.before.length);
+                input.scrollTop=Math.max(0,(hit.line-3)*24);scroll();
+            }
         }
         function send(name, text, search, done, hit) {
             if (loading || host.busy() || !host.model()) return;
@@ -92,23 +109,10 @@ window.WBEditorYaml = function (host) {
                         'YAML проверен. '+warnings+' Для публикации нажмите «Проверить».');
                     return;
                 }
-                filename = r.file;
-                empty('yaml-file');
-                r.files.forEach(function(f){option(files,f,f);});
-                files.value = filename;
-                input.value = r.text;original = input.value;
-                sheet.hidden = false;document.body.classList.add('yaml-open');
-                input.scrollTop = input.scrollLeft = 0;
-                input.setSelectionRange(0,0);assist.reset(r);change();resize();files.focus();
-                if(hit){
-                    var start=input.value.split('\n').slice(0,hit.line-1).join('\n').length+(hit.line>1?1:0);
-                    var col=input.value.slice(start).split('\n')[0].indexOf(hit.before,hit.column-1);
-                    start+=Math.max(0,col);input.focus();input.setSelectionRange(start,start+hit.before.length);
-                    input.scrollTop=Math.max(0,(hit.line-3)*24);scroll();
-                }
+                showFile(r,hit);
             });
         }
-        byId('yaml-open').onclick = function(){
+        if(!host.admin)byId('yaml-open').onclick = function(){
             if (!host.model() || host.busy() || loading || !host.leaveEdits()) return;
             version = host.model().draft_version;send(null,null);
         };
@@ -159,7 +163,7 @@ window.WBEditorYaml = function (host) {
                 if(spaces){e.preventDefault();input.setRangeText('\n'+spaces,input.selectionStart,input.selectionEnd,'end');change();}
             }
         };
-        window.addEventListener('beforeunload',function(e){if(dirty()){e.preventDefault();e.returnValue='';}});
+        window.addEventListener('beforeunload',function(e){if(!host.admin&&dirty()){e.preventDefault();e.returnValue='';}});
         function resize(){
             if(sheet.hidden) return;
             if(window.visualViewport) sheet.style.height=window.visualViewport.height+'px';
@@ -167,4 +171,6 @@ window.WBEditorYaml = function (host) {
         }
         window.addEventListener('resize',resize);
         if(window.visualViewport) window.visualViewport.addEventListener('resize',resize);
+        return {show:showFile,close:close,change:change,say:say,
+            lock:function(v){loading=files.disabled=input.readOnly=v;}};
 };

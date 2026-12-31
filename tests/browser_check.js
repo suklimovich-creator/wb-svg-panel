@@ -209,7 +209,11 @@ async function editorFlow(browser) {
     await p.selectOption('#setting-saver_mode', 'on');
     await p.fill('#setting-saver_after', '2m');
     await p.selectOption('#setting-saver_panel', 'utility');
-    await p.locator('#settings-form button[type=submit]').click();
+    // The save status can render before Playwright sees the asynchronous preview request.
+    await Promise.all([
+      p.waitForResponse(r => r.url().includes('/preview/') && r.ok()),
+      p.locator('#settings-form button[type=submit]').click()
+    ]);
     await p.waitForFunction(() => document.querySelector('#status').textContent.includes('Сохранено'));
     ok('редактор: настройки панели обновляют SVG', mainPreviews === 1 && (await p.locator('#panels option:checked').innerText()).includes('Room settings'));
     await p.setViewportSize({width: 390, height: 844});

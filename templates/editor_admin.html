@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Админ YAML · WB SVG Panel</title>
+  <link rel="stylesheet" href="static/editor.css?v={{ version }}">
+  <style>
+    .admin {max-width:560px;margin:2vh auto;font-size:16px}
+    .admin h1 {margin:20px 0 8px}
+    .admin input {display:block;width:100%;margin:8px 0;font-size:16px}
+    .admin button {min-height:44px}
+    .admin #yaml-open,#admin-login,#admin-publish {background:var(--ink);color:var(--card)}
+    .admin #yaml-open {width:100%;margin:10px 0}
+    #yaml-sheet .yaml-bar:last-child {flex-wrap:wrap}
+    @media(max-width:390px){ #yaml-sheet .yaml-bar:last-child button{font-size:13px;padding:5px}}
+    #admin-status {font-weight:600;overflow-wrap:anywhere}
+  </style>
+</head>
+<body>
+  <main class="admin">
+    <a href="editor">‹ Редактор панелей</a>
+    <h1>Админ YAML</h1>
+    <p>Здесь видны исходные настройки, включая MQTT и пароли, записанные прямо в YAML. Файл secrets.yaml открывается отдельно с подтверждением.</p>
+    <p>Вход через HTTPS на 15 минут, общий с «Расширениями». Правки хранятся только в этой вкладке до публикации, закрытия редактора или окончания сессии. Черновики панелей открываются отдельно.</p>
+    <div id="admin-status" role="status"></div>
+    <div id="admin-auth" hidden>
+      <label for="admin-key">Ключ администратора</label>
+      <input id="admin-key" type="password" autocomplete="off" spellcheck="false">
+      <button id="admin-login">Войти</button>
+    </div>
+    <div id="admin-actions" hidden>
+      <button id="yaml-open">Открыть конфигурацию</button>
+      <button id="admin-logout">Выйти из админки</button>
+    </div>
+  </main>
+  {% include 'editor_yaml.html' %}
+  <script src="static/js/editor-assist.js?v={{ version }}"></script>
+  <script src="static/js/editor-yaml.js?v={{ version }}"></script>
+  <script src="static/editor-admin.js?v={{ version }}"></script>
+</body>
+</html>

@@ -1,4 +1,4 @@
-/* Shared reference and literal search. Only the server sees unmasked source files. */
+/* Shared reference and literal search. Admin searches locally. */
 window.WBEditorAssist = function(host, editor) {
     'use strict';
     var el=host.byId, input=el('yaml-text'), box=el('yaml-assist'), help=el('yaml-reference');
@@ -14,10 +14,10 @@ window.WBEditorAssist = function(host, editor) {
         automatic=false;clear();host.empty('yaml-hints');editor.resize();
     }
     function reset(r){
-        hide();query.value=replacement.value=filter.value='';
+        hide();active=null;query.value=replacement.value=filter.value='';
         book=r?r.handbook:{};context=r?r.context:'';
         host.empty('yaml-scope');
-        var labels={root:'Настройки',panel:'Панель',section:'Раздел',tile:'Плитка',voice:'Голос'};
+        var labels={mqtt:'MQTT',root:'Настройки',panel:'Панель',section:'Раздел',tile:'Плитка',voice:'Голос'};
         Object.keys(book||{}).sort().forEach(function(k){
             host.option(select,k,labels[k]||k.slice(5));
         });
@@ -47,6 +47,7 @@ window.WBEditorAssist = function(host, editor) {
         for(var j=index+1;j<lines.length&&!/^ *- /.test(lines[j])&&sibling(j);j++){}
         if(depth&&context==='root')scope='panel';
         if(context==='sections'||parent==='sections')scope='section';
+        if(book.mqtt&&(parent==='mqtt'||context==='mqtt'))scope='mqtt';
         if(parent==='voice'||context==='voice')scope='voice';
         if(context==='elements'||context==='tiles'||parent==='tiles'||(scope!=='section'&&/^ *- /.test(line)))scope='tile';
         if(kind&&book['type:'+kind])scope='type:'+kind;

@@ -4,4 +4,5 @@
      {% if key == view %}class="on" aria-current="page"{% endif %} href="{{ root }}{{ url }}">{{ label }}</a>
   {% endfor %}
   {% if view != 'merge' %}<button id="yaml-open" type="button" disabled>YAML</button>{% endif %}
+  <a class="admin-link" href="{{ root }}editor?view=admin">Админ YAML</a>
 </nav>

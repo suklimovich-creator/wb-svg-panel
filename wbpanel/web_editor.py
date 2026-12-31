@@ -223,6 +223,10 @@ def library_page():
 @_route
 def editor_page(name=None):
     view = request.args.get("view", "panels") if name is None else "panels"
+    if view == "admin":
+        return Response(web._template("editor_admin.html").render(version=__version__, admin_yaml=True),
+                        mimetype="text/html", headers={"X-Frame-Options": "DENY",
+                            "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"})
     if view == "merge":
         return Response(web._template("diagnostics.html").render(
             merge=True, view=view, root="./", version=__version__),
@@ -430,3 +434,11 @@ def editor_yaml_search(draft_id):
     body = _payload({"draft_version", "file", "query", "replacement", "apply"})
     return search(_service(), draft_id, _version(body["draft_version"]), body["file"],
                   body["query"], body["replacement"], body["apply"])
+
+
+@app.route("/api/editor/admin-yaml", methods=["POST"])
+@_route
+def editor_admin_yaml():
+    from .editor_admin import handle
+    body = _payload({"op", "base", "file", "changes", "confirm", "ticket"}, limit=4 * 1024 * 1024)
+    return handle(_service(), body)
